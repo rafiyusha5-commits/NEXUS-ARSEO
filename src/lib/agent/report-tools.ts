@@ -64,6 +64,9 @@ export const REPORTS: readonly ReportDefinition[] = [
   { key: "inventory_counts", title: "Инвентаризации: журнал пересчётов и их статусы", rpc: "inventory_count_list", permissions: [],
     anyPermissions: ["inventory.view", "inventory.count.manage", "inventory.count.record", "inventory.count.approve"],
     args: () => ({ p_limit: 100 }), needs: "query — номер или склад" },
+  { key: "executive_dashboard", title: "Дашборд руководителя: что требует внимания (выручка, долги, оплаты, разрыв, сроки, поставки, решения)",
+    rpc: "executive_dashboard", permissions: ["dashboard.executive.view"], anyPermissions: [],
+    args: p => ({ p_month: date(p, "date") }), needs: "date — любой день месяца (по умолчанию текущий)" },
   { key: "shelf_life_risks", title: "Сроки годности под риском", rpc: "shelf_life_risks", permissions: ["inventory.view", "products.view"], anyPermissions: [],
     args: p => ({ p_horizon_days: typeof p.days === "number" ? p.days : 30 }), needs: "days — горизонт в днях (по умолчанию 30)" },
 ];

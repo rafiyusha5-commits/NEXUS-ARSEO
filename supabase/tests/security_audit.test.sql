@@ -113,6 +113,7 @@ select 'authenticated', unnest(array[
   'public.move_between_locations', 'public.order_pick_list', 'public.confirm_pick', 'public.ship_picked_order',
   'public.shipment_expected_batches', 'public.add_expected_batch', 'public.cancel_expected_batch', 'public.receive_shipment_transport_checked',
   'public.regrade_batch_expiry', 'public.cancel_expiry_regrade', 'public.batch_expiry_regrades',
+  'public.dashboard_rate_kzt', 'public.executive_dashboard_tile', 'public.executive_dashboard', 'public.cash_payables_due',
   'public.my_telegram_notifications', 'public.set_my_telegram_notifications', 'public.telegram_notification_overview',
   'public.record_advance_payment', 'public.apply_advance', 'public.record_payment_refund',
   'public.save_cash_account', 'public.set_cash_account_active', 'public.cash_account_list', 'public.record_cash_balance', 'public.set_cash_gap_alert_days',
