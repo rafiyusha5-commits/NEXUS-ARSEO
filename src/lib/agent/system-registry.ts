@@ -366,6 +366,7 @@ export const SYSTEM_SECTIONS: readonly SystemSection[] = [
     "columns": [
       "id",
       "shipment_number",
+      "previous_number",
       "project_code",
       "type",
       "status",
@@ -378,6 +379,7 @@ export const SYSTEM_SECTIONS: readonly SystemSection[] = [
     ],
     "search": [
       "shipment_number",
+      "previous_number",
       "project_code"
     ],
     "date": "planned_arrival_date",

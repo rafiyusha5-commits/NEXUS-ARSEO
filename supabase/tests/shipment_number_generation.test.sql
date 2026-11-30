@@ -12,8 +12,8 @@ from public.permissions where code='shipments.create';
 insert into public.counterparties(id,roles,legal_name,country)
 values ('ab681000-0000-4000-8000-000000000001',array['manufacturer','supplier'],'Number factory','FI');
 create temp table number_fixture as
-select 'NAR-'||to_char(current_date,'YYYY')||'-' prefix,
- coalesce(max(substring(shipment_number from '^NAR-'||to_char(current_date,'YYYY')||'-([0-9]+)$')::numeric),0) base,
+select 'IMP-'||to_char(current_date,'YYYY')||'-' prefix,
+ coalesce(max(substring(shipment_number from '^IMP-'||to_char(current_date,'YYYY')||'-([0-9]+)$')::numeric),0) base,
  (select id from public.routes limit 1) route_id,
  (select id from public.currencies where code='EUR') currency_id,
  (select id from public.warehouses where code='AKT') warehouse_id

@@ -311,6 +311,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202611280800_expiry_regrade.sql" >/dev/null
 # The executive dashboard grants its RPCs after the hardening; it reads the reports of 202611280100/0200. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202611280400_executive_dashboard.sql" >/dev/null
+# Shipment numbers by type (202611300100) replace create_shipment_with_stages of 6800 and 270100 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202611300100_shipment_number_by_type.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"

@@ -12,7 +12,7 @@ export async function verifyRecoveredBrowser({chromium,email,restrictedEmail,pas
       await page.locator('[name="email"]').fill(account);await page.locator('[name="password"]').fill(password);
       await page.getByRole('button',{name:'Войти',exact:true}).click();await page.waitForURL('http://127.0.0.1:3100/');
       await page.goto('http://127.0.0.1:3100/shipments');await page.waitForLoadState('networkidle');
-      const link=page.locator('a[href^="/shipments/"]').filter({hasText:/NAR-/}).first();
+      const link=page.locator('a[href^="/shipments/"]').filter({hasText:/(?:IMP|EXP|TRF|NAR)-[0-9]{4}-/}).first();
       assert.ok(await link.count(),'Restored shipment missing from UI');
       const href=await link.getAttribute('href');
       await page.goto('http://127.0.0.1:3100'+href.split('?')[0]+'/report');await page.waitForLoadState('networkidle');

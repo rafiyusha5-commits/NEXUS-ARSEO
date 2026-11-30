@@ -7,17 +7,21 @@ import { requirePageUser } from "@/lib/auth/access";
 import { createShipment } from "./actions";
 import { selectAll } from "@/lib/supabase/select-all";
 import { loadPermissions } from "@/lib/permissions";
+import { shipmentSearch } from "@/lib/shipments/search";
 
 const statusLabels:Record<string,string>={planning:"Планирование",in_production:"У производителя",preparing_transport:"Подготовка перевозки",in_transit:"В пути",customs:"Таможня",receiving:"Приёмка",sales:"Реализация",closed:"Закрыта",on_hold:"Приостановлена",cancelled:"Отменена"};
 function localizedName(value:unknown){if(!value||typeof value!=="object")return "—";const name=value as Record<string,unknown>;return String(name.ru??name.en??"—");}
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
 
-export default async function ShipmentsPage({searchParams}:{searchParams:Promise<{error?:string;success?:string;status?:string;assistant?:string;folder?:string}>}){
+export default async function ShipmentsPage({searchParams}:{searchParams:Promise<{error?:string;success?:string;status?:string;assistant?:string;folder?:string;q?:string}>}){
   const {profile,roles,supabase}=await requirePageUser(); const params=await searchParams;
   const preparationAccess = process.env.AGENT_OPERATIONS_ENABLED === "true"
     ? await loadPermissions(supabase, ["agent.use", "shipments.view"] as const) : null;
-  let query=supabase.from("shipments").select("id,shipment_number,project_code,type,status,planned_arrival_date,created_at,supplier:counterparties!shipments_supplier_id_fkey(short_name,legal_name),route:routes(name),warehouse:warehouses(name),responsible:profiles!shipments_responsible_user_id_fkey(full_name)").order("created_at",{ascending:false});
+  let query=supabase.from("shipments").select("id,shipment_number,previous_number,project_code,type,status,planned_arrival_date,created_at,supplier:counterparties!shipments_supplier_id_fkey(short_name,legal_name),route:routes(name),warehouse:warehouses(name),responsible:profiles!shipments_responsible_user_id_fkey(full_name)").order("created_at",{ascending:false});
   if(params.status)query=query.eq("status",params.status);
+  // Search by the number (IMP-2026-0041), the former number (NAR-2026-0041) or the project code (AB-12).
+  const search=shipmentSearch(params.q);
+  if(search)query=query.or(`shipment_number.ilike.%${search}%,previous_number.ilike.%${search}%,project_code.ilike.%${search}%`);
   const [{data:shipments,error},{data:counterparties},{data:routes},{data:warehouses},{data:currencies},{data:profiles}]=await Promise.all([
     query,
     selectAll((from,to)=>supabase.from("counterparties").select("id,legal_name,short_name,roles").eq("status","active").order("legal_name").order("id").range(from,to)),
@@ -53,9 +57,9 @@ export default async function ShipmentsPage({searchParams}:{searchParams:Promise
         <PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Создать поставку</PendingSubmitButton>
       </form><p className="form-help">Номер и 18 этапов процесса создаются автоматически. Условные этапы можно включить позже.</p>
     </div></details>
-    <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Реестр</p><h2>Поставки в работе</h2></div><div className="shipment-filters"><Link href="/shipments">Все</Link><Link href="/shipments?status=planning">Планирование</Link><Link href="/shipments?status=in_transit">В пути</Link><Link href="/shipments?status=customs">Таможня</Link></div></div>
+    <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Реестр</p><h2>Поставки в работе</h2></div><div className="shipment-filters"><Link href="/shipments">Все</Link><Link href="/shipments?status=planning">Планирование</Link><Link href="/shipments?status=in_transit">В пути</Link><Link href="/shipments?status=customs">Таможня</Link></div><form method="get" action="/shipments" className="shipment-search" role="search"><label><span className="sr-only">Поиск поставки</span><input type="search" name="q" defaultValue={params.q??""} placeholder="Номер или код заказа: IMP-2026-0041, AB-12" maxLength={40}/></label>{params.status&&<input type="hidden" name="status" value={params.status}/>}<button className="ghost" type="submit">Найти</button></form></div>
       <div className="shipment-list">{shipments?.map((shipment)=>{const supplier=one(shipment.supplier);const route=one(shipment.route);const warehouse=one(shipment.warehouse);const responsible=one(shipment.responsible);return <Link className="shipment-row" href={`/shipments/${shipment.id}`} key={shipment.id}>
-        <div><strong>{shipment.shipment_number}</strong><small>{shipment.project_code||"Без кода проекта"}</small></div>
+        <div><strong>{shipment.shipment_number}</strong><small>{shipment.project_code||"Без кода проекта"}{shipment.previous_number?` · раньше ${shipment.previous_number}`:""}</small></div>
         <div><strong>{supplier?.short_name||supplier?.legal_name||"Внутренняя перевозка"}</strong><small>{localizedName(route?.name)} → {localizedName(warehouse?.name)}</small></div>
         <div><span className={`status shipment-${shipment.status}`}>{statusLabels[shipment.status]??shipment.status}</span><small>{responsible?.full_name||"—"}</small></div>
         <div className="shipment-date"><strong>{shipment.planned_arrival_date?new Intl.DateTimeFormat("ru-RU").format(new Date(shipment.planned_arrival_date)):"Дата не задана"}</strong><small>плановое прибытие</small></div>
