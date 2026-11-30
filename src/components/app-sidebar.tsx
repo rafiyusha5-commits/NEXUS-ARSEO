@@ -6,6 +6,7 @@ import { roleLabel } from "@/lib/auth/access";
 import { BrandLockup } from "./brand";
 import { MenuIcon, NavIcon } from "./nav-icons";
 import { NotificationsBadge } from "./notifications-badge";
+import { ThemeSwitch } from "./theme-switch";
 
 type NavigationItem = { label: string; href: string; key: string; managerOnly?: boolean };
 
@@ -142,6 +143,7 @@ export function AppSidebar({
             <button className="profile-logout" type="submit" title="Выйти" aria-label="Выйти из системы">↪</button>
           </form>
         </div>
+        <ThemeSwitch />
       </div>
     </aside>
   );

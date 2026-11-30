@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { readTheme, THEME_COOKIE } from "@/lib/theme/theme";
 import "./globals.css";
 
 // ARSEO brand type: Jost (close to the site's geometric headings) and Golos Text for interface text.
@@ -14,8 +15,10 @@ export const metadata: Metadata = {
 };
 
 // Reading the request headers renders every page per request, so each response carries the nonce of its own
-// Content-Security-Policy (src/proxy.ts); Next.js adds the nonce to its scripts itself.
+// Content-Security-Policy (src/proxy.ts); Next.js adds the nonce to its scripts itself. The theme comes from the
+// cookie of this device (src/lib/theme/theme.ts), so the page arrives already in it: no script, no flash.
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   await headers();
-  return <html lang="ru" data-scroll-behavior="smooth" className={`${display.variable} ${body.variable}`}><body>{children}</body></html>;
+  const theme = readTheme((await cookies()).get(THEME_COOKIE)?.value);
+  return <html lang="ru" data-theme={theme} data-scroll-behavior="smooth" className={`${display.variable} ${body.variable}`}><body>{children}</body></html>;
 }
