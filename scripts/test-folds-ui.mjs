@@ -153,7 +153,59 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
   }
-  console.log('PASS folds UI: defaults, warnings visible while folded, remembered per device, all at once, keyboard, sticky key figures, phone');
+  // The dashboard arranged on this device (design step 3): hide, show and move tiles; a hidden tile's problem stays said.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: Number(process.env.NEXUS_SCREENSHOT_SCALE ?? 1) });
+    const page = await context.newPage();
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
+    await page.goto(`${url}/?view=dashboard`); await page.locator('h1').waitFor();
+    const order = () => page.locator('.executive-tile .executive-tile-head p[id^="tile-"]').evaluateAll(nodes => nodes.map(node => node.id.slice(5)));
+    const arranged = async () => (await context.cookies()).find(item => item.name === 'nexus-dashboard')?.value;
+    assert.deepEqual(await order(), ['revenue', 'receivables', 'payables', 'cash', 'shelf_life', 'shipments', 'decisions']);
+    assert.equal(await page.locator('#dashboard-settings').count(), 0, 'the settings open on request');
+    await page.getByRole('button', { name: 'Настроить плитки' }).click();
+    const settings = page.locator('#dashboard-settings');
+    assert.equal(await page.getByRole('button', { name: 'Готово' }).getAttribute('aria-expanded'), 'true');
+    assert.equal(await settings.getByRole('listitem').count(), 7);
+    assert.ok(await settings.getByRole('button', { name: 'Выше: Выручка и маржа' }).isDisabled(), 'the first tile does not go up');
+
+    await settings.getByRole('checkbox', { name: 'Прогноз денег' }).uncheck();
+    assert.deepEqual(await order(), ['revenue', 'receivables', 'payables', 'shelf_life', 'shipments', 'decisions'], 'a hidden tile is gone at once');
+    assert.match(await page.locator('.executive-attention').innerText(), /Кассовый разрыв в EUR с 10\.12 · плитка скрыта/, 'its problem stays said');
+    assert.match(await page.locator('.dashboard-hidden').innerText(), /Скрыто на этом устройстве: Прогноз денег\./);
+    const up = settings.getByRole('button', { name: 'Выше: Требует решения' });
+    await up.focus();
+    for (let step = 0; step < 6; step++) await page.keyboard.press('Enter');
+    assert.ok(await up.isDisabled(), 'moved to the top from the keyboard');
+    assert.deepEqual(await order(), ['decisions', 'revenue', 'receivables', 'payables', 'shelf_life', 'shipments']);
+    assert.equal(await arranged(), 'decisions|revenue|receivables|payables|-cash|shelf_life|shipments');
+    if (shots) await page.screenshot({ path: join(shots, 'dashboard-arranged-1440.png') });
+
+    await page.reload(); await page.locator('h1').waitFor();
+    assert.deepEqual(await order(), ['decisions', 'revenue', 'receivables', 'payables', 'shelf_life', 'shipments'], 'the page comes arranged');
+    await page.locator('.dashboard-hidden').getByRole('button', { name: 'Показать' }).click();
+    await page.locator('#dashboard-settings').getByRole('checkbox', { name: 'Прогноз денег' }).check();
+    assert.ok((await order()).includes('cash'));
+    await page.locator('#dashboard-settings').getByRole('button', { name: 'Как было' }).click();
+    assert.deepEqual(await order(), ['revenue', 'receivables', 'payables', 'cash', 'shelf_life', 'shipments', 'decisions']);
+    assert.equal(await arranged(), undefined, 'the default leaves no cookie');
+    await page.getByRole('button', { name: 'Готово' }).click();
+    assert.equal(await page.locator('#dashboard-settings').count(), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  {
+    // On a phone the settings fit the screen.
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
+    await page.goto(`${url}/?view=dashboard`); await page.locator('h1').waitFor();
+    await page.getByRole('button', { name: 'Настроить плитки' }).click();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no horizontal scroll with the settings open');
+    await context.close();
+  }
+  console.log('PASS folds UI: defaults, warnings visible while folded, remembered per device, all at once, keyboard, sticky key figures, phone; dashboard arranged per device');
 } finally {
   await browser?.close();
   server?.close();

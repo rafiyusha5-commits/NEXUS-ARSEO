@@ -748,3 +748,18 @@ a:is([download], [href^="/documents/"][href*="/download"], [href^="/portal/docum
 .executive-more>summary:hover{color:var(--ink)}
 .executive-more>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
 .topbar-actions .fold-controls{justify-content:flex-start}
+/* Dashboard tiles arranged per device (design step 3; src/components/dashboard-board.tsx). */
+.dashboard-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.dashboard-toolbar>button,.dashboard-settings-move button{min-height:38px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:650}
+.dashboard-toolbar>button[aria-expanded="true"]{border-color:var(--ink)}
+.dashboard-settings{margin-top:12px;padding:18px 20px}
+.dashboard-settings-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.dashboard-settings-head h2{font-size:16px}
+.dashboard-settings-list{display:grid;gap:6px;margin:12px 0 0;padding:0;list-style:none;counter-reset:tile}
+.dashboard-settings-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px;background:var(--surface-2)}
+.dashboard-settings-list label{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;cursor:pointer}
+.dashboard-settings-list input{width:18px;height:18px;accent-color:var(--primary)}
+.dashboard-settings-move{display:flex;gap:6px}.dashboard-settings-move button{min-width:38px;padding:6px 10px}
+.dashboard-settings-move button:disabled{color:var(--subtle);cursor:default;background:var(--surface-2)}
+.executive-attention .executive-attention-hidden{border:1px dashed var(--warning-line)}
+.dashboard-hidden{margin-top:-6px}
+.dashboard-toolbar .fold-controls{display:contents}

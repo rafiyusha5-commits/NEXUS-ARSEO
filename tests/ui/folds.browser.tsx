@@ -5,22 +5,23 @@ import { OperationTabs } from "../../src/components/operation-tabs";
 import { Fold, KeyFigures } from "../../src/components/fold";
 import { FoldControls } from "../../src/components/fold-controls";
 import { ExpiryRegradePanel } from "../../src/components/inventory/expiry-regrade-panel";
-import { ExecutiveTiles } from "../../src/components/executive-dashboard";
-import { attention } from "../../src/lib/dashboard/executive";
+import { DashboardBoard } from "../../src/components/dashboard-board";
+import { DASHBOARD_COOKIE, parseLayout, serializeLayout } from "../../src/lib/dashboard/layout";
 import { otherExpiries, regradeSummary, type BatchRegrades } from "../../src/lib/inventory/expiry-regrade";
-import { FOLDS_COOKIE, foldOpen, parseFolds } from "../../src/lib/ui/folds";
+import { FOLDS_COOKIE, foldOpen, parseFolds, serializeFolds } from "../../src/lib/ui/folds";
 import type { AccessProfile } from "../../src/lib/auth/access";
 import { tiles } from "./dashboard-tiles";
 
-// Folding blocks (design step 2) on real components, composed as the batch card (src/app/inventory/[id]/page.tsx) and the
-// dashboard compose them. The page reads the remembered folds from the cookie here, as the server does there.
+// Folding blocks (design step 2) and the arranged dashboard (step 3) on real components, composed as the batch card
+// (src/app/inventory/[id]/page.tsx) and the dashboard compose them. The page reads the remembered folds and the
+// arrangement from the cookies here, as the server does there.
 declare global { interface Window { submitted: Array<Array<[string, string]>> } }
 window.submitted = [];
 const record = (data: FormData) => { window.submitted.push([...data.entries()].map(([key, value]) => [key, String(value)])); };
 // ?open=all opens every block (the contrast check of scripts/test-theme-ui.mjs measures what is inside).
 const params = new URLSearchParams(location.search);
-const folds = params.get("open") === "all" ? new Map(["batch.main", "batch.status", "batch.regrades"].map(id => [id, true] as const))
-  : parseFolds(document.cookie.split("; ").find(item => item.startsWith(`${FOLDS_COOKIE}=`))?.slice(FOLDS_COOKIE.length + 1));
+const cookie = (name: string) => document.cookie.split("; ").find(item => item.startsWith(`${name}=`))?.slice(name.length + 1);
+const folds = params.get("open") === "all" ? new Map(["batch.main", "batch.status", "batch.regrades"].map(id => [id, true] as const)) : parseFolds(cookie(FOLDS_COOKIE));
 const profile: AccessProfile = { id: "00000000-0000-4000-8000-000000000001", full_name: "Проверочный пользователь", job_title: null, locale: "ru", is_active: true,
   user_type: "employee", counterparty_id: null, phone: null };
 
@@ -73,9 +74,8 @@ function Dashboard() {
     <AppSidebar active="dashboard" roles={[{ id: profile.id, code: "director", name: "Директор" }]} profile={profile}/>
     <section className="workspace executive-workspace">
       <header className="topbar"><div><p className="eyebrow">Руководителю · ноябрь 2026 г.</p><h1>Дашборд</h1></div>
-        <div className="topbar-actions"><FoldControls openLabel="Развернуть подробности" closeLabel="Свернуть подробности"/><a className="ghost button-link" href="#">Сводка дня</a></div></header>
-      <p className="executive-attention"><strong>Требует внимания:</strong> {attention(tiles).map(note => <span key={note}>{note}</span>)}</p>
-      <ExecutiveTiles tiles={tiles} folds={folds}/>
+        <div className="topbar-actions"><a className="ghost button-link" href="#">Сводка дня</a></div></header>
+      <DashboardBoard tiles={tiles} layout={serializeLayout(parseLayout(cookie(DASHBOARD_COOKIE)))} folds={serializeFolds(folds)}/>
     </section>
   </main>;
 }
