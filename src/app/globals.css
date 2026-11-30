@@ -763,3 +763,8 @@ a:is([download], [href^="/documents/"][href*="/download"], [href^="/portal/docum
 .executive-attention .executive-attention-hidden{border:1px dashed var(--warning-line)}
 .dashboard-hidden{margin-top:-6px}
 .dashboard-toolbar .fold-controls{display:contents}
+
+/* Shipments search (30.11.2026): number, former NAR number or project code. */
+.shipment-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.shipment-search input{min-height:40px;min-width:min(100%,280px);padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

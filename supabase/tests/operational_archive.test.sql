@@ -20,13 +20,13 @@ insert into public.counterparties(id,roles,legal_name,country)
 values ('baf00000-0000-4000-8000-000000000020',array['manufacturer','supplier'],'Archive number fixture','FI');
 insert into private.operational_archives(id,title,reason,source_commit,manifest,records)
 values('baf00000-0000-4000-8000-000000000011','Number','Regression',repeat('a',40),'{}',
-  jsonb_build_object('shipments',jsonb_build_array(jsonb_build_object('shipment_number','NAR-'||to_char(current_date,'YYYY')||'-999999'))));
+  jsonb_build_object('shipments',jsonb_build_array(jsonb_build_object('shipment_number','IMP-'||to_char(current_date,'YYYY')||'-999999'))));
 set local role authenticated;
 do $$declare created uuid; begin
  created:=public.create_shipment_with_stages('ARCHIVE-NUMBER','import','baf00000-0000-4000-8000-000000000020',null,
    (select id from public.routes limit 1),(select id from public.currencies where code='EUR'),
    (select id from public.warehouses where code='AKT'),'baf00000-0000-4000-8000-000000000001');
- assert (select shipment_number='NAR-'||to_char(current_date,'YYYY')||'-1000000' from public.shipments where id=created), 'archived number reused';
+ assert (select shipment_number='IMP-'||to_char(current_date,'YYYY')||'-1000000' from public.shipments where id=created), 'archived number reused';
 end$$;
 reset role;
 
