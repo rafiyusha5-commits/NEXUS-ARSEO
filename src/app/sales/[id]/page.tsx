@@ -10,6 +10,10 @@ import { HistoricalActualReceipt, type ReceiptPreview, type ActualReceipt } from
 import { ReservationReplacement } from "@/components/sales/reservation-replacement";
 import { replacementPermissions, replacementUnits } from "@/lib/sales/reservation-replacement";
 import { OperationTabs } from "@/components/operation-tabs";
+import { Fold, KeyFigures } from "@/components/fold";
+import { FoldControls } from "@/components/fold-controls";
+import { foldOpen } from "@/lib/ui/folds";
+import { foldState } from "@/lib/ui/folds-server";
 import { SaleCreditPanel, SaleCreditWarning } from "@/components/sales/sale-credit-panel";
 import { requirePageUser } from "@/lib/auth/access";
 import { convertQuantity, piecesPerUnit } from "@/lib/products/packaging";
@@ -146,6 +150,14 @@ export default async function SalePage({
     ]),
   ].sort((left, right) => new Date(right.at).getTime() - new Date(left.at).getTime());
 
+  // Design step 3 (as the batch card in step 2): the key figures stay at the top on every tab; what blocks the order is
+  // said above the tabs and never folds; «Основное» folds with summaries, open as this device left them.
+  const folds = await foldState();
+  const open = !["shipped", "cancelled"].includes(sale.status);
+  const unpriced = (items ?? []).length - pricedItems;
+  const canDecide = canMutate && open;
+  const decisionId = sale.status === "reserved" ? "sale.decision.ready" : "sale.decision";
+  const mainTab = !notices.tab || notices.tab === "main" || !["items", "shipping", "documents", "payment", "stages", "history", "returns"].includes(notices.tab);
   // Use the same employee-visible files for the tab count and its contents on every tab.
   const customerDocuments = await linkedDocuments(supabase, "customer", [sale.customer_id]);
   const documentCount = (letters?.length ?? 0) + (customerDocuments.get(sale.customer_id)?.length ?? 0);
@@ -155,7 +167,17 @@ export default async function SalePage({
     {notices.error && <div className="login-error admin-message">{notices.error}</div>}
     {notices.success && <div className="login-success admin-message">{notices.success}</div>}
     {sale.historical_shipment_date && <section className="panel admin-section"><p className="eyebrow">Историческая продажа · только администратор</p><h2>Отгрузка {formatDate(sale.historical_shipment_date)}</h2><p>{sale.historical_reference}</p><p>Причина: {sale.historical_reason}</p><p className="form-help">Внесено: {formatDateTime(sale.created_at)}. {sale.shipped_recorded_at && `Проведено в Nexus: ${formatDateTime(sale.shipped_recorded_at)}.`} ОСГ проверяется на фактическую дату отгрузки; действуют проверки остатков, блокировки партий и гарантийных писем. Изменить дату и основание нельзя — ошибочный черновик следует отменить и создать заново.</p></section>}
-    <OperationTabs ariaLabel="Разделы заказа покупателя" activeTab={notices.tab} defaultTab="main" tabs={[
+    <KeyFigures label="Ключевые цифры заказа" items={[
+      { label: "Клиент", value: customer?.short_name || customer?.legal_name || "—", note: `ОСГ клиента: ${customer?.min_remaining_shelf_life_pct == null ? "не задано" : `${customer.min_remaining_shelf_life_pct}%`}` },
+      { label: "План отгрузки", value: formatDate(sale.planned_shipment_date), note: `${warehouse?.code ?? ""} · ${localName(warehouse?.name)}` },
+      { label: "Сумма заказа", value: `${orderTotal.toLocaleString("ru-RU")} ${currency?.code ?? ""}`, note: `цена у ${pricedItems} из ${items?.length ?? 0} позиций`, tone: open && unpriced ? "warning" : undefined },
+      { label: "Резерв", value: `${reservedItemCount} из ${items?.length ?? 0}`, note: "позиций с активным резервом" },
+      { label: "Контроль ОСГ", value: lowShelf ? "нужно письмо" : "в норме", note: "по резервам", tone: lowShelf && open ? "warning" : undefined },
+    ]}/>
+    {sale.status === "cancelled" && <p className="fold-notice fold-notice-danger"><strong>Заказ отменён.</strong> {sale.cancellation_reason || "Причина не указана."}</p>}
+    {open && unpriced > 0 && <p className="fold-notice fold-notice-warning"><strong>Позиций без цены: {unpriced}.</strong> Подтвердить заказ нельзя, пока у каждой позиции нет цены — во вкладке «Товары».</p>}
+    {open && lowShelf && <p className="fold-notice fold-notice-warning"><strong>ОСГ ниже требования клиента.</strong> Для отгрузки нужно гарантийное письмо — во вкладке «Документы».</p>}
+    <OperationTabs ariaLabel="Разделы заказа покупателя" activeTab={notices.tab} defaultTab="main" tools={mainTab && canDecide ? <FoldControls/> : undefined} tabs={[
       { id: "main", label: "Основное" },
       { id: "items", label: "Товары", badge: items?.length ?? 0 },
       { id: "shipping", label: "Отгрузка", badge: activeReservations.length },
@@ -166,15 +188,14 @@ export default async function SalePage({
       { id: "returns", label: "Возвраты" },
     ]}>
       <>
-        <section className="shipment-summary-grid">
-          <article className="summary-card"><p>Клиент</p><strong>{customer?.short_name || customer?.legal_name}</strong><small>ОСГ по справочнику: {customer?.min_remaining_shelf_life_pct == null ? "не задано" : `${customer.min_remaining_shelf_life_pct}%`}</small></article>
-          <article className="summary-card"><p>План отгрузки</p><strong>{formatDate(sale.planned_shipment_date)}</strong><small>{warehouse?.code} · {localName(warehouse?.name)}</small></article>
-          <article className="summary-card"><p>Сумма заказа</p><strong>{orderTotal.toLocaleString("ru-RU")} {currency?.code ?? ""}</strong><small>Цена указана для {pricedItems} из {items?.length ?? 0} позиций</small></article>
-          <article className="summary-card"><p>Контроль ОСГ</p><strong>{lowShelf ? "Нужно письмо" : "В норме"}</strong><small>По активным резервам</small></article>
-        </section>
-        <section className="panel admin-section"><p className="eyebrow">Реквизиты</p><h2>Условия заказа</h2><div className="operation-facts"><div><small>Дата заказа</small><strong>{formatDate(sale.sale_date)}</strong></div><div><small>Валюта</small><strong>{currency?.code ?? "—"}</strong></div><div><small>Склад отгрузки</small><strong>{warehouse?.code} · {localName(warehouse?.name)}</strong></div><div><small>Примечание</small><strong>{sale.notes || "—"}</strong></div></div></section>
+        {/* The payment risk stays where it was, on «Основное» (one check of the database), outside the folding blocks. */}
         <SaleCreditWarning saleId={id} saleStatus={sale.status}/>
-        {canMutate && sale.status !== "cancelled" && sale.status !== "shipped" && <section className="panel admin-section"><p className="eyebrow">Управление</p><h2>Решение по заказу</h2><div className="order-decision-actions">{sale.status === "reserved" && <form action={confirmCustomerOrder}><input type="hidden" name="sale_id" value={id}/><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Подтвердить заказ</PendingSubmitButton></form>}<form action={cancelCustomerOrder} className="inline-action"><input type="hidden" name="sale_id" value={id}/><input name="reason" required placeholder="Причина отмены"/><PendingSubmitButton pendingText="Выполняем…" className="danger-button" type="submit">Отменить заказ</PendingSubmitButton></form></div></section>}
+        <Fold id="sale.terms" defaultOpen open={foldOpen(folds, "sale.terms", true)} eyebrow="Реквизиты" title="Условия заказа"
+          summary={[`от ${formatDate(sale.sale_date)}`, currency?.code, `склад ${warehouse?.code ?? "—"}`, sale.notes].filter(Boolean).join(" · ")}>
+          <div className="operation-facts"><div><small>Дата заказа</small><strong>{formatDate(sale.sale_date)}</strong></div><div><small>Валюта</small><strong>{currency?.code ?? "—"}</strong></div><div><small>Склад отгрузки</small><strong>{warehouse?.code} · {localName(warehouse?.name)}</strong></div><div><small>Примечание</small><strong>{sale.notes || "—"}</strong></div></div></Fold>
+        {canDecide && <Fold id={decisionId} defaultOpen={sale.status === "reserved"} open={foldOpen(folds, decisionId, sale.status === "reserved")} eyebrow="Управление" title="Решение по заказу"
+          summary={sale.status === "reserved" ? "товар зарезервирован — заказ можно подтвердить" : sale.status === "confirmed" ? "заказ подтверждён · отмена — с причиной" : "отмена заказа — с причиной"}>
+          <div className="order-decision-actions">{sale.status === "reserved" && <form action={confirmCustomerOrder}><input type="hidden" name="sale_id" value={id}/><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Подтвердить заказ</PendingSubmitButton></form>}<form action={cancelCustomerOrder} className="inline-action"><input type="hidden" name="sale_id" value={id}/><input name="reason" required placeholder="Причина отмены"/><PendingSubmitButton pendingText="Выполняем…" className="danger-button" type="submit">Отменить заказ</PendingSubmitButton></form></div></Fold>}
       </>
       <>
         {editable && <section className="panel admin-section"><p className="eyebrow">Состав заказа</p><h2>Добавить товар</h2><form action={addCustomerOrderItem} className="reference-form"><input type="hidden" name="sale_id" value={id}/><label>Товар<select name="product_id" required defaultValue=""><option value="" disabled>Выберите товар</option>{products?.map((product) => <option key={product.id} value={product.id}>{product.internal_sku} · {localName(product.name)}{product.brand ? ` · ${product.brand}` : ""}</option>)}</select></label><label>Количество<input name="quantity" type="number" min="0.001" step="0.001" required/></label><label>Единица<select name="uom" defaultValue="piece">{Object.entries(units).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label>Цена вручную<input name="unit_price" type="number" min="0" step="0.0001" placeholder="Пусто — из прайса"/></label><label>Причина ручной цены<input name="price_reason" maxLength={1000} placeholder="Только если цена указана вручную"/></label><label>Мин. ОСГ, %<input name="required_shelf_life_pct" type="number" min="0" max="100" step="0.01" placeholder="Из карточки клиента"/></label><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Добавить</PendingSubmitButton></form><p className="form-help">Цена подставляется из прайса клиента на дату заказа в валюте заказа. Если цены нет, позиция добавится без цены с причиной. Ручная цена сохраняется только с причиной и попадает в историю заказа.</p></section>}

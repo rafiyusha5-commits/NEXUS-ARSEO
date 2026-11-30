@@ -13,12 +13,15 @@ export function OperationTabs({
   defaultTab,
   activeTab,
   ariaLabel = "Разделы операции",
+  tools,
 }: {
   tabs: OperationTab[];
   children: ReactNode;
   defaultTab?: string;
   activeTab?: string;
   ariaLabel?: string;
+  /** Controls of the open tab, under the tab list on the right (for example, open or fold every block). */
+  tools?: ReactNode;
 }) {
   const selectedTab = tabs.some((tab) => tab.id === activeTab) ? activeTab : defaultTab ?? tabs[0]?.id ?? "";
   const panels = Children.toArray(children);
@@ -39,6 +42,7 @@ export function OperationTabs({
           </Link>
         ))}
       </nav>
+      {tools && <div className="operation-tab-tools">{tools}</div>}
       {tabs.map((tab, index) => selectedTab === tab.id && <section aria-labelledby={`operation-tab-${tab.id}`} className="operation-tab-panel" id={`operation-panel-${tab.id}`} key={tab.id}>{panels[index]}</section>)}
     </div>
   );

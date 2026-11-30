@@ -9,14 +9,14 @@ const units: Record<string, string> = { piece: "шт.", box: "кор.", layer: "
 const day = (value: string | null) => value ? value.slice(0, 10).split("-").reverse().join(".") : "—";
 const amount = (value: number | string) => new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 }).format(Number(value));
 
-export function ExpiryRegradePanel({ batchId, expiry, balances, data, regradeAction, cancelAction }: {
+export function ExpiryRegradePanel({ batchId, expiry, balances, data, regradeAction, cancelAction, bare = false }: {
   batchId: string; expiry: string; balances: RegradeBalance[]; data: BatchRegrades; regradeAction: Action; cancelAction: Action;
+  /** Inside a folding block (the batch page): the block gives the title, so the panel adds no frame and no heading. */
+  bare?: boolean;
 }) {
   const free = balances.filter(balance => balance.on_hand - balance.reserved > 0);
   if (!data.can_regrade && !data.regrades.length) return null;
-  return <section className="panel admin-section" id="expiry-regrade">
-    <div className="panel-heading"><div><p className="eyebrow">Срок годности</p><h2>Пересорт по сроку</h2></div>
-      {data.regrades.length > 0 && <span className="page-count">{data.regrades.length}</span>}</div>
+  const content = <>
     {data.can_regrade && <>
       <p className="form-help">Часть партии на самом деле с другим сроком (поставщик перепутал)? Перенесите её в партию с правильным сроком — того же товара
         и номера. Это не списание и не потеря: две корректировки с номером и причиной, отмена — здесь же. Переносится только свободное; зарезервированное
@@ -50,5 +50,11 @@ export function ExpiryRegradePanel({ batchId, expiry, balances, data, regradeAct
           <input name="reason" required maxLength={500} placeholder="Причина" aria-label="Причина отмены пересорта"/>
           <PendingSubmitButton pendingText="…" className="ghost" type="submit">Отменить пересорт</PendingSubmitButton></form></details>}</td>
       </tr>)}</tbody></table></div>}
+  </>;
+  if (bare) return <div id="expiry-regrade">{content}</div>;
+  return <section className="panel admin-section" id="expiry-regrade">
+    <div className="panel-heading"><div><p className="eyebrow">Срок годности</p><h2>Пересорт по сроку</h2></div>
+      {data.regrades.length > 0 && <span className="page-count">{data.regrades.length}</span>}</div>
+    {content}
   </section>;
 }

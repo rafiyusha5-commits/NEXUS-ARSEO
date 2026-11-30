@@ -81,16 +81,39 @@ export function change(current: string | null | undefined, previous: string | nu
   return `${delta > 0 ? "+" : "−"}${Math.abs(delta).toLocaleString("ru-RU", { maximumFractionDigits: 0 })}% к прошлому месяцу`;
 }
 
+export type TileLevel = "bad" | "warn" | "ok" | "none";
+/** The state of a tile in a word (design step 2): colour marks only a deviation, the word says it. A tile with a
+ * deviation shows its details open; a tile in order shows them folded. */
+export function tileLevel(tile: DashboardTile): { level: TileLevel; state: string } {
+  if (tile.status !== "ok") return { level: "none", state: "нет данных" };
+  switch (tile.tile) {
+    case "cash": return tile.nearest ? { level: "bad", state: "разрыв" } : { level: "ok", state: "в норме" };
+    case "receivables": return tile.customers > 0 ? { level: "warn", state: "просрочка" } : { level: "ok", state: "в норме" };
+    case "payables": return tile.currencies.some(item => Number(item.overdue) > 0) ? { level: "warn", state: "просрочка" } : { level: "ok", state: "в норме" };
+    case "shelf_life":
+      if (Number(tile.risk.expired_pieces) > 0) return { level: "bad", state: "есть просрочка" };
+      return Number(tile.risk.urgent_pieces) > 0 ? { level: "warn", state: "внимание" } : { level: "ok", state: "в норме" };
+    case "shipments":
+      if (tile.late > 0) return { level: "warn", state: "опоздание" };
+      if (tile.stages_late > 0) return { level: "warn", state: "этапы просрочены" };
+      return tile.stages_blocked > 0 ? { level: "warn", state: "есть блокировки" } : { level: "ok", state: "в норме" };
+    case "decisions": return tile.total > 0 ? { level: "warn", state: `ждут: ${tile.total}` } : { level: "ok", state: "всё решено" };
+    case "revenue": return { level: "ok", state: "" }; // revenue is not "in order" or not: no word
+  }
+}
+
+/** What needs attention in one tile, or nothing. */
+export function tileAttention(tile: DashboardTile): string | null {
+  if (tile.status !== "ok") return `${tileTitle[tile.tile]}: нет данных`;
+  if (tile.tile === "cash" && tile.nearest) return `Кассовый разрыв в ${tile.nearest.currency} с ${day(tile.nearest.date)}`;
+  if (tile.tile === "receivables" && tile.customers > 0) return `Просрочка клиентов: ${tile.customers}`;
+  if (tile.tile === "payables" && tile.currencies.some(item => Number(item.overdue) > 0)) return "Есть просроченные оплаты поставщикам";
+  if (tile.tile === "shipments" && tile.late > 0) return `Поставок с опозданием: ${tile.late}`;
+  if (tile.tile === "decisions" && tile.total > 0) return `Ждут решения: ${tile.total}`;
+  return null;
+}
+
 /** What needs attention, for a short line under the page title and the assistant. */
 export function attention(tiles: DashboardTile[]): string[] {
-  const out: string[] = [];
-  for (const tile of tiles) {
-    if (tile.status !== "ok") { out.push(`${tileTitle[tile.tile]}: нет данных`); continue; }
-    if (tile.tile === "cash" && tile.nearest) out.push(`Кассовый разрыв в ${tile.nearest.currency} с ${day(tile.nearest.date)}`);
-    if (tile.tile === "receivables" && tile.customers > 0) out.push(`Просрочка клиентов: ${tile.customers}`);
-    if (tile.tile === "payables" && tile.currencies.some(item => Number(item.overdue) > 0)) out.push("Есть просроченные оплаты поставщикам");
-    if (tile.tile === "shipments" && tile.late > 0) out.push(`Поставок с опозданием: ${tile.late}`);
-    if (tile.tile === "decisions" && tile.total > 0) out.push(`Ждут решения: ${tile.total}`);
-  }
-  return out;
+  return tiles.map(tileAttention).filter((note): note is string => note !== null);
 }

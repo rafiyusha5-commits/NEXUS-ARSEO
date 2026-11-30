@@ -1,30 +1,41 @@
 // Tiles of the executive dashboard (202611280400). Rendering only: the figures come from the tile function of the
 // database. A tile that failed to load says "нет данных" and links to its source report; it never shows a zero.
 import Link from "next/link";
+import { foldOpen, type FoldState } from "@/lib/ui/folds";
 import {
-  amount, change, day, kzt, percent, tileSource, tileTitle,
+  amount, change, day, kzt, percent, tileLevel, tileSource, tileTitle,
   type DashboardTile, type ErrorTile, type CashTile, type DecisionsTile, type PayablesTile, type ReceivablesTile, type RevenueTile,
   type ShelfLifeTile, type ShipmentsTile,
 } from "@/lib/dashboard/executive";
 
-function Frame({ tile, children, value, note }: { tile: DashboardTile; children?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode }) {
+const tones: Record<string, string> = { bad: "status-danger", warn: "warning", ok: "success", none: "" };
+
+// folds: the blocks remembered on this device (src/lib/ui/folds.ts), handed down from the page.
+type Props<T> = { tile: T; folds?: FoldState };
+function Frame({ tile, folds, children, value, note }: { tile: DashboardTile; folds?: FoldState; children?: React.ReactNode; value: React.ReactNode; note?: React.ReactNode }) {
   const ok = tile.status === "ok";
-  return <article className={`summary-card executive-tile${ok ? "" : " executive-tile-error"}`} aria-labelledby={`tile-${tile.tile}`}>
+  const { level, state } = tileLevel(tile);
+  // A deviation opens the details by default; what a person chooses is remembered apart for a tile in order and in deviation.
+  const alert = level === "bad" || level === "warn";
+  const id = `dash.${tile.tile}.${alert ? "alert" : "ok"}`;
+  return <article className={`summary-card executive-tile executive-tile-${level}${ok ? "" : " executive-tile-error"}`} aria-labelledby={`tile-${tile.tile}`}>
     <div className="executive-tile-head"><p id={`tile-${tile.tile}`}>{tileTitle[tile.tile]}</p>
-      {ok && tile.incomplete && <span className="executive-badge">данные неполные</span>}</div>
+      <span className="executive-tile-state">{ok && tile.incomplete && <span className="executive-badge">данные неполные</span>}
+        {level !== "none" && state && <span className={`status ${tones[level]}`}>{state}</span>}</span></div>
     <strong>{value}</strong>
     {note && <small className="executive-note">{note}</small>}
-    {children}
+    {children && <details className="executive-more" data-fold={id} data-fold-default={alert ? "1" : "0"} open={foldOpen(folds, id, alert)}>
+      <summary>Подробнее</summary>{children}</details>}
     <Link className="text-button executive-link" href={ok ? tile.link : tileSource[tile.tile]}>Открыть отчёт →</Link>
   </article>;
 }
 
-function ErrorView({ tile }: { tile: ErrorTile }) {
-  return <Frame tile={tile} value="нет данных" note="Источник сейчас не ответил. Откройте исходный отчёт или обновите страницу."/>;
+function ErrorView({ tile, folds }: Props<ErrorTile>) {
+  return <Frame tile={tile} folds={folds} value="нет данных" note="Источник сейчас не ответил. Откройте исходный отчёт или обновите страницу."/>;
 }
 
-function Revenue({ tile }: { tile: RevenueTile }) {
-  return <Frame tile={tile} value={kzt(tile.revenue_net)} note={change(tile.revenue_net, tile.previous.revenue_net) ?? "выручка без НДС"}>
+function Revenue({ tile, folds }: Props<RevenueTile>) {
+  return <Frame tile={tile} folds={folds} value={kzt(tile.revenue_net)} note={change(tile.revenue_net, tile.previous.revenue_net) ?? "выручка без НДС"}>
     <dl className="executive-facts">
       <div><dt>Валовая прибыль</dt><dd>{kzt(tile.profit)}</dd></div>
       <div><dt>Маржа</dt><dd>{percent(tile.margin_pct)} <small>в прошлом месяце {percent(tile.previous.margin_pct)}</small></dd></div>
@@ -33,18 +44,19 @@ function Revenue({ tile }: { tile: RevenueTile }) {
   </Frame>;
 }
 
-function Receivables({ tile }: { tile: ReceivablesTile }) {
-  return <Frame tile={tile} value={tile.customers ? kzt(tile.overdue_kzt) : "нет просрочки"}
+function Receivables({ tile, folds }: Props<ReceivablesTile>) {
+  return <Frame tile={tile} folds={folds} value={tile.customers ? kzt(tile.overdue_kzt) : "нет просрочки"}
     note={tile.customers ? `оценка в тенге · должников: ${tile.customers}` : "все долги клиентов в срок"}>
+    {(tile.currencies.length > 0 || tile.top.length > 0) ? <>
     {tile.currencies.length > 0 && <p className="executive-currencies">{tile.currencies.map(item => <span key={item.currency}>{amount(item.overdue, item.currency)}</span>)}</p>}
     {tile.top.length > 0 && <ol className="executive-list">{tile.top.map(item => <li key={item.customer_id}>
       <Link href={`/finance/receivables/${item.customer_id}`}>{item.customer}</Link>
-      <span>{item.amounts.map(a => amount(a.overdue, a.currency)).join(" · ")}{item.days ? ` · ${item.days} дн.` : ""}</span></li>)}</ol>}
+      <span>{item.amounts.map(a => amount(a.overdue, a.currency)).join(" · ")}{item.days ? ` · ${item.days} дн.` : ""}</span></li>)}</ol>}</> : null}
   </Frame>;
 }
 
-function Payables({ tile }: { tile: PayablesTile }) {
-  return <Frame tile={tile} value={kzt(tile.due_14_kzt)} note={`к оплате за 14 дней, оценка в тенге${tile.goods ? "" : " · без оплат за товар"}`}>
+function Payables({ tile, folds }: Props<PayablesTile>) {
+  return <Frame tile={tile} folds={folds} value={kzt(tile.due_14_kzt)} note={`к оплате за 14 дней, оценка в тенге${tile.goods ? "" : " · без оплат за товар"}`}>
     <dl className="executive-facts">
       <div><dt>Просрочено</dt><dd className={tile.currencies.some(item => Number(item.overdue) > 0) ? "danger-text" : undefined}>{kzt(tile.overdue_kzt)}</dd></div>
       {tile.currencies.map(item => <div key={item.currency}><dt>{item.currency}</dt>
@@ -53,9 +65,9 @@ function Payables({ tile }: { tile: PayablesTile }) {
   </Frame>;
 }
 
-function Cash({ tile }: { tile: CashTile }) {
+function Cash({ tile, folds }: Props<CashTile>) {
   const unknown = tile.currencies.filter(item => !item.balance_known).map(item => item.currency);
-  return <Frame tile={tile} value={tile.nearest ? `разрыв в ${tile.nearest.currency}` : "разрыва нет"}
+  return <Frame tile={tile} folds={folds} value={tile.nearest ? `разрыв в ${tile.nearest.currency}` : "разрыва нет"}
     note={tile.nearest ? `с ${day(tile.nearest.date)} · неделя с ${day(tile.nearest.week)}` : "в ближайшие 13 недель"}>
     <dl className="executive-facts">{tile.currencies.map(item => <div key={item.currency}><dt>{item.currency}</dt>
       <dd>{!item.balance_known ? "остаток не введён" : item.first_gap ? `разрыв с ${day(item.first_gap)}` : item.first_gap_with_plan ? `с планом — с ${day(item.first_gap_with_plan)}` : "без разрыва"}</dd></div>)}</dl>
@@ -65,9 +77,9 @@ function Cash({ tile }: { tile: CashTile }) {
   </Frame>;
 }
 
-function ShelfLife({ tile }: { tile: ShelfLifeTile }) {
+function ShelfLife({ tile, folds }: Props<ShelfLifeTile>) {
   const risk = tile.amounts ? kzt(tile.risk.urgent_kzt) : `${amount(tile.risk.urgent_pieces)} шт.`;
-  return <Frame tile={tile} value={risk} note={`истёк или до 30 дней${tile.amounts ? ", по себестоимости" : " (суммы — с правом на закупочные цены)"}`}>
+  return <Frame tile={tile} folds={folds} value={risk} note={`истёк или до 30 дней${tile.amounts ? ", по себестоимости" : " (суммы — с правом на закупочные цены)"}`}>
     <dl className="executive-facts">
       <div><dt>Истёк</dt><dd>{tile.amounts ? kzt(tile.risk.expired_kzt) : `${amount(tile.risk.expired_pieces)} шт.`}</dd></div>
       <div><dt>До 30 дней</dt><dd>{tile.amounts ? kzt(tile.risk.critical_kzt) : `${amount(tile.risk.critical_pieces)} шт.`}</dd></div>
@@ -78,8 +90,8 @@ function ShelfLife({ tile }: { tile: ShelfLifeTile }) {
   </Frame>;
 }
 
-function Shipments({ tile }: { tile: ShipmentsTile }) {
-  return <Frame tile={tile} value={`${tile.vehicles_on_road} в пути`} note={`машин в дороге · поставок в работе ${tile.active}`}>
+function Shipments({ tile, folds }: Props<ShipmentsTile>) {
+  return <Frame tile={tile} folds={folds} value={`${tile.vehicles_on_road} в пути`} note={`машин в дороге · поставок в работе ${tile.active}`}>
     <dl className="executive-facts">
       <div><dt>С опозданием</dt><dd className={tile.late ? "danger-text" : undefined}>{tile.late}</dd></div>
       <div><dt>Этапы просрочены</dt><dd className={tile.stages_late ? "danger-text" : undefined}>{tile.stages_late}{tile.stages_blocked ? <small> · заблокировано {tile.stages_blocked}</small> : null}</dd></div>
@@ -88,8 +100,8 @@ function Shipments({ tile }: { tile: ShipmentsTile }) {
   </Frame>;
 }
 
-function Decisions({ tile }: { tile: DecisionsTile }) {
-  return <Frame tile={tile} value={tile.total ? String(tile.total) : "всё решено"} note={tile.total ? "ждут вашего решения" : "нет непрочитанных запросов"}>
+function Decisions({ tile, folds }: Props<DecisionsTile>) {
+  return <Frame tile={tile} folds={folds} value={tile.total ? String(tile.total) : "всё решено"} note={tile.total ? "ждут вашего решения" : "нет непрочитанных запросов"}>
     <dl className="executive-facts">
       <div><dt><Link href="/notifications">Согласования</Link></dt><dd>{tile.approvals}</dd></div>
       <div><dt><Link href="/notifications">Проверьте цену</Link></dt><dd>{tile.price_reviews}</dd></div>
@@ -100,17 +112,17 @@ function Decisions({ tile }: { tile: DecisionsTile }) {
   </Frame>;
 }
 
-export function ExecutiveTiles({ tiles }: { tiles: DashboardTile[] }) {
+export function ExecutiveTiles({ tiles, folds }: { tiles: DashboardTile[]; folds?: FoldState }) {
   return <section className="executive-grid" aria-label="Плитки дашборда">{tiles.map(tile => {
-    if (tile.status !== "ok") return <ErrorView key={tile.tile} tile={tile}/>;
+    if (tile.status !== "ok") return <ErrorView key={tile.tile} tile={tile} folds={folds}/>;
     switch (tile.tile) {
-      case "revenue": return <Revenue key={tile.tile} tile={tile}/>;
-      case "receivables": return <Receivables key={tile.tile} tile={tile}/>;
-      case "payables": return <Payables key={tile.tile} tile={tile}/>;
-      case "cash": return <Cash key={tile.tile} tile={tile}/>;
-      case "shelf_life": return <ShelfLife key={tile.tile} tile={tile}/>;
-      case "shipments": return <Shipments key={tile.tile} tile={tile}/>;
-      case "decisions": return <Decisions key={tile.tile} tile={tile}/>;
+      case "revenue": return <Revenue key={tile.tile} tile={tile} folds={folds}/>;
+      case "receivables": return <Receivables key={tile.tile} tile={tile} folds={folds}/>;
+      case "payables": return <Payables key={tile.tile} tile={tile} folds={folds}/>;
+      case "cash": return <Cash key={tile.tile} tile={tile} folds={folds}/>;
+      case "shelf_life": return <ShelfLife key={tile.tile} tile={tile} folds={folds}/>;
+      case "shipments": return <Shipments key={tile.tile} tile={tile} folds={folds}/>;
+      case "decisions": return <Decisions key={tile.tile} tile={tile} folds={folds}/>;
     }
   })}</section>;
 }

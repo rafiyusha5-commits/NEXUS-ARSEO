@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { AppSidebar } from "@/components/app-sidebar";
-import { ExecutiveTiles } from "@/components/executive-dashboard";
+import { cookies } from "next/headers";
+import { DashboardBoard } from "@/components/dashboard-board";
+import { DASHBOARD_COOKIE, parseLayout, serializeLayout } from "@/lib/dashboard/layout";
+import { serializeFolds } from "@/lib/ui/folds";
+import { foldState } from "@/lib/ui/folds-server";
 import { requirePageUser } from "@/lib/auth/access";
-import { attention, DASHBOARD_TILES, dashboardMonth, monthLabel, shiftMonth, type DashboardTile } from "@/lib/dashboard/executive";
+import { DASHBOARD_TILES, dashboardMonth, monthLabel, shiftMonth, type DashboardTile } from "@/lib/dashboard/executive";
 
 // The executive dashboard: every tile is a separate call of the tile function, all in one wave, so the slowest source
 // sets the time of the page and a failed one does not take the others down. A tile without the rights to its data is
@@ -20,7 +24,10 @@ export default async function ExecutiveDashboardPage({ searchParams }: { searchP
     if (result.status === "rejected" || result.value.error) return [{ tile: DASHBOARD_TILES[index], status: "error" }];
     return result.value.data ? [result.value.data as DashboardTile] : [];
   });
-  const notes = attention(tiles);
+  // Design steps 2 and 3: the details of a tile in order are folded, of a tile with a deviation open; the tiles are
+  // shown and ordered as this person arranged them on this device. Both come from cookies, so the page arrives as left.
+  const folds = serializeFolds(await foldState());
+  const layout = serializeLayout(parseLayout((await cookies()).get(DASHBOARD_COOKIE)?.value));
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="dashboard"/><section className="workspace executive-workspace">
     <header className="topbar"><div><p className="eyebrow">Руководителю · {monthLabel(month)}</p><h1>Дашборд</h1></div>
       <div className="topbar-actions"><Link className="ghost button-link" href="/?view=overview">Сводка дня</Link></div></header>
@@ -31,8 +38,7 @@ export default async function ExecutiveDashboardPage({ searchParams }: { searchP
         {!current && <Link className="ghost button-link" href={`/dashboard?month=${shiftMonth(month, 1)}`}>{monthLabel(`${shiftMonth(month, 1)}-01`)} →</Link>}
         {!current && <Link className="text-button" href="/dashboard">Текущий месяц</Link>}
       </nav>
-      {notes.length > 0 && <p className="executive-attention"><strong>Требует внимания:</strong> {notes.join(" · ")}</p>}
-      <ExecutiveTiles tiles={tiles}/>
+      <DashboardBoard tiles={tiles} layout={layout} folds={folds}/>
       {!tiles.length && <p className="empty-state">Нет плиток: для каждой нужны права на её данные (финансы, дебиторка, отчёты, поставки).</p>}
       <p className="form-help">Каждая цифра — из того же отчёта, что открывается по ссылке. Суммы в разных валютах сведены в тенге по официальному курсу на сегодня — это оценка; разбивка по валютам — в плитке и в отчёте. Месяц влияет на выручку и потери; долги, оплаты, прогноз денег, поставки и решения — на сегодня.</p>
     </>}
