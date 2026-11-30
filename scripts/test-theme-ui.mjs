@@ -1,7 +1,8 @@
-// The palette of 30.11.2026 in a browser: the main screens (side menu, dashboard, batches of a shipment, regrade of a
-// batch, replenishment, the phone warehouse) in the light and the dark theme. Every visible text is measured against
-// the background it is painted on: 4.5:1, or 3:1 for large text (WCAG AA). The one exception is the brand green of
-// buttons in the light theme (owner decision of 25.11.2026, about 3.5:1), counted and reported, never below 3:1.
+// The palette of 30.11.2026 in a browser: the main screens (side menu, dashboard, the batch card with its folding blocks,
+// batches of a shipment, regrade of a batch, replenishment, the phone warehouse) in the light and the dark theme. Every
+// visible text is measured against the background it is painted on: 4.5:1, or 3:1 for large text (WCAG AA). The one
+// exception is the brand green of buttons in the light theme (owner decision of 25.11.2026, about 3.5:1), counted and
+// reported, never below 3:1.
 // The switch is pressed for real: the page repaints, the choice is saved in the cookie, "as in the system" follows the
 // device. Real components and synthetic data; external requests are blocked.
 // Usage: node scripts/test-theme-ui.mjs [playwright module] [screenshot folder]
@@ -28,6 +29,7 @@ const fixtures = {
   mobile: { entry: 'tests/ui/mobile-operations.browser.tsx', alias: { ...link, ...navigation } },
   scan: { entry: 'tests/ui/mobile-scan.browser.tsx', alias: { ...navigation } },
   replenishment: { entry: 'tests/ui/replenishment.browser.tsx', alias: {} },
+  folds: { entry: 'tests/ui/folds.browser.tsx', alias: { ...link }, plugins: [sidebar()] },
 };
 const phone = (() => { const options = { ...devices['Pixel 7'] }; delete options.defaultBrowserType; return options; })();
 const desktop = { viewport: { width: 1440, height: 1000 } };
@@ -37,6 +39,8 @@ const screens = [
   ['phone-layout', 'gallery', 'view=phone', phone, false],
   ['sign-in', 'gallery', 'view=sign-in', desktop, true],
   ['dashboard', 'dashboard', '', desktop, true],
+  ['batch-card', 'folds', 'view=batch&open=all', desktop, true],
+  ['batch-card-phone', 'folds', 'view=batch&open=all', phone, false],
   ['shipment-batches', 'mobile', 'view=shipment-batches', desktop, true],
   ['batch-regrade', 'mobile', 'view=batch-regrade', desktop, false],
   ['replenishment', 'replenishment', '', desktop, false],

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ExecutiveTiles } from "@/components/executive-dashboard";
+import { FoldControls } from "@/components/fold-controls";
+import { foldState } from "@/lib/ui/folds-server";
 import { requirePageUser } from "@/lib/auth/access";
 import { attention, DASHBOARD_TILES, dashboardMonth, monthLabel, shiftMonth, type DashboardTile } from "@/lib/dashboard/executive";
 
@@ -21,9 +23,11 @@ export default async function ExecutiveDashboardPage({ searchParams }: { searchP
     return result.value.data ? [result.value.data as DashboardTile] : [];
   });
   const notes = attention(tiles);
+  // Design step 2: the details of a tile in order are folded, of a tile with a deviation open; this device remembers a change.
+  const folds = await foldState();
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="dashboard"/><section className="workspace executive-workspace">
     <header className="topbar"><div><p className="eyebrow">Руководителю · {monthLabel(month)}</p><h1>Дашборд</h1></div>
-      <div className="topbar-actions"><Link className="ghost button-link" href="/?view=overview">Сводка дня</Link></div></header>
+      <div className="topbar-actions">{tiles.length > 0 && <FoldControls openLabel="Развернуть подробности" closeLabel="Свернуть подробности"/>}<Link className="ghost button-link" href="/?view=overview">Сводка дня</Link></div></header>
     {!permissions["dashboard.executive.view"] && <div className="setup-notice">Дашборд руководителя доступен администратору и директорам (право «Дашборд руководителя»).</div>}
     {permissions["dashboard.executive.view"] && <>
       <nav className="executive-months" aria-label="Месяц">
@@ -31,8 +35,8 @@ export default async function ExecutiveDashboardPage({ searchParams }: { searchP
         {!current && <Link className="ghost button-link" href={`/dashboard?month=${shiftMonth(month, 1)}`}>{monthLabel(`${shiftMonth(month, 1)}-01`)} →</Link>}
         {!current && <Link className="text-button" href="/dashboard">Текущий месяц</Link>}
       </nav>
-      {notes.length > 0 && <p className="executive-attention"><strong>Требует внимания:</strong> {notes.join(" · ")}</p>}
-      <ExecutiveTiles tiles={tiles}/>
+      {notes.length > 0 && <p className="executive-attention"><strong>Требует внимания:</strong> {notes.map(note => <span key={note}>{note}</span>)}</p>}
+      <ExecutiveTiles tiles={tiles} folds={folds}/>
       {!tiles.length && <p className="empty-state">Нет плиток: для каждой нужны права на её данные (финансы, дебиторка, отчёты, поставки).</p>}
       <p className="form-help">Каждая цифра — из того же отчёта, что открывается по ссылке. Суммы в разных валютах сведены в тенге по официальному курсу на сегодня — это оценка; разбивка по валютам — в плитке и в отчёте. Месяц влияет на выручку и потери; долги, оплаты, прогноз денег, поставки и решения — на сегодня.</p>
     </>}

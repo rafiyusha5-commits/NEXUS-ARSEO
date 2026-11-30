@@ -17,6 +17,10 @@ import { ShipmentDocumentCheckPanel } from "@/components/documents/shipment-docu
 import { ShipmentDocumentsOverview } from "@/components/documents/shipment-documents-overview";
 import { LogistShipmentPanel } from "@/components/logist/logist-shipment-panel";
 import { OperationTabs } from "@/components/operation-tabs";
+import { Fold, KeyFigures } from "@/components/fold";
+import { FoldControls } from "@/components/fold-controls";
+import { foldOpen } from "@/lib/ui/folds";
+import { foldState } from "@/lib/ui/folds-server";
 import { requirePageUser } from "@/lib/auth/access";
 import { buildShipmentLoadSummary, sumShipmentLoadLines } from "@/lib/shipments/load-summary";
 import { loadGenerationPreview } from "@/lib/templates/generation-service";
@@ -83,6 +87,17 @@ export default async function ShipmentPage({params,searchParams}:{params:Promise
   let generationPreview:Awaited<ReturnType<typeof loadGenerationPreview>>|null=null;
   if(generationTemplates.length){try{generationPreview=await loadGenerationPreview(supabase,generationTemplates[0].id,id,false);}catch{generationPreview=null;}}
   const documentReadiness=generationPreview?buildShipmentDocumentReadiness(generationPreview.data,generationPreview.confirmedSourceFields):null;
+  // Design step 2: the key figures stay at the top on every tab; secondary blocks fold with a summary; the notices of a
+  // held, closed or cancelled shipment are above the tabs and never fold. Open blocks: the choice of this device.
+  const folds=await foldState();
+  const dayText=(value:string|null|undefined)=>value?new Intl.DateTimeFormat("ru-RU").format(new Date(value)):"—";
+  const completedStages=runs?.filter(run=>run.status==="completed").length??0;const blockedStages=runs?.filter(run=>run.status==="blocked").length??0;
+  const receivedItems=visibleItems.filter(item=>item.received_quantity!=null).length;
+  const onRoad=(transports??[]).filter(transport=>["in_transit","at_customs"].includes(transport.status)).length;
+  const held=shipment.status==="on_hold";const manageId=held?"shipment.manage.hold":"shipment.manage";
+  const loadLinesId=loadSummary.warnings.length?"shipment.load-lines.warn":"shipment.load-lines";
+  const canGenerate=!!(permissions["templates.generate"]&&permissions["documents.create"]);
+  const foldTabs=["main","load",...(canGenerate?["documents"]:[])];
   const expenseDocuments = await loadDocumentActions(supabase, notices.tab === "expenses" && permissions["finance.view"] ? (expenses ?? []).map(row => row.document_id) : []);
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="shipments"/><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · {shipment.type}</p><h1>{shipment.shipment_number}</h1></div><div className="topbar-actions"><span className={`status shipment-${shipment.status}`}>{shipmentStatus[shipment.status]??shipment.status}</span><Link className="ghost button-link" href={`/shipments/${shipment.id}/batches`}>Партии и наклейки</Link><Link className="ghost button-link" href={`/shipments/${shipment.id}/report`}>Отчёт</Link><Link className="ghost button-link" href={`/tasks?view=all&shipment=${shipment.id}`}>Задачи поставки</Link><Link className="ghost button-link" href="/shipments">К реестру</Link></div></header>
@@ -91,7 +106,14 @@ export default async function ShipmentPage({params,searchParams}:{params:Promise
     {shipment.status==="on_hold"&&shipment.hold_reason&&<div className="setup-notice"><strong>Поставка приостановлена:</strong> {shipment.hold_reason}</div>}
     {shipment.status==="closed"&&<section className="setup-notice shipment-closed-notice"><div><strong>Поставка закрыта</strong>{shipment.closed_at?` ${new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Qyzylorda"}).format(new Date(shipment.closed_at))}`:""}{one(shipment.closer)?.full_name?` · ${one(shipment.closer)?.full_name}`:""}. Изменения позиций, автомобилей и этапов недоступны.</div>{permissions["shipments.reopen"]&&<form action={reopenShipment} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input name="reason" required maxLength={500} placeholder="Причина повторного открытия" aria-label="Причина повторного открытия"/><PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Открыть повторно</PendingSubmitButton></form>}</section>}
     {shipment.status==="cancelled"&&shipment.cancel_reason&&<div className="login-error admin-message"><strong>Поставка отменена:</strong> {shipment.cancel_reason}</div>}
-    <OperationTabs activeTab={notices.tab} defaultTab="main" tabs={[
+    <KeyFigures label="Ключевые цифры поставки" items={[
+      {label:"Плановое прибытие",value:dayText(shipment.planned_arrival_date),note:`готовность ${dayText(shipment.planned_ready_date)}`},
+      {label:"Позиций",value:String(visibleItems.length),note:`принято ${receivedItems}`},
+      {label:"Автомобилей",value:String(transports?.length??0),note:`в пути ${onRoad} · принято ${receivedTransports.size}`},
+      {label:"Этапы",value:`${completedStages} из ${runs?.length??0}`,note:blockedStages?`заблокировано ${blockedStages}`:"завершено",tone:blockedStages?"warning":undefined},
+      {label:"Ответственный",value:responsible?.full_name||"—",note:`валюта ${currency?.code||"—"}`},
+    ]}/>
+    <OperationTabs activeTab={notices.tab} defaultTab="main" tools={foldTabs.includes(tab??"main")?<FoldControls/>:undefined} tabs={[
       {id:"main",label:"Основное"},
       {id:"items",label:"Товары",badge:visibleItems.length},
       {id:"quantities",label:"Откуда количество"},
@@ -103,16 +125,25 @@ export default async function ShipmentPage({params,searchParams}:{params:Promise
       {id:"history",label:"История",badge:stageHistory?.length??0},
     ]}>
     <>
-    {!shipment.is_locked&&shipment.status!=="closed"&&shipment.status!=="cancelled"&&<section className="shipment-state-bar">
+    {!shipment.is_locked&&shipment.status!=="closed"&&shipment.status!=="cancelled"&&<Fold id={manageId} defaultOpen={held} open={foldOpen(folds,manageId,held)} eyebrow="Управление" title={held?"Возобновить или отменить":"Приостановить или отменить"}
+      summary={held?"поставка приостановлена — возобновите её, когда причина устранена":"поставка в работе · приостановка и отмена — с причиной"}>
+      <section className="shipment-state-bar">
       {shipment.status==="on_hold"?<form action={changeShipmentOperationalState}><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="operation" value="resume"/><PendingSubmitButton pendingText="Выполняем…" className="primary compact" type="submit">Возобновить поставку</PendingSubmitButton></form>:<form action={changeShipmentOperationalState}><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="operation" value="hold"/><input name="reason" required placeholder="Причина приостановки"/><PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Приостановить</PendingSubmitButton></form>}
       <form action={changeShipmentOperationalState}><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="operation" value="cancel"/><input name="reason" required placeholder="Причина отмены"/><PendingSubmitButton pendingText="Выполняем…" className="danger-button compact" type="submit">Отменить поставку</PendingSubmitButton></form>
-    </section>}
-    <section className="shipment-summary-grid">
-      <article className="summary-card"><p>Проект</p><strong>{shipment.project_code||"—"}</strong><small>{supplier?.short_name||supplier?.legal_name||customer?.short_name||customer?.legal_name||"Контрагент не указан"}</small></article>
-      <article className="summary-card"><p>Маршрут</p><strong>{name(route?.name)}</strong><small>Склад: {name(warehouse?.name)}</small></article>
-      <article className="summary-card"><p>Ответственный</p><strong>{responsible?.full_name||"—"}</strong><small>Валюта: {currency?.code||"—"}</small></article>
-      <article className="summary-card"><p>Плановое прибытие</p><strong>{shipment.planned_arrival_date?new Intl.DateTimeFormat("ru-RU").format(new Date(shipment.planned_arrival_date)):"—"}</strong><small>Готовность: {shipment.planned_ready_date?new Intl.DateTimeFormat("ru-RU").format(new Date(shipment.planned_ready_date)):"—"}</small></article>
-    </section>
+    </section></Fold>}
+    <Fold id="shipment.main" defaultOpen open={foldOpen(folds,"shipment.main",true)} eyebrow="Поставка" title="Основные данные"
+      summary={[shipment.project_code,supplier?.short_name||supplier?.legal_name||customer?.short_name||customer?.legal_name,name(route?.name)].filter(item=>item&&item!=="—").join(" · ")}>
+      <div className="operation-facts">
+        <div><small>Проект</small><strong>{shipment.project_code||"—"}</strong></div>
+        <div><small>Контрагент</small><strong>{supplier?.short_name||supplier?.legal_name||customer?.short_name||customer?.legal_name||"Контрагент не указан"}</strong></div>
+        <div><small>Маршрут</small><strong>{name(route?.name)}</strong></div>
+        <div><small>Склад</small><strong>{name(warehouse?.name)}</strong></div>
+        <div><small>Ответственный</small><strong>{responsible?.full_name||"—"}</strong></div>
+        <div><small>Валюта</small><strong>{currency?.code||"—"}</strong></div>
+        <div><small>Плановое прибытие</small><strong>{dayText(shipment.planned_arrival_date)}</strong></div>
+        <div><small>Готовность</small><strong>{dayText(shipment.planned_ready_date)}</strong></div>
+      </div>
+    </Fold>
     <LogistShipmentPanel shipmentId={shipment.id}/>
     </>
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Заказ поставщику</p><h2>Позиции</h2></div><span className="page-count">{visibleItems.length}</span></div>
@@ -134,6 +165,7 @@ export default async function ShipmentPage({params,searchParams}:{params:Promise
         </article>;})}{!visibleItems.length&&<div className="empty-state">Позиции ещё не добавлены.</div>}</div>
       </section>
       <QuantityProvenancePanel shipmentId={shipment.id}/>
+      <>
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Расчёт по данным товаров</p><h2>Загрузка поставки</h2></div><span className="page-count">{visibleItems.length} позиций</span></div>
         <div className="load-summary-grid">
           <article className="summary-card"><p>Вес нетто</p><strong>{loadNumber(loadSummary.netWeightKg)} кг</strong><small>сумма по всем позициям</small></article>
@@ -142,19 +174,25 @@ export default async function ShipmentPage({params,searchParams}:{params:Promise
           <article className="summary-card"><p>Короба</p><strong>{loadNumber(loadSummary.boxes)}</strong><small>расчёт по упаковке</small></article>
           <article className="summary-card"><p>Паллеты</p><strong>{loadNumber(loadSummary.pallets)}</strong><small>расчёт по упаковке</small></article>
         </div>
-        <div className="import-table-wrap"><table className="import-table"><thead><tr><th>Автомобиль</th><th>Товар</th><th>Внесено</th><th>Штук</th><th>Коробов</th><th>Паллет</th><th>Нетто, кг</th><th>Брутто, кг</th></tr></thead><tbody>{loadSummary.lines.map(line=>{const item=itemById.get(line.itemId);const product=one(item?.product);const transport=one(item?.transport);return <tr className={line.warnings.length?"has-error":""} key={line.itemId}><td>{transport?`№${transport.sequence_no}`:"Не распределено"}</td><td><strong>{product?.internal_sku}</strong><br/><small>{name(product?.name)}</small>{line.warnings.length>0&&<span className="load-warning-text">{line.warnings.join(" · ")}</span>}</td><td>{loadNumber(line.quantity)} {uomLabel[line.uom]??line.uom}</td><td>{loadNumber(line.pieces)}</td><td>{loadNumber(line.boxes)}</td><td>{loadNumber(line.pallets)}</td><td>{loadNumber(line.netWeightKg)}</td><td>{loadNumber(line.grossWithPalletsKg)}</td></tr>;})}</tbody></table></div>
         {loadGroups.length>0&&<div className="load-vehicle-list">{loadGroups.map(group=>{const total=sumShipmentLoadLines(group.lines);return <article key={group.id}><strong>{group.label}</strong><span>{loadNumber(total.pieces)} шт.</span><span>{loadNumber(total.boxes)} кор.</span><span>{loadNumber(total.pallets)} пал.</span><span>нетто {loadNumber(total.netWeightKg)} кг</span><span>брутто {loadNumber(total.grossWithPalletsKg)} кг</span></article>;})}</div>}
         {!visibleItems.length&&<div className="empty-state">Добавьте товары, чтобы увидеть расчёт загрузки.</div>}
         {loadSummary.warnings.length>0&&<div className="setup-notice"><strong>Есть неполные данные:</strong> проверьте выделенные позиции и заполните упаковку в карточках товаров.</div>}
         <p className="form-help">Эти же количества и веса используются при формировании CMR, ТТН, упаковочного листа и экспортного Excel. Контроль превышения грузоподъёмности включится после добавления допустимого веса в карточку автомобиля.</p>
       </section>
+      {loadSummary.lines.length>0&&<Fold id={loadLinesId} defaultOpen={loadSummary.warnings.length>0} open={foldOpen(folds,loadLinesId,loadSummary.warnings.length>0)} eyebrow="Загрузка" title="Строки загрузки"
+        summary={`${loadSummary.lines.length} строк · штуки, короба, паллеты и вес по каждой позиции`}
+        alert={loadSummary.warnings.length?<span className="status warning">неполные данные: {loadSummary.lines.filter(line=>line.warnings.length).length}</span>:undefined}>
+        <div className="import-table-wrap fold-table"><table className="import-table"><thead><tr><th>Автомобиль</th><th>Товар</th><th>Внесено</th><th>Штук</th><th>Коробов</th><th>Паллет</th><th>Нетто, кг</th><th>Брутто, кг</th></tr></thead><tbody>{loadSummary.lines.map(line=>{const item=itemById.get(line.itemId);const product=one(item?.product);const transport=one(item?.transport);return <tr className={line.warnings.length?"has-error":""} key={line.itemId}><td>{transport?`№${transport.sequence_no}`:"Не распределено"}</td><td><strong>{product?.internal_sku}</strong><br/><small>{name(product?.name)}</small>{line.warnings.length>0&&<span className="load-warning-text">{line.warnings.join(" · ")}</span>}</td><td>{loadNumber(line.quantity)} {uomLabel[line.uom]??line.uom}</td><td>{loadNumber(line.pieces)}</td><td>{loadNumber(line.boxes)}</td><td>{loadNumber(line.pallets)}</td><td>{loadNumber(line.netWeightKg)}</td><td>{loadNumber(line.grossWithPalletsKg)}</td></tr>;})}</tbody></table></div>
+      </Fold>}
+      </>
       <ShipmentTransportsPanel shipmentId={shipment.id} transports={transports??[]} receivedIds={[...receivedTransports]} canEdit={canEdit} canReceive={!!permissions["inventory.receive"]} loadLines={loadSummary.lines} operation={cargoOperation(shipment.type)}/>
     <>
     <ShipmentDocumentsOverview shipmentId={shipment.id}/>
     <ShipmentDocumentCheckPanel shipmentId={shipment.id} notice={notices.check_error?{kind:"error",message:notices.check_error}:notices.check_success?{kind:"success",message:notices.check_success}:undefined}/>
     <ShipmentSourceDocumentsPanel showDocumentList hideMissing readiness={documentReadiness} shipmentId={shipment.id} notice={notices.source_error?{kind:"error",message:notices.source_error}:notices.source_success?{kind:"success",message:notices.source_success}:undefined}/>
     {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}
-    {permissions["templates.generate"]&&permissions["documents.create"]&&<section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Выходной комплект</p><h2>Сформировать документы перевозки</h2></div><span className="page-count">{generationTemplates.length}</span></div><p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></section>}
+    {canGenerate&&<Fold id="shipment.generate" defaultOpen={false} open={foldOpen(folds,"shipment.generate",false)} eyebrow="Выходной комплект" title="Сформировать документы перевозки"
+      summary={generationTemplates.length?`шаблонов: ${generationTemplates.length} · ${generationTemplates.slice(0,3).map(template=>template.name).join(", ")}${generationTemplates.length>3?"…":""}`:"нет подходящих утверждённых шаблонов"}><p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></Fold>}
     <ShipmentDriveFolderPanel shipmentId={shipment.id}/>
     </>
     <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Финансы поставки</p><h2>Расходы</h2></div><span className="page-count">{expenses?.length??0}</span></div>

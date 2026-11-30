@@ -266,6 +266,8 @@ jobs:
         run: node scripts/test-replenishment-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical
       - name: Palette contrast in the light and dark themes and the theme switch (synthetic, no external services)
         run: node scripts/test-theme-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/theme
+      - name: Folding blocks with summaries and the key figures bar (synthetic, no external services)
+        run: node scripts/test-folds-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/folds
       - name: Synthetic evidence, including failures
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
