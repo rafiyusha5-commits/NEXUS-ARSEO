@@ -30,6 +30,7 @@ const fixtures = {
   scan: { entry: 'tests/ui/mobile-scan.browser.tsx', alias: { ...navigation } },
   replenishment: { entry: 'tests/ui/replenishment.browser.tsx', alias: {} },
   folds: { entry: 'tests/ui/folds.browser.tsx', alias: { ...link }, plugins: [sidebar()] },
+  dates: { entry: 'tests/ui/date-fields.browser.tsx', alias: { ...link } },
 };
 const phone = (() => { const options = { ...devices['Pixel 7'] }; delete options.defaultBrowserType; return options; })();
 const desktop = { viewport: { width: 1440, height: 1000 } };
@@ -41,6 +42,8 @@ const screens = [
   ['dashboard', 'dashboard', '', desktop, true],
   ['batch-card', 'folds', 'view=batch&open=all', desktop, true],
   ['batch-card-phone', 'folds', 'view=batch&open=all', phone, false],
+  ['date-fields', 'dates', '', desktop, false],
+  ['date-fields-phone', 'dates', '', phone, false],
   ['shipment-batches', 'mobile', 'view=shipment-batches', desktop, true],
   ['batch-regrade', 'mobile', 'view=batch-regrade', desktop, false],
   ['replenishment', 'replenishment', '', desktop, false],
@@ -83,7 +86,8 @@ try {
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const url = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ headless: true });
+  // Russian dates (01.12.2026), as the browsers of the office show them.
+  browser = await chromium.launch({ headless: true, args: ['--lang=ru-RU'], env: { ...process.env, LANG: 'ru_RU.UTF-8', LANGUAGE: 'ru' } });
   if (shots) await mkdir(shots, { recursive: true });
 
   // Every element with its own visible text, and every filled field: its colour over the backgrounds under it.

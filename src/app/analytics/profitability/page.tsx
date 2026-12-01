@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AppSidebar } from "@/components/app-sidebar";
+import { PeriodFilter } from "@/components/period-filter";
 import { requirePageUser } from "@/lib/auth/access";
 import { groupLabels, incompleteText, money, parseProfitParams, percent, type ProfitGroup, type ProfitReport } from "@/lib/analytics/profitability";
 
@@ -26,11 +27,7 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
       {!error && <div className="topbar-actions"><a className="ghost button-link" href={`/analytics/profitability/export?from=${from}&to=${to}`}>Скачать строки XLSX</a></div>}</header>
     {error && <div className="setup-notice">Отчёт о прибыльности доступен только с правами «Отчёты: просмотр» и «Закупочные цены и себестоимость».</div>}
     {!error && report && <>
-      <form className="inline-action" action="/analytics/profitability">
-        <input type="hidden" name="group" value={group}/>
-        <label>С<input type="date" name="from" defaultValue={from}/></label><label>По<input type="date" name="to" defaultValue={to}/></label>
-        <button className="ghost" type="submit">Показать</button>
-      </form>
+      <PeriodFilter action="/analytics/profitability" from={from} to={to} today={today} keep={{ group }}/>
       <nav className="operation-tab-list" aria-label="Разрез отчёта">{(Object.keys(groupLabels) as ProfitGroup[]).map(key =>
         <Link key={key} className="operation-tab-button" aria-current={key === group ? "page" : undefined} href={query({ group: key })}>{groupLabels[key]}</Link>)}</nav>
       <section className="shipment-summary-grid">

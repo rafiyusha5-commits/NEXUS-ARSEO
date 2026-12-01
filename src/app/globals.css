@@ -347,7 +347,7 @@ input,select,textarea{border-radius:var(--radius-control)}
 .archive-search{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:16px}.archive-search label{display:grid;gap:6px;flex:1 1 260px;color:var(--muted);font-size:12px;font-weight:700}.archive-search input{min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface);color:var(--ink);font:inherit;font-size:14px}.archive-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.archive-actions p{flex-basis:100%;margin:0;color:var(--muted);font-size:12px;line-height:1.5}
 /* Real dates of an executed shipment */
 .actual-dates .operation-history-row strong{font-size:13px;font-weight:700}
-.actual-dates>details>summary{display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;list-style:none}.actual-dates>details>summary::-webkit-details-marker{display:none}.actual-dates>details>summary h2::after{content:" ›";color:var(--muted)}.actual-dates>details[open]>summary h2::after{content:" ⌄"}.actual-dates-form fieldset{margin:18px 0 0;padding:0;border:0}.actual-dates-form legend{color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.actual-dates-form .table-wrap{margin-top:8px}.actual-dates-form .data-table{min-width:520px}.actual-dates-form td small{display:block;margin-top:4px;color:var(--muted);font-size:11px}.actual-dates-form input[type=date]{min-height:36px;padding:6px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}.actual-dates-form .source-review-actions label{display:grid;gap:6px;width:min(520px,100%);color:var(--muted);font-size:12px;font-weight:700}.actual-dates-form .source-review-actions input{min-height:40px;padding:9px 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit}
+.actual-dates>details>summary{display:flex;align-items:center;justify-content:space-between;gap:16px;cursor:pointer;list-style:none}.actual-dates>details>summary::-webkit-details-marker{display:none}.actual-dates>details>summary h2::after{content:" ›";color:var(--muted)}.actual-dates>details[open]>summary h2::after{content:" ⌄"}.actual-dates-form fieldset{min-width:0;margin:18px 0 0;padding:0;border:0}.actual-dates-form legend{color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}.actual-dates-form .table-wrap{margin-top:8px}.actual-dates-form .data-table{min-width:520px}.actual-dates-form td small{display:block;margin-top:4px;color:var(--muted);font-size:11px}.actual-dates-form input[type=date]{min-height:36px;padding:6px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}.actual-dates-form .source-review-actions label{display:grid;gap:6px;width:min(520px,100%);color:var(--muted);font-size:12px;font-weight:700}.actual-dates-form .source-review-actions input{min-height:40px;padding:9px 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit}
 
 /* Document check agent */
 .doc-check-state{display:inline-block;border-radius:999px;padding:7px 11px;font-size:12px;font-weight:800;white-space:nowrap}.doc-check-ok{margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--success-soft);color:var(--success);font-size:12px;font-weight:700}.doc-check-state.doc-check-ok{margin:0;padding:7px 11px}.doc-check-warning{background:var(--warning-soft);color:var(--warning)}.doc-check-error{background:var(--danger-soft);color:var(--danger)}
@@ -768,3 +768,46 @@ a:is([download], [href^="/documents/"][href*="/download"], [href^="/portal/docum
 .shipment-search{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .shipment-search input{min-height:40px;min-width:min(100%,280px);padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* Date fields (owner decision of 01.12.2026): one look everywhere — a frame, the height of the other fields, digits of
+   equal width, the caption above the field. Zero specificity: a form that styles its fields keeps its own sizes; a
+   field nobody styled (the browser's grey box) takes this one. scripts/test-date-fields-ui.mjs checks every kind. */
+:where(input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])){min-height:40px;padding:0 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"]){font-variant-numeric:tabular-nums;min-width:9.5em}
+input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"]):hover:not(:disabled){border-color:var(--muted)}
+input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"]):focus-visible{outline:3px solid var(--focus-ring);outline-offset:0;border-color:var(--ink)}
+input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.65}
+input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-webkit-calendar-picker-indicator:hover{opacity:1}
+/* A caption wrapping a date field stands above it, not glued to its left. */
+:where(label:has(> input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"]))){display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
+/* A one-line form with a date: every caption above its field, the button level with the fields. */
+.inline-action:has(> label > input:is([type="date"],[type="datetime-local"],[type="month"])){align-items:flex-end}
+:where(.inline-action:has(> label > input:is([type="date"],[type="datetime-local"],[type="month"]))) > label{display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
+:where(.inline-action:has(> label > input:is([type="date"],[type="datetime-local"],[type="month"]))) > label > :is(input,select){min-height:40px;padding:0 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+:where(.inline-action:has(> label > input:is([type="date"],[type="datetime-local"],[type="month"]))) > :is(button,.button-link){min-height:40px}
+/* The period of a report: quick periods and one field for a period of one's own (src/components/period-filter.tsx). */
+.period-filter{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:16px}
+.period-presets{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.period-presets a{padding:8px 12px;border-radius:8px;color:var(--muted);font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
+.period-presets a:hover{color:var(--ink);background:var(--surface-2)}
+.period-presets a[aria-current="page"]{background:var(--neutral-soft);color:var(--ink)}
+.period-presets a:focus-visible{outline:3px solid var(--focus);outline-offset:1px}
+.period-own{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.period-range{display:flex;align-items:center;gap:4px;min-height:42px;padding:0 6px 0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface)}
+.period-range:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px var(--focus-ring)}
+.period-range>span{color:var(--muted);font-size:12px;font-weight:700}
+.period-range>span:first-child{margin-right:4px}
+.period-range input[type="date"]{min-height:38px;padding:0 4px;border:0;border-radius:6px;background:transparent;min-width:8.8em}
+.period-range input[type="date"]:focus-visible{outline:2px solid var(--focus);outline-offset:0}
+.period-own>button{min-height:42px;padding:0 18px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:700}
+@media (max-width:700px){
+  .period-presets,.period-own,.period-range{width:100%}
+  .period-presets{display:grid;grid-template-columns:1fr 1fr}.period-presets a{text-align:center}
+  .period-range{flex-wrap:wrap;padding:6px 10px}.period-range>span:first-child{width:100%}
+  .period-range input[type="date"]{flex:1 1 0;min-width:0}
+  .period-own>button{width:100%}
+}
+/* Orders from the workbook (shipments/[id]/workbook): one row per customer, captions above the fields like other forms. */
+.compact-list>.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 12px;align-items:end;padding:12px 0;border-top:1px solid var(--line-soft)}
+.compact-list>.form-grid>label:not(.check-label){display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
+.compact-list>.form-grid>label>select{min-height:40px;padding:0 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.compact-list>.form-grid>.check-label{display:flex;gap:8px;align-items:center;min-height:40px;font-weight:600}
