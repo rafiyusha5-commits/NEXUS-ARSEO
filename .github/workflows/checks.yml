@@ -270,19 +270,19 @@ jobs:
         run: node scripts/test-folds-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/folds
       - name: Executive dashboard tiles on desktop and phone (synthetic, no external services)
         run: node scripts/test-executive-dashboard-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/dashboard
-      - name: Drive folder reconciliation: search, filters, explicit link (synthetic HTTP)
+      - name: 'Drive folder reconciliation: search, filters, explicit link (synthetic HTTP)'
         run: node scripts/test-folder-reconciliation-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/folder-reconciliation
-      - name: Warehouse from the phone: picking, moves, counts, receiving, labels, regrade (synthetic HTTP)
+      - name: 'Warehouse from the phone: picking, moves, counts, receiving, labels, regrade (synthetic HTTP)'
         run: node scripts/test-mobile-operations-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/mobile-operations
-      - name: Warehouse from the phone: scanner and typed codes (synthetic, no external services)
+      - name: 'Warehouse from the phone: scanner and typed codes (synthetic, no external services)'
         run: node scripts/test-mobile-scan-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/mobile-scan
-      - name: Document processing status: unfinished attempts, reload, two tabs (synthetic)
+      - name: 'Document processing status: unfinished attempts, reload, two tabs (synthetic)'
         run: node scripts/test-processing-status-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/processing-status
-      - name: Receivables import: preview, edits, explicit confirmation (synthetic HTTP)
+      - name: 'Receivables import: preview, edits, explicit confirmation (synthetic HTTP)'
         run: node scripts/test-receivables-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/receivables
-      - name: Shipment workflow: no GET mutation, return context, confirmation (synthetic HTTP)
+      - name: 'Shipment workflow: no GET mutation, return context, confirmation (synthetic HTTP)'
         run: node scripts/test-shipment-workflow-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/shipment-workflow
-      - name: Transport context: operation, vehicle, reason, immutable once confirmed (synthetic HTTP)
+      - name: 'Transport context: operation, vehicle, reason, immutable once confirmed (synthetic HTTP)'
         run: node scripts/test-transport-context-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/transport-context
       - name: Synthetic evidence, including failures
         if: always()

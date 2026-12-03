@@ -25,6 +25,13 @@ describe("browser checks in CI", () => {
     assert.match(workflow, /node scripts\/test-historical-shipment\.mjs/);
   });
 
+  it("keeps the workflow readable as YAML: no unquoted value with \": \"", () => {
+    // "- name: Shipment workflow: confirmation" is not valid YAML; GitHub then starts no job at all for the PR.
+    const unquoted = workflow.split("\n").map((line, index) => [index + 1, line] as const)
+      .filter(([, line]) => !line.trimStart().startsWith("#") && /^\s*(?:- )?[A-Za-z_-]+: (?!['"|>])(.*: .*)$/.test(line));
+    assert.deepEqual(unquoted, [], "quote the value");
+  });
+
   it("names only checks that exist", () => {
     const missing = [...named(workflow), ...named(historical)].filter(name => !scripts.includes(name));
     assert.deepEqual(missing, []);

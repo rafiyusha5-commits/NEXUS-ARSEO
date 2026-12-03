@@ -2533,4 +2533,5 @@ Claude, отдельный PR, вливает второй агент. Осно�
 - `test-folds-ui` изредка падал в CI на «the page scrolled» (PR №164): страница прокручивается плавно
   (`scroll-behavior: smooth`), а тест ждал фиксированные 50 мс. Теперь прокрутка мгновенная, и тест ждёт, пока
   страница дойдёт до конца.
-- `tests/scripts/ui-checks-in-ci.test.ts`: каждый `scripts/test-*-ui.mjs` должен запускаться в CI.
+- `tests/scripts/ui-checks-in-ci.test.ts`: каждый `scripts/test-*-ui.mjs` должен запускаться в CI, а значения в
+  `checks.yml` с «: » должны быть в кавычках (иначе файл не читается как YAML и GitHub не запускает ни одного задания).
