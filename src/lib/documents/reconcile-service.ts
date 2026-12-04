@@ -30,8 +30,8 @@ export async function loadReconciliation(supabase: SupabaseClient, shipmentId: s
     selectAll<Row, unknown>((from, to) => supabase.from("shipment_source_extractions")
       .select("id,document_id,document_version_id,shipment_transport_id,source_kind,status,extracted_data,confirmed_data,document:documents(title,original_filename,archived_at,status,current_version,type:document_types(code,name_ru),versions:document_versions!document_versions_document_id_fkey(id,is_current,version_number,mime_type),links:document_links(entity_type,entity_id,removed_at))")
       .eq("shipment_id", shipmentId).neq("status", "superseded").order("id").range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>),
-    selectAll<{ transport_id: string | null; field: string; value: string; basis: Record<string, string>; auto: boolean; decided_at: string }, unknown>((from, to) =>
-      supabase.from("shipment_reconciliation_decisions").select("transport_id,field,value,basis,auto,decided_at").eq("shipment_id", shipmentId).order("id").range(from, to)),
+    selectAll<{ transport_id: string | null; field: string; value: string; basis: Record<string, string>; auto: boolean; keep_each: boolean; decided_at: string }, unknown>((from, to) =>
+      supabase.from("shipment_reconciliation_decisions").select("transport_id,field,value,basis,auto,keep_each,decided_at").eq("shipment_id", shipmentId).order("id").range(from, to)),
   ]);
   if (shipmentError || !shipment) return null;
   // A partial list would turn a disagreement into an agreement: refuse instead of comparing what happened to load.
@@ -49,12 +49,12 @@ export async function loadReconciliation(supabase: SupabaseClient, shipmentId: s
     documents.push({ id: row.id, documentId: row.document_id, title: document?.title ?? title, typeName: title, status: row.status, current,
       internal: isInternalTable({ status: row.status, kind: row.source_kind, mimeType: version?.mime_type }) });
     if (current) sources.push({ id: row.id, title, kind: row.source_kind, transportId: row.shipment_transport_id, status: row.status,
-      extracted: row.extracted_data ?? {}, confirmed: row.confirmed_data ?? {} });
+      extracted: row.extracted_data ?? {}, confirmed: row.confirmed_data ?? {}, fileTitle: document?.title ?? document?.original_filename ?? "" });
   }
   // Two documents of one type («Инвойс», «Инвойс») are told apart by their file title.
   const repeated = new Set(sources.map(source => source.title).filter((title, index, all) => all.indexOf(title) !== index));
   for (const source of sources) if (repeated.has(source.title)) source.title = `${source.title} · ${documents.find(item => item.id === source.id)?.title ?? ""}`.trim();
-  const saved: ReconcileDecision[] = (decisions.data ?? []).map(row => ({ transportId: row.transport_id, field: row.field, value: row.value, basis: row.basis ?? {}, auto: row.auto, decidedAt: row.decided_at }));
+  const saved: ReconcileDecision[] = (decisions.data ?? []).map(row => ({ transportId: row.transport_id, field: row.field, value: row.value, basis: row.basis ?? {}, auto: row.auto, keepEach: row.keep_each, decidedAt: row.decided_at }));
   return {
     shipment: { id: shipment.id, number: shipment.shipment_number, locked: Boolean(shipment.is_locked), status: shipment.status },
     vehicles: activeVehicles, sources, documents, decisions: saved, rows: reconcileRows(sources, saved, activeVehicles.length),
@@ -76,7 +76,7 @@ export async function applyReconciliation(supabase: SupabaseClient, shipmentId: 
   if (decisions.length) {
     for (let start = 0; start < decisions.length; start += 300) {
       const { error } = await supabase.rpc("decide_shipment_reconciliation", { p_shipment_id: shipmentId, p_decisions: decisions.slice(start, start + 300).map(decision => ({
-        transport_id: decision.transportId, field: decision.field, value: decision.value, basis: decision.basis, auto: decision.auto })) });
+        transport_id: decision.transportId, field: decision.field, value: decision.value, basis: decision.basis, auto: decision.auto, keep_each: Boolean(decision.keepEach) })) });
       if (error) throw new PublicError(ruleViolationMessage(error, "Не удалось сохранить решения сверки."));
     }
   }

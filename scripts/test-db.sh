@@ -315,6 +315,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202611300100_shipment_number_by_type.sql" >/dev/null
 # The reconciliation decisions (202612040500) grant their RPC after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612040500_shipment_reconciliation.sql" >/dev/null
+# «У каждого своё» (202612040600) replaces the RPC of 202612040500 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612040600_reconciliation_keep_each.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
