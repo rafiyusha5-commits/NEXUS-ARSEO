@@ -121,7 +121,7 @@ select 'authenticated', unnest(array[
   'public.cash_plan_fact',
   'public.reprice_customer_order_item', 'public.set_customer_order_item_price',
   'public.my_product_master_calculated_data',
-  'public.set_order_prefix', 'public.remove_order_prefix', 'public.apply_order_workbook', 'public.create_distribution_orders', 'public.choose_shipment_workbook',
+  'public.set_order_prefix', 'public.remove_order_prefix', 'public.apply_order_workbook', 'public.create_distribution_orders', 'public.choose_shipment_workbook', 'public.decide_shipment_reconciliation',
   'public.cancel_expense', 'public.reverse_expense',
   'public.shipment_document_check', 'public.run_shipment_document_check', 'public.reopen_shipment',
   'public.shelf_life_risks',

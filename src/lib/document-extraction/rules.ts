@@ -313,7 +313,7 @@ export function conflictsAcrossDocuments(results: Array<{ documentId: string; tr
       if (!key) continue;
       // Different trucks may have separate supplier invoices, orders and weights.
       // Unassigned sources remain shared; never guess them onto one of several trucks.
-      const scope = vehicleScoped.has(field) || ["invoice_number", "invoice_date", "order_number", "order_date"].includes(field) ? transportId ?? "" : "";
+      const scope = isTransportScoped(field) ? transportId ?? "" : "";
       const fieldKey = JSON.stringify([scope, field]);
       fields.set(fieldKey, field);
       const byValue = values.get(fieldKey) ?? new Map<string, { shown: string; documents: string[] }>();
@@ -339,6 +339,9 @@ export const VEHICLE_SCOPED_FIELDS = [
   "loading_address", "unloading_address", "loading_city", "loading_country", "unloading_country",
 ] as const;
 const vehicleScoped = new Set<string>(VEHICLE_SCOPED_FIELDS);
+// Compared per vehicle: different trucks may have separate supplier invoices, orders and weights.
+const transportScoped = new Set<string>([...VEHICLE_SCOPED_FIELDS, "invoice_number", "invoice_date", "order_number", "order_date"]);
+export const isTransportScoped = (field: string) => transportScoped.has(field);
 // A shipment-wide contract may explicitly supply a shared route. Preserve this existing case;
 // once the source is assigned to a vehicle, its route must stay with that vehicle.
 const sharedRouteFields = new Set(["loading_address", "unloading_address", "loading_city", "loading_country", "unloading_country"]);
