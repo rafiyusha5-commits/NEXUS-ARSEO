@@ -108,6 +108,7 @@ export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readine
   <section className="panel admin-section" id="source-documents">
     <div className="panel-heading"><div><p className="eyebrow">Исходные документы</p><h2>{workspace ? "Распознать загруженные файлы" : "Загрузить и распознать документы"}</h2></div><div className="topbar-actions">
       {permissions["documents.create"]&&<Link className="ghost button-link compact" href={`/documents?link=shipment:${shipmentId}#register`}>Открыть журнал</Link>}
+      {rows.length>0&&<Link className="ghost button-link compact" href={`/shipments/${shipmentId}/reconcile`}>Сверка поставки</Link>}
       {permissions["source_documents.extract"]&&<form action={extractShipmentSourcesAction}><input type="hidden" name="shipment_id" value={shipmentId}/><PendingSubmitButton className="primary compact" pendingText="Распознаём…">Распознать и сверить</PendingSubmitButton></form>}
     </div></div>
     {notice?.kind==="error"&&<div className="login-error admin-message" role="status">{notice.message}</div>}
