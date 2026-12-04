@@ -94,11 +94,13 @@ try {
     await page.keyboard.press('Space'); await settle(page);
     assert.equal(await open(page, 'batch.status'), true);
 
-    // Scrolled to the end, the key figures are still at the top.
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(50);
+    // Scrolled to the end, the key figures are still at the top. globals.css scrolls smoothly, so the jump is instant
+    // and the check waits until the page has reached its end instead of a fixed pause.
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    await page.waitForFunction(() => window.scrollY + innerHeight >= document.documentElement.scrollHeight - 1, null, { timeout: 5000 }).catch(() => {});
+    const scrolled = await page.evaluate(() => ({ y: window.scrollY, height: document.documentElement.scrollHeight, view: innerHeight }));
+    assert.ok(scrolled.y > 300, `the page scrolled (${JSON.stringify(scrolled)})`);
     const bar = await page.locator('.keybar').boundingBox();
-    assert.ok(await page.evaluate(() => window.scrollY) > 300, 'the page scrolled');
     assert.ok(bar.y >= -1 && bar.y <= 2, `the key figures stay at the top (y=${bar.y})`);
     if (shots) await page.screenshot({ path: join(shots, 'folds-batch-1440-scrolled.png') });
     assert.deepEqual(errors, []);
