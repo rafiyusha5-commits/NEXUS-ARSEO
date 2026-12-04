@@ -24,6 +24,13 @@ describe("shipment reconciliation", () => {
     assert.deepEqual(reconcileSummary(rows), { conflicts: 1, singles: 2, accepted: 0, agreed: 2, open: 3 });
   });
 
+  it("does not take two documents of one kind for an agreement", () => {
+    const copy = source("inv2", "Инвойс", { ...invoice.extracted });
+    const rows = reconcileRows([invoice, copy], [], 1);
+    assert.ok(rows.every(item => item.state === "single"), "a copy of the invoice does not confirm the invoice");
+    assert.deepEqual(agreedDecisions(rows), []);
+  });
+
   it("does not suggest anything on a tie", () => {
     const rows = reconcileRows([invoice, cmr], [], 1);
     assert.equal(row(rows, "net_weight_kg").suggestion, null);

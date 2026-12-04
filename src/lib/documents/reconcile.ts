@@ -83,7 +83,9 @@ export function reconcileRows(sources: readonly ReconcileSource[], decisions: re
     const suggestion = options.length > 1 && options[0].sources.length > options[1].sources.length ? options[0].value : options.length === 1 ? options[0].value : null;
     const decision = byScope.get(id) ?? null;
     const reopened = Boolean(decision && !covered(decision, row.cells));
-    const state: ReconcileState = decision && !reopened ? "accepted" : options.length > 1 ? "conflict" : row.cells.length > 1 ? "agreed" : "single";
+    // Agreement needs documents of different kinds: two copies of one invoice do not check each other.
+    const kinds = new Set(row.cells.map(cell => cell.kind)).size;
+    const state: ReconcileState = decision && !reopened ? "accepted" : options.length > 1 ? "conflict" : kinds > 1 ? "agreed" : "single";
     const definition = definitions.get(row.field)!;
     return { id, transportId: row.transportId, field: row.field, label: definition.label, type: definition.type, cells: row.cells, options, state, suggestion, decision, reopened };
   }).sort((a, b) => (a.transportId ?? "").localeCompare(b.transportId ?? "") || (ORDER.get(a.field) ?? 999) - (ORDER.get(b.field) ?? 999));

@@ -56,7 +56,7 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
 
   return shell(<>
     <section className="panel admin-section reconcile-lead">
-      <p>Nexus сравнил {sources.length} {plural(sources.length, "документ", "документа", "документов")} поставки между собой. Всё, что совпало хотя бы в двух документах, принимается само. От вас нужно только то, что ниже.</p>
+      <p>Nexus сравнил {sources.length} {plural(sources.length, "документ", "документа", "документов")} поставки между собой. Всё, что совпало хотя бы в двух документах разных типов, принимается само. От вас нужно только то, что ниже.</p>
       {!rows.length ? <p className="reconcile-state">Пока нечего сравнивать: в поставке нет прочитанных документов. Загрузите документы и нажмите «Распознать и сверить» на вкладке «Документы».</p>
         : summary.open ? <p className="reconcile-state reconcile-open">Осталось решить: {[summary.conflicts && `${summary.conflicts} не ${plural(summary.conflicts, "совпало", "совпали", "совпали")}`, summary.singles && `${summary.singles} — только в одном документе`].filter(Boolean).join(" · ")}</p>
         : agreed.length ? <p className="reconcile-state reconcile-open">Расхождений нет. Осталось принять совпавшие значения.</p>
@@ -92,10 +92,10 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
 
     {singles.length > 0 && <section className="panel admin-section">
       <h2>Есть только в одном документе</h2>
-      <p className="form-help">Сравнить не с чем. Откройте документ, если сомневаетесь, и примите значение.</p>
+      <p className="form-help">Сравнить не с чем (копии одного документа друг друга не подтверждают). Откройте документ, если сомневаетесь, и примите значение.</p>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Показатель</th><th>Значение</th><th>Документ</th><th/></tr></thead>
         <tbody>{singles.map(row => <tr key={row.id}><td><strong>{row.label}</strong>{vehicleName(row.transportId)}{row.reopened && <small>Значение изменилось — примите заново</small>}</td>
-          <td>{shown(row, row.options[0].value)}</td><td>{row.cells[0].title}</td>
+          <td>{shown(row, row.options[0].value)}</td><td>{[...new Set(row.cells.map(cell => cell.title))].join(", ")}</td>
           <td>{canReview && <form action={acceptReconciliationAction}>{hidden("row", row.id)}<input type="hidden" name="value" value={row.options[0].value}/><PendingSubmitButton className="ghost compact" pendingText="Принимаем…">Принять</PendingSubmitButton></form>}</td></tr>)}</tbody></table></div>
       {canReview && singles.length > 1 && <form action={acceptReconciliationAction} className="reconcile-inline">{hidden("singles")}<PendingSubmitButton className="primary compact" pendingText="Принимаем…">Принять все {singles.length}</PendingSubmitButton></form>}
     </section>}
