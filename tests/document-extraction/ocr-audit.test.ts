@@ -156,3 +156,8 @@ describe("what the OCR provider can and cannot do to the data", () => {
     assert.equal(p.result.data.driver_name, undefined, "extracted data is built from the text by our rules only");
   });
 });
+
+it("does not take a contract's party heading for the carrier", () => {
+  for (const heading of ["2 3 Заказчик", ",,Заказчик", "Исполнитель", "1."]) assert.equal(cleanFieldValue("carrier_name", heading), "", heading);
+  assert.equal(cleanFieldValue("carrier_name", "ТОО «Тест Логистик»"), "ТОО «Тест Логистик»");
+});

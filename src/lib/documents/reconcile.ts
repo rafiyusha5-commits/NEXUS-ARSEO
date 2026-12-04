@@ -2,7 +2,7 @@
 // A value two or more documents agree on is accepted by Nexus itself; a disagreement or a value found in a single
 // document waits for the employee. Once every field of a document is accepted, the document is confirmed with the
 // accepted values (confirmationPlan), so the card, the generated documents and the agent «Сверка» use them.
-import { SOURCE_FIELD_DEFINITIONS, comparableValue, isTransportScoped, sanitizeConfirmedSourceData, type SourceFieldDefinition } from "../document-extraction/rules.ts";
+import { SOURCE_FIELD_DEFINITIONS, cleanFieldValue, comparableValue, isTransportScoped, sanitizeConfirmedSourceData, type SourceFieldDefinition } from "../document-extraction/rules.ts";
 
 export type ReconcileSource = {
   id: string; title: string; kind: string; transportId: string | null; status: string;
@@ -41,9 +41,15 @@ export function reconcileScope(field: string, transportId: string | null, vehicl
 }
 const rowId = (transportId: string | null, field: string) => `${transportId ?? "all"}:${field}`;
 
-/** What a document says now: the confirmed values of a confirmed document, the reading otherwise. */
-function values(source: ReconcileSource) {
-  return source.status === "confirmed" ? source.confirmed ?? {} : source.extracted ?? {};
+/**
+ * What a document says now: the confirmed values of a confirmed document, the reading otherwise. A reading the current
+ * rules would refuse (a heading read as a value, «2 3 Заказчик» for the carrier) is left out, so documents read before
+ * the rule was added need no new reading.
+ */
+function values(source: ReconcileSource): Record<string, unknown> {
+  if (source.status === "confirmed") return source.confirmed ?? {};
+  return Object.fromEntries(Object.entries(source.extracted ?? {}).filter(([field, raw]) =>
+    !definitions.has(field) || typeof raw !== "string" || cleanFieldValue(field, raw.trim()) !== ""));
 }
 
 function covered(decision: ReconcileDecision, cells: ReconcileCell[]) {
@@ -103,6 +109,27 @@ export function chosenDecision(row: ReconcileRow, value: string): ReconcileDecis
   const key = reconcileKey(row.field, value.trim());
   const option = row.options.find(candidate => candidate.key === key);
   return option ? { transportId: row.transportId, field: row.field, value: option.value, basis: basisOf(row), auto: false } : null;
+}
+
+/**
+ * A value the employee typed. Numbers and dates are brought to the stored form; null when it cannot be one
+ * (an empty value, too long, not a number for a weight, not a date).
+ */
+export function manualDecision(row: ReconcileRow, typed: string): ReconcileDecision | null {
+  const raw = typed.trim();
+  if (!raw || raw.length > 500) return null;
+  let value = raw;
+  if (row.type === "number") {
+    const parsed = Number(raw.replace(/\s/g, "").replace(",", "."));
+    if (!Number.isFinite(parsed) || parsed < 0) return null;
+    value = String(parsed);
+  } else if (row.type === "date") {
+    const day = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(raw), iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    const [y, m, d] = iso ? [iso[1], iso[2], iso[3]] : day ? [day[3], day[2].padStart(2, "0"), day[1].padStart(2, "0")] : [];
+    if (!y || Number.isNaN(Date.parse(`${y}-${m}-${d}T00:00:00Z`)) || new Date(`${y}-${m}-${d}T00:00:00Z`).getUTCDate() !== Number(d)) return null;
+    value = `${y}-${m}-${d}`;
+  }
+  return { transportId: row.transportId, field: row.field, value, basis: basisOf(row), auto: false };
 }
 
 export type ConfirmStep = { extractionId: string; data: Record<string, string | number>; apply: boolean };

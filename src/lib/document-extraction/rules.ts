@@ -134,8 +134,14 @@ const LABEL_AT_START = new RegExp(`^(?:${LABEL_WORDS})`, "iu");
 const LABEL_INSIDE = new RegExp(`(?<![\p{L}\p{N}])(?:${LABEL_WORDS})`, "iu");
 const LABEL_SENSITIVE = new Set(["driver_name", "driver_document", "vehicle_plate", "vehicle_make", "trailer_plate", "trailer_make", "seals", "carrier_name"]);
 
+// A contract's party headings («Заказчик», «Исполнитель») read after the «Перевозчик» heading of a table are not a name.
+const PARTY_LABEL = /^(?:заказчик|исполнитель|экспедитор|грузо(?:отправитель|получатель)|сторон[аы]|подпис)/iu;
 export function cleanFieldValue(field: string, value: string) {
   if (field.endsWith("_number") && !/\d/u.test(value)) return "";
+  if (field === "carrier_name") {
+    const named = value.replace(/^[^\p{L}]+/u, "");
+    if (!/\p{L}{3}/u.test(named) || PARTY_LABEL.test(named)) return "";
+  }
   if (!LABEL_SENSITIVE.has(field)) return value;
   if (LABEL_AT_START.test(value)) return "";
   const inside = LABEL_INSIDE.exec(value);
