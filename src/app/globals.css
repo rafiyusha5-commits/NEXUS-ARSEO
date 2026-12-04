@@ -824,3 +824,5 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 .reconcile-chip{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:600}
 .reconcile-chip small{color:var(--muted);font-weight:500}.reconcile-chip-muted{background:var(--surface-2);color:var(--muted)}
 .reconcile-accepted>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}
+.reconcile-edit{margin-top:6px}.reconcile-edit>summary{cursor:pointer;color:var(--accent-strong);font-size:12px;font-weight:700}
+.reconcile-edit input{min-height:36px;min-width:180px;padding:0 10px;border:1px solid var(--line-strong);border-radius:9px;font:inherit;font-size:14px}

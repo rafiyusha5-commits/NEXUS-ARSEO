@@ -52,6 +52,12 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
   const columns = sources.filter(source => conflicts.some(row => row.cells.some(cell => cell.sourceId === source.id)));
   const reading = documents.filter(item => item.current && !item.internal && ["pending", "failed"].includes(item.status));
   const internal = documents.filter(item => item.internal);
+  // The value is none of the readings (all were misread): the employee types it. Also changes an accepted value.
+  const manual = (row: ReconcileRow, label: string, current = "") => canReview && <details className="reconcile-edit"><summary>{label}</summary>
+    <form action={acceptReconciliationAction} className="reconcile-inline">{hidden("manual", row.id)}
+      <input name="value" required maxLength={500} defaultValue={current} aria-label={`${row.label}: верное значение`}
+        placeholder={row.type === "number" ? "например 20450" : row.type === "date" ? "ДД.ММ.ГГГГ" : "верное значение"}/>
+      <PendingSubmitButton className="primary compact" pendingText="Сохраняем…">Сохранить</PendingSubmitButton></form></details>;
   const hidden = (mode: string, rowId?: string) => <><input type="hidden" name="shipment_id" value={id}/><input type="hidden" name="mode" value={mode}/>{rowId && <input type="hidden" name="row_id" value={rowId}/>}</>;
 
   return shell(<>
@@ -70,7 +76,7 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
 
     {conflicts.length > 0 && <section className="panel admin-section">
       <h2>Не совпало — выберите верное</h2>
-      <p className="form-help">Nexus отметил значение, которое встречается чаще. Если оно верное — просто нажмите «Принять». Выбранное значение запишется во все документы поставки.</p>
+      <p className="form-help">Nexus отметил значение, которое встречается чаще. Если оно верное — просто нажмите «Принять». Если неверно прочитаны все — «Другое значение». Выбранное значение запишется во все документы поставки.</p>
       <div className="table-wrap"><table className="data-table reconcile-table"><thead><tr><th>Показатель</th>{columns.map(source => <th key={source.id}>{source.title}</th>)}<th/></tr></thead>
         <tbody>{conflicts.map(row => {
           const formId = `reconcile-${row.id}`;
@@ -85,7 +91,8 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
                 {cell.read && <small>прочитано: {shown(row, cell.read)}</small>}</td>;
             })}
             <td>{row.state === "accepted" && <span className="doc-badge doc-status-approved">Принято: {shown(row, row.decision!.value)}</span>}
-              {canReview && <form id={formId} action={acceptReconciliationAction}>{hidden("row", row.id)}<PendingSubmitButton className={row.state === "accepted" ? "ghost compact" : "primary compact"} pendingText="Сохраняем…">{row.state === "accepted" ? "Изменить" : "Принять"}</PendingSubmitButton></form>}</td>
+              {canReview && <form id={formId} action={acceptReconciliationAction}>{hidden("row", row.id)}<PendingSubmitButton className={row.state === "accepted" ? "ghost compact" : "primary compact"} pendingText="Сохраняем…">{row.state === "accepted" ? "Изменить" : "Принять"}</PendingSubmitButton></form>}
+              {manual(row, "Другое значение")}</td>
           </tr>;
         })}</tbody></table></div>
     </section>}
@@ -96,15 +103,17 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Показатель</th><th>Значение</th><th>Документ</th><th/></tr></thead>
         <tbody>{singles.map(row => <tr key={row.id}><td><strong>{row.label}</strong>{vehicleName(row.transportId)}{row.reopened && <small>Значение изменилось — примите заново</small>}</td>
           <td>{shown(row, row.options[0].value)}</td><td>{[...new Set(row.cells.map(cell => cell.title))].join(", ")}</td>
-          <td>{canReview && <form action={acceptReconciliationAction}>{hidden("row", row.id)}<input type="hidden" name="value" value={row.options[0].value}/><PendingSubmitButton className="ghost compact" pendingText="Принимаем…">Принять</PendingSubmitButton></form>}</td></tr>)}</tbody></table></div>
+          <td>{canReview && <form action={acceptReconciliationAction}>{hidden("row", row.id)}<input type="hidden" name="value" value={row.options[0].value}/><PendingSubmitButton className="ghost compact" pendingText="Принимаем…">Принять</PendingSubmitButton></form>}
+            {manual(row, "Исправить")}</td></tr>)}</tbody></table></div>
       {canReview && singles.length > 1 && <form action={acceptReconciliationAction} className="reconcile-inline">{hidden("singles")}<PendingSubmitButton className="primary compact" pendingText="Принимаем…">Принять все {singles.length}</PendingSubmitButton></form>}
     </section>}
 
     {accepted.length > 0 && <section className="panel admin-section"><details className="reconcile-accepted">
-      <summary><strong>Принято · {accepted.length}</strong> <span className="form-help">Совпало в документах или принято вами. Проверять не нужно — список на случай, если захотите посмотреть.</span></summary>
-      <div className="table-wrap"><table className="data-table"><thead><tr><th>Показатель</th><th>Значение</th><th>Документы</th><th>Как принято</th></tr></thead>
+      <summary><strong>Принято · {accepted.length}</strong> <span className="form-help">Совпало в документах или принято вами. Проверять не нужно — список на случай, если захотите посмотреть или исправить.</span></summary>
+      <div className="table-wrap"><table className="data-table"><thead><tr><th>Показатель</th><th>Значение</th><th>Документы</th><th>Как принято</th>{canReview && <th/>}</tr></thead>
         <tbody>{accepted.map(row => <tr key={row.id}><td>{row.label}{vehicleName(row.transportId)}</td><td>{shown(row, row.decision!.value)}</td>
-          <td>{[...new Set(row.cells.map(cell => cell.title))].join(", ")}</td><td>{row.decision!.auto ? "совпало — принято само" : "принято вами"}</td></tr>)}</tbody></table></div>
+          <td>{[...new Set(row.cells.map(cell => cell.title))].join(", ")}</td><td>{row.decision!.auto ? "совпало — принято само" : "принято вами"}</td>
+          {canReview && <td>{manual(row, "Изменить", shown(row, row.decision!.value))}</td>}</tr>)}</tbody></table></div>
     </details></section>}
 
     <section className="panel admin-section">
