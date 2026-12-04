@@ -15,7 +15,7 @@ do $$begin
  assert (select shipment_number||'|'||previous_number from public.shipments where id='eb300000-0000-4000-8000-000000000002')='EXP-2026-0042|NAR-2026-0042';
  assert private.rename_nar_shipment_numbers()=0,'nothing left to rename';
 end $$;
--- Export and transfer use the seeded templates export_kz and transfer_kz (202612040100).
+-- Export and transfer use the seeded templates export_kz and transfer_kz (202612040600).
 -- 2. New numbers: the prefix of the type and its own counter for the current year.
 set role authenticated;
 select set_config('request.jwt.claim.sub','eb000000-0000-4000-8000-000000000001',true);

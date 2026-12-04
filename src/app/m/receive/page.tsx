@@ -12,7 +12,7 @@ export default async function MobileReceiveList({ searchParams }: { searchParams
   const { data } = allowed ? await supabase.from("shipment_transports")
     .select("id,sequence_no,actual_arrival_date,shipment:shipments(id,shipment_number,type,status,is_locked,warehouse:warehouses(code))")
     .eq("status", "arrived").order("actual_arrival_date", { ascending: true, nullsFirst: false }).limit(100) : { data: [] };
-  // Receiving into a warehouse is for import shipments only (202612040100): exports and transfers are not received.
+  // Receiving into a warehouse is for import shipments only (202612040600): exports and transfers are not received.
   const transports = ((data ?? []) as unknown as Row[]).filter(row => row.shipment && row.shipment.type === "import" && !row.shipment.is_locked && !["on_hold", "cancelled", "closed"].includes(row.shipment.status));
   const { data: receipts } = transports.length
     ? await supabase.from("shipment_transport_receipts").select("shipment_transport_id").in("shipment_transport_id", transports.map(row => row.id))
