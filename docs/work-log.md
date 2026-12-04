@@ -2527,7 +2527,8 @@ Claude, отдельный PR, вливает второй агент. Осно�
 - Обновлены: `next` и `eslint-config-next` 16.4.5 → 16.4.6, `react` и `react-dom` 19.2.8 → 19.3.1,
   `@supabase/supabase-js` 2.117.2 → 2.119.2, `docxtemplater` 3.71.0 → 3.71.1, `read-excel-file` 9.3.10 → 9.3.20;
   в разработке — `tailwindcss` и `@tailwindcss/postcss` 4.3.5, `@types/react` 19.3.3.
-- Брались выпуски не моложе двух недель. Не взяты: `next` 16.5.0 (выпущен 02.12) и `@supabase/supabase-js` 2.120.0
+- Брались выпуски не моложе двух недель; исключение — типы `@types/react` 19.3.3 (25.11), они нужны только для
+  проверки типов и в сборку не попадают. Не взяты: `next` 16.5.0 (выпущен 02.12) и `@supabase/supabase-js` 2.120.0
   (30.11) — через неделю-две отдельным PR; мажорные `typescript` 7, `eslint` 10, `@types/node` 26, `@zxing` 0.2/0.23,
   `pdf-parse` 2 — отдельной работой (о `pdf-parse` — запись Ж7).
 - `pnpm audit --prod` до и после — одна и та же обоснованная находка (`uuid` через `exceljs`, `docs/security-audit.md`).
