@@ -811,3 +811,16 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 .compact-list>.form-grid>label:not(.check-label){display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
 .compact-list>.form-grid>label>select{min-height:40px;padding:0 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
 .compact-list>.form-grid>.check-label{display:flex;gap:8px;align-items:center;min-height:40px;font-weight:600}
+
+/* «Сверка поставки» (2026-12-04): documents compared with each other. */
+.reconcile-lead{display:grid;gap:10px}.reconcile-lead>p{margin:0}
+.reconcile-state{padding:12px 16px;border-radius:12px;font-size:14px;font-weight:600}
+.reconcile-open{background:var(--warning-soft);color:var(--warning)}.reconcile-done{background:var(--success-soft);color:var(--success)}
+.reconcile-inline{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:10px}.reconcile-inline span{color:var(--muted);font-size:13px}
+.reconcile-table td{vertical-align:top}.reconcile-table td small{display:block}
+.reconcile-pick{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:600}.reconcile-pick input{width:16px;height:16px;margin:0}
+.reconcile-done-row td{background:var(--success-soft)}
+.reconcile-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.reconcile-chip{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:600}
+.reconcile-chip small{color:var(--muted);font-weight:500}.reconcile-chip-muted{background:var(--surface-2);color:var(--muted)}
+.reconcile-accepted>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}

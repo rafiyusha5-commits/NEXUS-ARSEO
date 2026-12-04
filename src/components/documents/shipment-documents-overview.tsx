@@ -7,6 +7,7 @@ import { parseDocumentCheck, summarizeFindings } from "@/lib/document-check/rule
 import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { isOrderWorkbook } from "@/lib/shipments/order-workbook";
 import { kitRows, todoCards, type KitDocument, type KitRequirement } from "@/lib/documents/overview";
+import { isInternalTable } from "@/lib/documents/reconcile";
 
 // The top of the «Документы» tab (2026-11-23): what to do now and the document set by stage. Display only — every
 // action stays in the blocks below; the cards only count and link to them.
@@ -20,7 +21,7 @@ export async function ShipmentDocumentsOverview({ shipmentId }: { shipmentId: st
   const [{ data: shipment }, { data: transports }, sources, check] = await Promise.all([
     supabase.from("shipments").select("type,process_template_id,route_id,leading_stage:shipment_stages!shipments_leading_stage_id_fkey(sequence_order)").eq("id", shipmentId).maybeSingle(),
     supabase.from("shipment_transports").select("id").eq("shipment_id", shipmentId),
-    supabase.from("shipment_source_extractions").select("status,reviewed_at").eq("shipment_id", shipmentId).neq("status", "superseded"),
+    supabase.from("shipment_source_extractions").select("status,reviewed_at,source_kind,version:document_versions!shipment_source_extractions_document_version_id_fkey(mime_type)").eq("shipment_id", shipmentId).neq("status", "superseded"),
     loadShipmentDocumentCheck(supabase, shipmentId),
   ]);
   const transportIds = (transports ?? []).map(transport => transport.id as string);
@@ -69,7 +70,9 @@ export async function ShipmentDocumentsOverview({ shipmentId }: { shipmentId: st
   const cards = todoCards({
     uploadable: drive.uploadable,
     toConfirm: (sources.data ?? []).filter(row => ["extracted", "needs_review"].includes(row.status as string)).length,
-    unreadable: (sources.data ?? []).filter(row => row.status === "failed").length,
+    // Spreadsheets of unknown type (plan-fact, self-inspection) are internal tables, not unread documents.
+    unreadable: (sources.data ?? []).filter(row => row.status === "failed" && !isInternalTable({ status: row.status as string, kind: row.source_kind as string,
+      mimeType: one(row.version as unknown as { mime_type: string | null } | { mime_type: string | null }[] | null)?.mime_type })).length,
     errors: check.error ? 0 : findings.errors,
     workbook: drive.workbook,
   }, shipmentId);

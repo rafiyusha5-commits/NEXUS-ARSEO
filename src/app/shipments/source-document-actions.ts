@@ -13,6 +13,16 @@ import { publicErrorMessage, ruleViolationMessage } from "@/lib/errors/public-me
 import { describeExtractionSummary } from "@/lib/document-extraction/summary";
 import { runDocumentCheckAfterRecognition } from "@/lib/document-check/run";
 import { parseQuantityLines } from "@/lib/shipments/document-quantities";
+import { acceptAgreedAfterRecognition } from "@/lib/documents/reconcile-service";
+
+// Values the documents agree on are accepted right after reading («Сверка поставки», 2026-12-04); the rest waits on
+// /shipments/[id]/reconcile. Returns the sentence added to the recognition message.
+async function acceptAgreed(supabase: Parameters<typeof acceptAgreedAfterRecognition>[0], shipmentId: string, review: boolean, update: boolean) {
+  if (!review) return "";
+  const outcome = await acceptAgreedAfterRecognition(supabase, shipmentId, update);
+  if (!outcome?.decided) return "";
+  return ` Совпавшие в документах значения приняты: ${outcome.decided}${outcome.confirmed ? `, подтверждено документов: ${outcome.confirmed}` : ""}. Остальное — на странице «Сверка поставки».`;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const value = (formData: FormData, key: string) => {
@@ -26,7 +36,7 @@ export async function extractShipmentSourcesAction(formData: FormData) {
   const shipmentId = value(formData, "shipment_id");
   if (!UUID.test(shipmentId)) redirect("/shipments?error=Некорректная поставка");
   const { supabase } = await requireUser();
-  const permissions = await loadPermissions(supabase, ["source_documents.extract", "documents.view", "shipments.view"] as const);
+  const permissions = await loadPermissions(supabase, ["source_documents.extract", "documents.view", "shipments.view", "source_documents.review", "shipments.update"] as const);
   if (!permissions["source_documents.extract"] || !permissions["documents.view"] || !permissions["shipments.view"])
     redirect(back(formData, "error", "Недостаточно прав для распознавания исходных документов"));
 
@@ -38,9 +48,11 @@ export async function extractShipmentSourcesAction(formData: FormData) {
     redirect(back(formData, "error", publicErrorMessage(error,"Не удалось распознать документы.")));
   }
   console.info("[document-processing]", { operation_id: operationId, stage: "recognition", duration_ms: Date.now()-started, error_code: summary.failed ? "SAVE_UNCERTAIN" : null });
+  const agreed = await acceptAgreed(supabase, shipmentId, permissions["source_documents.review"], permissions["shipments.update"]);
   await runDocumentCheckAfterRecognition(supabase, shipmentId);
-  revalidatePath(`/shipments/${shipmentId}`); revalidatePath(`/assistant/shipments/${shipmentId}`);
-  redirect(back(formData, summary.failed || summary.review ? "error" : "success", describeExtractionSummary(summary)));
+  if (agreed) await refreshLogistAfterChange(supabase, shipmentId);
+  revalidatePath(`/shipments/${shipmentId}`); revalidatePath(`/shipments/${shipmentId}/reconcile`); revalidatePath(`/assistant/shipments/${shipmentId}`);
+  redirect(back(formData, summary.failed || summary.review ? "error" : "success", describeExtractionSummary(summary) + agreed));
 }
 
 // Another attempt for one unread document. Going beyond the attempt limit is a reviewer's decision (the database checks it).
@@ -49,15 +61,17 @@ export async function retryShipmentSourceOcrAction(formData: FormData) {
   const documentId = value(formData, "document_id");
   if (!UUID.test(shipmentId) || !UUID.test(documentId)) redirect("/shipments?error=Некорректные данные");
   const { supabase } = await requireUser();
-  const permissions = await loadPermissions(supabase, ["source_documents.extract", "source_documents.review", "documents.view", "shipments.view"] as const);
+  const permissions = await loadPermissions(supabase, ["source_documents.extract", "source_documents.review", "documents.view", "shipments.view", "shipments.update"] as const);
   if (!permissions["source_documents.extract"] || !permissions["documents.view"] || !permissions["shipments.view"])
     redirect(back(formData, "error", "Недостаточно прав для распознавания исходных документов"));
   let summary;
   try { summary = await extractShipmentSources(supabase, shipmentId, { documentId, force: permissions["source_documents.review"] }); }
   catch (error) { redirect(back(formData, "error", publicErrorMessage(error, "Не удалось повторить распознавание."))); }
+  const agreed = await acceptAgreed(supabase, shipmentId, permissions["source_documents.review"], permissions["shipments.update"]);
   await runDocumentCheckAfterRecognition(supabase, shipmentId);
-  revalidatePath(`/shipments/${shipmentId}`); revalidatePath(`/assistant/shipments/${shipmentId}`);
-  redirect(back(formData, summary.failed ? "error" : "success", describeExtractionSummary(summary)));
+  if (agreed) await refreshLogistAfterChange(supabase, shipmentId);
+  revalidatePath(`/shipments/${shipmentId}`); revalidatePath(`/shipments/${shipmentId}/reconcile`); revalidatePath(`/assistant/shipments/${shipmentId}`);
+  redirect(back(formData, summary.failed ? "error" : "success", describeExtractionSummary(summary) + agreed));
 }
 
 export async function confirmShipmentSourceAction(formData: FormData) {
