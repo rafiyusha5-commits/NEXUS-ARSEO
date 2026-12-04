@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { runDocumentCheckAfterRecognition } from "@/lib/document-check/run";
-import { agreedDecisions, chosenDecision, describeOutcome, manualDecision, type ReconcileDecision, type ReconcileRow } from "@/lib/documents/reconcile";
+import { KEEP_EACH, agreedDecisions, chosenDecision, describeOutcome, keepEachDecision, manualDecision, type ReconcileDecision, type ReconcileRow } from "@/lib/documents/reconcile";
 import { applyReconciliation, type ReconcileOutcome } from "@/lib/documents/reconcile-service";
 import { PublicError, publicErrorMessage } from "@/lib/errors/public-message";
 import { refreshLogistAfterChange } from "@/lib/logist/run";
@@ -32,7 +32,7 @@ export async function acceptReconciliationAction(formData: FormData) {
     if (mode === "singles") return rows.filter(row => row.state === "single").flatMap(row => chosenDecision(row, row.options[0].value) ?? []);
     const row = rows.find(item => item.id === rowId);
     if (!row) throw new PublicError(STALE);
-    const decision = mode === "manual" ? manualDecision(row, chosen) : chosenDecision(row, chosen);
+    const decision = mode === "manual" ? manualDecision(row, chosen) : chosen === KEEP_EACH && row.options.length > 1 ? keepEachDecision(row) : chosenDecision(row, chosen);
     if (!decision) throw new PublicError(mode === "manual"
       ? row.type === "number" ? "Введите число, например 20450 или 20 450,5" : row.type === "date" ? "Введите дату в виде ДД.ММ.ГГГГ" : "Введите значение (до 500 символов)"
       : STALE);

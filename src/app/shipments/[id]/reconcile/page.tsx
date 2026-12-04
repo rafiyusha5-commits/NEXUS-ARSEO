@@ -4,7 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { requirePageUser } from "@/lib/auth/access";
 import { isUuid } from "@/lib/documents/rules";
-import { reconcileKey, reconcilePlural as plural, reconcileSummary, type ReconcileRow } from "@/lib/documents/reconcile";
+import { KEEP_EACH, reconcileKey, reconcilePlural as plural, reconcileSummary, type ReconcileRow } from "@/lib/documents/reconcile";
 import { loadReconciliation, type Reconciliation } from "@/lib/documents/reconcile-service";
 import { publicErrorMessage } from "@/lib/errors/public-message";
 import { loadPermissions } from "@/lib/permissions";
@@ -76,11 +76,13 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
 
     {conflicts.length > 0 && <section className="panel admin-section">
       <h2>Не совпало — выберите верное</h2>
-      <p className="form-help">Nexus отметил значение, которое встречается чаще. Если оно верное — просто нажмите «Принять». Если неверно прочитаны все — «Другое значение». Выбранное значение запишется во все документы поставки.</p>
+      <p className="form-help">Nexus отметил значение, которое встречается чаще. Если оно верное — просто нажмите «Принять». Если неверно прочитаны все — «Другое значение». Выбранное значение запишется во все документы этой строки. Если верны разные значения (например, у договоров поставщика и перевозчика) — «у каждого своё»: документы не меняются.</p>
       <div className="table-wrap"><table className="data-table reconcile-table"><thead><tr><th>Показатель</th>{columns.map(source => <th key={source.id}>{source.title}</th>)}<th/></tr></thead>
         <tbody>{conflicts.map(row => {
           const formId = `reconcile-${row.id}`;
-          const checkedKey = row.state === "accepted" && row.decision ? reconcileKey(row.field, row.decision.value) : row.suggestion !== null ? reconcileKey(row.field, row.suggestion) : null;
+          // Contracts may rightly differ (supplier and carrier): «у каждого своё» is preselected there.
+          const keep = row.state === "accepted" ? Boolean(row.decision?.keepEach) : row.keepDefault;
+          const checkedKey = keep ? null : row.state === "accepted" && row.decision ? reconcileKey(row.field, row.decision.value) : row.suggestion !== null ? reconcileKey(row.field, row.suggestion) : null;
           return <tr key={row.id} className={row.state === "accepted" ? "reconcile-done-row" : undefined}>
             <td><strong>{row.label}</strong>{vehicleName(row.transportId)}{row.reopened && <small>Появилось новое значение — решите заново</small>}</td>
             {columns.map(source => {
@@ -90,7 +92,8 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
               return <td key={source.id}>{canReview ? <label className="reconcile-pick"><input type="radio" form={formId} name="value" value={option.value} defaultChecked={cell.key === checkedKey}/>{shown(row, cell.value)}</label> : shown(row, cell.value)}
                 {cell.read && <small>прочитано: {shown(row, cell.read)}</small>}</td>;
             })}
-            <td>{row.state === "accepted" && <span className="doc-badge doc-status-approved">Принято: {shown(row, row.decision!.value)}</span>}
+            <td>{row.state === "accepted" && <span className="doc-badge doc-status-approved">{row.decision!.keepEach ? "У каждого своё" : `Принято: ${shown(row, row.decision!.value)}`}</span>}
+              {canReview && <label className="reconcile-pick reconcile-keep"><input type="radio" form={formId} name="value" value={KEEP_EACH} defaultChecked={keep}/>Разные значения верны — у каждого своё</label>}
               {canReview && <form id={formId} action={acceptReconciliationAction}>{hidden("row", row.id)}<PendingSubmitButton className={row.state === "accepted" ? "ghost compact" : "primary compact"} pendingText="Сохраняем…">{row.state === "accepted" ? "Изменить" : "Принять"}</PendingSubmitButton></form>}
               {manual(row, "Другое значение")}</td>
           </tr>;
@@ -112,7 +115,7 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
       <summary><strong>Принято · {accepted.length}</strong> <span className="form-help">Совпало в документах или принято вами. Проверять не нужно — список на случай, если захотите посмотреть или исправить.</span></summary>
       <div className="table-wrap"><table className="data-table"><thead><tr><th>Показатель</th><th>Значение</th><th>Документы</th><th>Как принято</th>{canReview && <th/>}</tr></thead>
         <tbody>{accepted.map(row => <tr key={row.id}><td>{row.label}{vehicleName(row.transportId)}</td><td>{shown(row, row.decision!.value)}</td>
-          <td>{[...new Set(row.cells.map(cell => cell.title))].join(", ")}</td><td>{row.decision!.auto ? "совпало — принято само" : "принято вами"}</td>
+          <td>{[...new Set(row.cells.map(cell => cell.title))].join(", ")}</td><td>{row.decision!.auto ? "совпало — принято само" : row.decision!.keepEach ? "у каждого своё" : "принято вами"}</td>
           {canReview && <td>{manual(row, "Изменить", shown(row, row.decision!.value))}</td>}</tr>)}</tbody></table></div>
     </details></section>}
 
