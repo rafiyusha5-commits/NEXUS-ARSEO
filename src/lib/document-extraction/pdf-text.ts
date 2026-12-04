@@ -31,8 +31,8 @@ export async function readPdfText(bytes: Uint8Array, limits: Partial<typeof PDF_
   const { bytes: maxBytes, timeoutMs, memoryMb } = { ...PDF_TEXT_LIMITS, ...limits };
   if (bytes.byteLength > maxBytes) throw new PdfTextError("PDF_TOO_LARGE");
   const source = readFileSync(join(process.cwd(), "src/lib/document-extraction/pdf-text-worker.cjs"), "utf8");
-  // An exact copy of the file in its own memory (new Uint8Array copies; Buffer#slice would not). pdf.js 1.10 can read
-  // bytes next to the file's view of a larger buffer (small Node buffers share one pool), so the worker gets only the file.
+  // An exact copy of the file in its own memory (new Uint8Array copies; Buffer#slice would not). pdf.js 1.10 reads
+  // bytes outside the file's view of a larger buffer, and small Node buffers share one pool (pdf-text-worker.cjs).
   const file = new Uint8Array(bytes);
   const worker = new Worker(source, { eval: true, execArgv: [], env: {}, workerData: { bytes: file, base: process.cwd() },
     transferList: [file.buffer], resourceLimits: { maxOldGenerationSizeMb: memoryMb, maxYoungGenerationSizeMb: 32 } });

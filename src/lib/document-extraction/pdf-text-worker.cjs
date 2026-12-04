@@ -26,9 +26,11 @@ async function read() {
     pages[page.pageIndex] = content.items.map(item => ({ str: item.str, transform: item.transform, width: item.width }));
     return text;
   };
-  // A view of exactly the file, not a copy into Node's shared buffer pool (see pdf-text.ts).
+  // A plain Uint8Array of exactly the file, not a Buffer: pdf.js 1.10 copies a Buffer with `new Buffer(…)`, which puts
+  // files under half of Buffer.poolSize (32 KB in Node 24, 4 KB in Node 22) into Node's shared buffer pool, and then
+  // reads bytes at the wrong place ("bad XRef entry"). A Uint8Array is copied into memory of its own.
   const { buffer, byteOffset, byteLength } = workerData.bytes;
-  const result = await parse(Buffer.from(buffer, byteOffset, byteLength), { version: "v1.10.100", pagerender });
+  const result = await parse(new Uint8Array(buffer, byteOffset, byteLength), { version: "v1.10.100", pagerender });
   // A page pdf-parse could not read stays null: its text is "" there as well.
   return { text: result.text, pages: Array.from({ length: result.numrender }, (_, index) => pages[index] ?? null) };
 }

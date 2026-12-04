@@ -12,25 +12,28 @@ import { isYilmazCertificate, isYilmazTable, yilmazPage, YILMAZ_MARKER } from ".
 // Audit 03.12.2026, Ж7: PDFs are read in a worker thread instead of the server process. The library stays the same, so
 // the text Nexus reads must not change by a single character. `before` is the PDF branch of
 // src/lib/document-extraction/text.ts as it was until then (main 9a9810c), run in this process; synthetic PDFs only.
+// It gets the file as an exact Uint8Array: the old `parse(Buffer.from(bytes))` made pdf.js read the wrong bytes of
+// files under 32 KB on Node 24 (see "reads small files from Node's buffer pool"), so it is compared where it worked.
 const require = createRequire(import.meta.url);
-type Parse = (input: Buffer, options?: { pagerender: (page: { getTextContent(): Promise<{ items: PdfTextItem[] }> }) => Promise<string> }) => Promise<{ text?: string }>;
+type Parse = (input: Uint8Array, options?: { pagerender: (page: { getTextContent(): Promise<{ items: PdfTextItem[] }> }) => Promise<string> }) => Promise<{ text?: string }>;
 const parse = require("pdf-parse/lib/pdf-parse.js") as Parse;
+const exact = (bytes: Uint8Array) => new Uint8Array(bytes);
 
 async function before(bytes: Uint8Array) {
-  const result = await parse(Buffer.from(bytes) as never);
+  const result = await parse(exact(bytes));
   const text = result.text?.trim() ?? "";
   if (text.replace(/\s/g, "").length < 40) throw new NeedsOcrError("scan_pdf");
   if (isYilmazTable(text)) {
     const pages: ReturnType<typeof yilmazPage>[] = [];
-    await parse(Buffer.from(bytes), { pagerender: async page => { pages.push(yilmazPage((await page.getTextContent()).items)); return ""; } });
+    await parse(exact(bytes), { pagerender: async page => { pages.push(yilmazPage((await page.getTextContent()).items)); return ""; } });
     return text + YILMAZ_MARKER + JSON.stringify(pages);
   }
   if (isYilmazCertificate(text)) {
-    const layout = await parse(Buffer.from(bytes), { pagerender: async page => customsLayout((await page.getTextContent()).items) + "\n\f\n" });
+    const layout = await parse(exact(bytes), { pagerender: async page => customsLayout((await page.getTextContent()).items) + "\n\f\n" });
     return layout.text?.trim() || text;
   }
   if (isCustomsForm(text) || isBilingualInvoice(text) || isSupplierLayout(text)) {
-    const layout = await parse(Buffer.from(bytes), { pagerender: async page => customsLayout((await page.getTextContent()).items) + "\n\f\n" });
+    const layout = await parse(exact(bytes), { pagerender: async page => customsLayout((await page.getTextContent()).items) + "\n\f\n" });
     return isCustomsForm(text) ? layout.text?.trim() || text : text + (isSupplierLayout(text) ? SUPPLIER_LAYOUT_MARKER : INVOICE_LAYOUT_MARKER) + (layout.text?.trim() ?? "");
   }
   return text;
@@ -84,25 +87,29 @@ describe("PDF text in a worker thread", () => {
     assert.match(result.text, /^\n\nУпаковочный лист \/ Packing list 2611-07/);
   });
 
-  it("reads the file and nothing next to it in memory", async () => {
-    // pdf.js 1.10 gets through this pdf-lib file only when other bytes happen to lie before it in the same buffer;
-    // read exactly, it is unreadable. Embedded in a larger buffer after another PDF, the worker must still see only it.
+  it("reads small files from Node's buffer pool", async () => {
+    // Small Buffers share one slab of memory (half of Buffer.poolSize: 32 KB in Node 24, 4 KB in Node 22). pdf.js 1.10
+    // copies a Buffer through that pool and then reads the wrong bytes: such files failed with "bad XRef entry".
+    const files = await Promise.all(["Yilmaz table", "Yilmaz certificate", "supplier layout"].map(name => samples[name]()));
+    const pooled = files.map(file => Buffer.from(file));
+    for (const [index, buffer] of pooled.entries()) {
+      assert.deepEqual(await readPdfText(buffer), await readPdfText(files[index]), `file ${index + 1}`);
+    }
+    // A tiny file (pdf-lib, about 1 KB: pooled in every Node version) reads, also as a view into a larger buffer.
     const { PDFDocument, StandardFonts } = await import("pdf-lib");
     const document = await PDFDocument.create();
     document.addPage().drawText("Declaration valid until 31.12.2027. Readonly original document.", { font: await document.embedFont(StandardFonts.Helvetica) });
     const file = await document.save({ useObjectStreams: false });
-    const neighbour = await samples["letter-spaced, rotated, ligatures"]();
+    const alone = await readPdfText(Buffer.from(file));
+    assert.match(alone.text, /Declaration valid until 31\.12\.2027/);
     const memory = new Uint8Array(840 + file.length);
-    for (let index = 0; index < 840; index++) memory[index] = neighbour[index % neighbour.length];
+    memory.set(files[0].subarray(0, 840));
     memory.set(file, 840);
-    const unreadable = (error: unknown) => error instanceof PdfTextError && error.code === "PDF_UNREADABLE";
-    await assert.rejects(readPdfText(file.slice()), unreadable);
-    await assert.rejects(readPdfText(memory.subarray(840)), unreadable);
-    // A Buffer from Node's shared pool is copied, never handed over: the caller's memory stays intact.
-    const pooled = Buffer.from(await samples["Yilmaz table"]());
-    const copy = Buffer.from(pooled);
-    assert.equal((await readPdfText(pooled)).pages.length, 1);
-    assert.deepEqual(pooled, copy);
+    assert.deepEqual(await readPdfText(memory.subarray(840)), alone);
+    // The caller's memory is copied, never handed over or changed.
+    const copy = Buffer.from(pooled[0]);
+    await readPdfText(pooled[0]);
+    assert.deepEqual(pooled[0], copy);
   });
 
   it("rejects a broken file without touching the server process", async () => {
