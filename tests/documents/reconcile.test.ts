@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { agreedDecisions, chosenDecision, confirmationPlan, isInternalTable, reconcileRows, reconcileSummary, type ReconcileDecision, type ReconcileSource } from "../../src/lib/documents/reconcile.ts";
+import { agreedDecisions, chosenDecision, confirmationPlan, isTransportDocument, keepEachDecision, manualDecision, isInternalTable, reconcileRows, reconcileSummary, type ReconcileDecision, type ReconcileSource } from "../../src/lib/documents/reconcile.ts";
 
 // Synthetic documents of one shipment.
 const source = (id: string, kind: string, extracted: Record<string, unknown>, extra: Partial<ReconcileSource> = {}): ReconcileSource =>
@@ -55,6 +55,53 @@ describe("shipment reconciliation", () => {
     const net = row(reconcileRows([invoice, packing, cmr], [], 1), "net_weight_kg");
     assert.equal(chosenDecision(net, "18 900")?.value, "18900");
     assert.equal(chosenDecision(net, "17000"), null);
+  });
+
+  it("takes a typed value when every document was misread", () => {
+    const net = row(reconcileRows([invoice, packing, cmr], [], 1), "net_weight_kg");
+    assert.equal(manualDecision(net, "19 750,5")?.value, "19750.5");
+    assert.equal(manualDecision(net, "около тонны"), null, "a weight must be a number");
+    assert.equal(manualDecision(net, " "), null);
+    const dated = row(reconcileRows([source("a", "Инвойс", { invoice_date: "2026-01-02" }), source("b", "CMR", { invoice_date: "2026-01-03" })], [], 1), "invoice_date");
+    assert.equal(manualDecision(dated, "5.1.2026")?.value, "2026-01-05");
+    assert.equal(manualDecision(dated, "31.02.2026"), null);
+    const decision = manualDecision(net, "19750")!;
+    assert.equal(row(reconcileRows([invoice, packing, cmr], [decision], 1), "net_weight_kg").state, "accepted", "the typed value covers what the documents said");
+  });
+
+  it("leaves out a heading read as the carrier and does not confirm it", () => {
+    const order = source("o1", "Договор-заявка", { carrier_name: "2 3 Заказчик", vehicle_plate: "A123BC" });
+    const signed = source("o2", "Договор-заявка · подписанная", { carrier_name: ",,Заказчик" });
+    const rows = reconcileRows([order, signed], [], 1);
+    assert.ok(!rows.some(item => item.field === "carrier_name"));
+    const plate: ReconcileDecision = { transportId: null, field: "vehicle_plate", value: "A123BC", basis: { o1: "A123BC" }, auto: false };
+    const [step] = confirmationPlan([order], reconcileRows([order], [plate], 1), { canApply: true, vehicleCount: 1 });
+    assert.deepEqual(step.data, { vehicle_plate: "A123BC" });
+  });
+
+  it("compares the carrier's contract apart from the supply contract", () => {
+    const supply = source("c1", "Контракт с поставщиком", { contract_number: "1/11" });
+    const packingRef = source("p1", "Упак. лист", { contract_number: "1/11" });
+    const freight = source("f1", "Прочий документ", { contract_number: "118" }, { fileTitle: "Счёт на предоплату 30% за перевозку.pdf" });
+    const order = source("o1", "Договор-заявка на перевозку", { contract_number: "118" }, { kind: "transport_order" });
+    assert.ok(isTransportDocument(freight) && isTransportDocument(order) && !isTransportDocument(supply));
+    const rows = reconcileRows([supply, packingRef, freight, order], [], 1);
+    assert.deepEqual(rows.map(item => [item.field, item.label, item.state]), [
+      ["contract_number", "Номер договора поставки", "agreed"], ["transport_contract_number", "Номер договора перевозки", "agreed"]]);
+    const decisions = agreedDecisions(rows);
+    const plan = confirmationPlan([supply, packingRef, freight, order], reconcileRows([supply, packingRef, freight, order], decisions, 1), { canApply: false, vehicleCount: 1 });
+    assert.equal(plan.find(step => step.extractionId === "f1")?.data.contract_number, "118", "the carrier's document keeps its contract");
+  });
+
+  it("leaves every document its own value when different values are right", () => {
+    const a = source("a", "Инвойс", { contract_number: "1/11" }), b = source("b", "Сертификат", { contract_number: "7/22" });
+    const row0 = row(reconcileRows([a, b], [], 1), "contract_number");
+    assert.ok(row0.keepDefault, "contracts offer «у каждого своё» first");
+    const keep = keepEachDecision(row0);
+    const rows = reconcileRows([a, b], [keep], 1);
+    assert.equal(row(rows, "contract_number").state, "accepted");
+    assert.deepEqual(confirmationPlan([a, b], rows, { canApply: true, vehicleCount: 1 }).map(step => step.data.contract_number), ["1/11", "7/22"]);
+    assert.ok(!row(reconcileRows([invoice, packing, cmr], [], 1), "net_weight_kg").keepDefault, "a weight has one right value");
   });
 
   it("keeps a decision until a document says something it did not cover", () => {
