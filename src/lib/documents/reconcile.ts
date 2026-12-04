@@ -2,18 +2,24 @@
 // A value two or more documents agree on is accepted by Nexus itself; a disagreement or a value found in a single
 // document waits for the employee. Once every field of a document is accepted, the document is confirmed with the
 // accepted values (confirmationPlan), so the card, the generated documents and the agent «Сверка» use them.
-import { SOURCE_FIELD_DEFINITIONS, comparableValue, isTransportScoped, sanitizeConfirmedSourceData, type SourceFieldDefinition } from "../document-extraction/rules.ts";
+import { SOURCE_FIELD_DEFINITIONS, cleanFieldValue, comparableValue, isTransportScoped, sanitizeConfirmedSourceData, type SourceFieldDefinition } from "../document-extraction/rules.ts";
 
 export type ReconcileSource = {
   id: string; title: string; kind: string; transportId: string | null; status: string;
   extracted: Record<string, unknown>; confirmed: Record<string, unknown>;
+  /** The file's own title («Счёт на предоплату за перевозку.pdf»): tells a carrier's document from a supplier's. */
+  fileTitle?: string;
 };
-export type ReconcileDecision = { transportId: string | null; field: string; value: string; basis: Record<string, string>; auto: boolean; decidedAt?: string };
+/** keepEach: «Разные значения верны — у каждого своё» — every document keeps its own value. */
+export type ReconcileDecision = { transportId: string | null; field: string; value: string; basis: Record<string, string>; auto: boolean; keepEach?: boolean; decidedAt?: string };
 export type ReconcileCell = { sourceId: string; title: string; kind: string; value: string; key: string; read: string | null };
 export type ReconcileOption = { value: string; key: string; sources: string[] };
 export type ReconcileState = "accepted" | "agreed" | "conflict" | "single";
 export type ReconcileRow = {
-  id: string; transportId: string | null; field: string; label: string; type: SourceFieldDefinition["type"];
+  /** field: what is compared (transport_contract_number for a carrier's contract); sourceField: the document's field. */
+  id: string; transportId: string | null; field: string; sourceField: string; label: string; type: SourceFieldDefinition["type"];
+  /** Documents may rightly differ here (contracts): «у каждого своё» is offered first. */
+  keepDefault: boolean;
   cells: ReconcileCell[]; options: ReconcileOption[]; state: ReconcileState;
   /** The value most documents give; null on a tie. */
   suggestion: string | null;
@@ -24,12 +30,24 @@ export type ReconcileRow = {
 
 const definitions = new Map(SOURCE_FIELD_DEFINITIONS.map(field => [field.key, field]));
 const ORDER = new Map(SOURCE_FIELD_DEFINITIONS.map((field, index) => [field.key, index]));
+// «Номер договора» of a carrier's document is the transport contract, of the others the supply contract: compared apart.
+const TRANSPORT_FIELDS: Record<string, string> = { contract_number: "transport_contract_number", contract_date: "transport_contract_date" };
+const COMPARED = new Map<string, SourceFieldDefinition>([...definitions,
+  ["contract_number", { key: "contract_number", label: "Номер договора поставки", type: "text" }],
+  ["contract_date", { key: "contract_date", label: "Дата договора поставки", type: "date" }],
+  ["transport_contract_number", { key: "transport_contract_number", label: "Номер договора перевозки", type: "text" }],
+  ["transport_contract_date", { key: "transport_contract_date", label: "Дата договора перевозки", type: "date" }]]);
+const KEEP_DEFAULT = new Set(["contract_number", "contract_date", "transport_contract_number", "transport_contract_date"]);
+/** A carrier's document: a transport order, or a file whose title speaks of transport («Транспортный счёт», «перевозка»). */
+export function isTransportDocument(source: Pick<ReconcileSource, "kind" | "title" | "fileTitle">) {
+  return source.kind === "transport_order" || /перевоз|транспорт|freight|carrier|logist/iu.test(`${source.title} ${source.fileTitle ?? ""}`);
+}
 const READABLE = new Set(["extracted", "needs_review", "confirmed"]);
 
 const text = (raw: unknown) => (typeof raw === "number" && Number.isFinite(raw)) ? String(raw) : typeof raw === "string" ? raw.trim() : "";
 /** The form two readings are compared in: numbers by value («20 450,0» = «20450»), the rest as the extraction compares them. */
 export function reconcileKey(field: string, value: string) {
-  if (definitions.get(field)?.type === "number") {
+  if (COMPARED.get(field)?.type === "number") {
     const parsed = Number(value.replace(/\s/g, "").replace(",", "."));
     if (Number.isFinite(parsed)) return String(parsed);
   }
@@ -41,9 +59,15 @@ export function reconcileScope(field: string, transportId: string | null, vehicl
 }
 const rowId = (transportId: string | null, field: string) => `${transportId ?? "all"}:${field}`;
 
-/** What a document says now: the confirmed values of a confirmed document, the reading otherwise. */
-function values(source: ReconcileSource) {
-  return source.status === "confirmed" ? source.confirmed ?? {} : source.extracted ?? {};
+/**
+ * What a document says now: the confirmed values of a confirmed document, the reading otherwise. A reading the current
+ * rules would refuse (a heading read as a value, «2 3 Заказчик» for the carrier) is left out, so documents read before
+ * the rule was added need no new reading.
+ */
+function values(source: ReconcileSource): Record<string, unknown> {
+  if (source.status === "confirmed") return source.confirmed ?? {};
+  return Object.fromEntries(Object.entries(source.extracted ?? {}).filter(([field, raw]) =>
+    !definitions.has(field) || typeof raw !== "string" || cleanFieldValue(field, raw.trim()) !== ""));
 }
 
 function covered(decision: ReconcileDecision, cells: ReconcileCell[]) {
@@ -52,21 +76,22 @@ function covered(decision: ReconcileDecision, cells: ReconcileCell[]) {
 }
 
 export function reconcileRows(sources: readonly ReconcileSource[], decisions: readonly ReconcileDecision[], vehicleCount: number): ReconcileRow[] {
-  const rows = new Map<string, { transportId: string | null; field: string; cells: ReconcileCell[] }>();
+  const rows = new Map<string, { transportId: string | null; field: string; sourceField: string; cells: ReconcileCell[] }>();
   for (const source of sources) {
     if (!READABLE.has(source.status)) continue;
     const data = values(source);
     for (const [field, raw] of Object.entries(data)) {
       if (!definitions.has(field)) continue;
       const value = text(raw);
-      const key = value && reconcileKey(field, value);
+      const key = value && reconcileKey(TRANSPORT_FIELDS[field] ?? field, value);
       if (!key) continue;
+      const compared = TRANSPORT_FIELDS[field] && isTransportDocument(source) ? TRANSPORT_FIELDS[field] : field;
       const transportId = reconcileScope(field, source.transportId, vehicleCount);
-      const id = rowId(transportId, field);
-      const row = rows.get(id) ?? { transportId, field, cells: [] };
+      const id = rowId(transportId, compared);
+      const row = rows.get(id) ?? { transportId, field: compared, sourceField: field, cells: [] };
       const reading = text(source.extracted?.[field]);
       row.cells.push({ sourceId: source.id, title: source.title, kind: source.kind, value, key,
-        read: source.status === "confirmed" && reading && reconcileKey(field, reading) !== key ? reading : null });
+        read: source.status === "confirmed" && reading && reconcileKey(compared, reading) !== key ? reading : null });
       rows.set(id, row);
     }
   }
@@ -75,7 +100,7 @@ export function reconcileRows(sources: readonly ReconcileSource[], decisions: re
     const groups = new Map<string, ReconcileOption>();
     for (const cell of row.cells) {
       // A number is offered in one form («20450», not «20 450,0»), so the accepted value reads the same everywhere.
-      const option = groups.get(cell.key) ?? { value: definitions.get(row.field)?.type === "number" ? cell.key : cell.value, key: cell.key, sources: [] };
+      const option = groups.get(cell.key) ?? { value: COMPARED.get(row.field)?.type === "number" ? cell.key : cell.value, key: cell.key, sources: [] };
       option.sources.push(cell.title);
       groups.set(cell.key, option);
     }
@@ -86,9 +111,10 @@ export function reconcileRows(sources: readonly ReconcileSource[], decisions: re
     // Agreement needs documents of different kinds: two copies of one invoice do not check each other.
     const kinds = new Set(row.cells.map(cell => cell.kind)).size;
     const state: ReconcileState = decision && !reopened ? "accepted" : options.length > 1 ? "conflict" : kinds > 1 ? "agreed" : "single";
-    const definition = definitions.get(row.field)!;
-    return { id, transportId: row.transportId, field: row.field, label: definition.label, type: definition.type, cells: row.cells, options, state, suggestion, decision, reopened };
-  }).sort((a, b) => (a.transportId ?? "").localeCompare(b.transportId ?? "") || (ORDER.get(a.field) ?? 999) - (ORDER.get(b.field) ?? 999));
+    const definition = COMPARED.get(row.field)!;
+    return { id, transportId: row.transportId, field: row.field, sourceField: row.sourceField, label: definition.label, type: definition.type,
+      keepDefault: KEEP_DEFAULT.has(row.field), cells: row.cells, options, state, suggestion, decision, reopened };
+  }).sort((a, b) => (a.transportId ?? "").localeCompare(b.transportId ?? "") || (ORDER.get(a.sourceField) ?? 999) - (ORDER.get(b.sourceField) ?? 999) || a.field.localeCompare(b.field));
 }
 
 const basisOf = (row: ReconcileRow) => Object.fromEntries(row.cells.map(cell => [cell.sourceId, cell.value]));
@@ -105,6 +131,34 @@ export function chosenDecision(row: ReconcileRow, value: string): ReconcileDecis
   return option ? { transportId: row.transportId, field: row.field, value: option.value, basis: basisOf(row), auto: false } : null;
 }
 
+/**
+ * A value the employee typed. Numbers and dates are brought to the stored form; null when it cannot be one
+ * (an empty value, too long, not a number for a weight, not a date).
+ */
+export function manualDecision(row: ReconcileRow, typed: string): ReconcileDecision | null {
+  const raw = typed.trim();
+  if (!raw || raw.length > 500) return null;
+  let value = raw;
+  if (row.type === "number") {
+    const parsed = Number(raw.replace(/\s/g, "").replace(",", "."));
+    if (!Number.isFinite(parsed) || parsed < 0) return null;
+    value = String(parsed);
+  } else if (row.type === "date") {
+    const day = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(raw), iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    const [y, m, d] = iso ? [iso[1], iso[2], iso[3]] : day ? [day[3], day[2].padStart(2, "0"), day[1].padStart(2, "0")] : [];
+    if (!y || Number.isNaN(Date.parse(`${y}-${m}-${d}T00:00:00Z`)) || new Date(`${y}-${m}-${d}T00:00:00Z`).getUTCDate() !== Number(d)) return null;
+    value = `${y}-${m}-${d}`;
+  }
+  return { transportId: row.transportId, field: row.field, value, basis: basisOf(row), auto: false };
+}
+
+/** The form value of «у каждого своё» on the page. */
+export const KEEP_EACH = "__keep_each__";
+/** «Разные значения верны — у каждого своё»: accepted without writing anything over the documents. */
+export function keepEachDecision(row: ReconcileRow): ReconcileDecision {
+  return { transportId: row.transportId, field: row.field, value: row.suggestion ?? row.options[0].value, basis: basisOf(row), auto: false, keepEach: true };
+}
+
 export type ConfirmStep = { extractionId: string; data: Record<string, string | number>; apply: boolean };
 
 /**
@@ -118,7 +172,8 @@ export function confirmationPlan(sources: readonly ReconcileSource[], rows: read
     if (!READABLE.has(source.status) || !confirmable(source)) continue;
     const own = rows.filter(row => row.cells.some(cell => cell.sourceId === source.id));
     if (!own.length || own.some(row => row.state !== "accepted")) continue;
-    const accepted = Object.fromEntries(own.map(row => [row.field, row.decision!.value]));
+    // «У каждого своё» leaves the document's value as it is; any other decision writes the accepted value.
+    const accepted = Object.fromEntries(own.filter(row => !row.decision!.keepEach).map(row => [row.sourceField, row.decision!.value]));
     const data = sanitizeConfirmedSourceData({ ...values(source), ...accepted });
     if (!Object.keys(data).length) continue;
     if (source.status === "confirmed" && sameData(sanitizeConfirmedSourceData(source.confirmed ?? {}), data)) continue;
