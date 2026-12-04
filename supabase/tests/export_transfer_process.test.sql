@@ -1,4 +1,4 @@
--- 202612040600: process templates for export and transfer, and receiving only for import shipments.
+-- 202612040700: process templates for export and transfer, and receiving only for import shipments.
 -- Synthetic data; rolled back.
 \set ON_ERROR_STOP 1
 begin;

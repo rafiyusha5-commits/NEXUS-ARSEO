@@ -19,7 +19,7 @@ export default async function MobileReceiveTruck({ params, searchParams }: { par
   if (!transport) notFound();
   const shipment = (Array.isArray(transport.shipment) ? transport.shipment[0] : transport.shipment) as
     { id: string; shipment_number: string; type: string; status: string; is_locked: boolean; destination_warehouse_id: string } | null;
-  // Receiving is for import shipments only (202612040600); the list does not offer others.
+  // Receiving is for import shipments only (202612040700); the list does not offer others.
   if (!shipment || shipment.type !== "import") notFound();
   const [{ data: itemRows }, { data: places }, { data: receipt }, { data: expectedData }] = await Promise.all([
     supabase.from("shipment_items").select("id,product_id,uom,ordered_quantity,confirmed_quantity,shipped_quantity,product:products(internal_sku,name)")
