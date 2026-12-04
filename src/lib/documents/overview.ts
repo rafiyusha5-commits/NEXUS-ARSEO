@@ -58,10 +58,10 @@ export function todoCards(input: TodoInput, shipmentId: string): TodoCard[] {
     hint: "Агент «Сверка» нашёл расхождения с карточкой поставки.", action: "Посмотреть ошибки", href: `${tab}#document-check` });
   if (input.uploadable) cards.push({ key: "upload", count: input.uploadable, tone: "now", title: plural(input.uploadable, "файл в папке Drive не загружен", "файла в папке Drive не загружены", "файлов в папке Drive не загружены"),
     hint: "Тип документа уже подставлен по названию — проверьте и загрузите.", action: "Загрузить файлы", href: `${tab}#drive-folder` });
-  if (input.toConfirm) cards.push({ key: "confirm", count: input.toConfirm, tone: "wait", title: plural(input.toConfirm, "документ ждёт подтверждения", "документа ждут подтверждения", "документов ждут подтверждения"),
-    hint: "Nexus прочитал данные — сверьте их с оригиналом и подтвердите.", action: "Проверить данные", href: `${tab}#source-documents` });
+  if (input.toConfirm) cards.push({ key: "confirm", count: input.toConfirm, tone: "wait", title: plural(input.toConfirm, "документ ждёт сверки", "документа ждут сверки", "документов ждут сверки"),
+    hint: "Nexus сравнил документы между собой: совпавшее принято само, осталось выбрать верное там, где они расходятся.", action: "Открыть сверку", href: `/shipments/${shipmentId}/reconcile` });
   if (input.unreadable) cards.push({ key: "failed", count: input.unreadable, tone: "error", title: plural(input.unreadable, "документ не прочитан", "документа не прочитаны", "документов не прочитаны"),
-    hint: "Откройте строку документа и повторите чтение или введите данные вручную.", action: "Открыть", href: `${tab}#source-documents` });
+    hint: "Откройте строку документа и повторите чтение или введите данные вручную. Внутренние таблицы (план-факт, самоинспекция) сюда не входят.", action: "Открыть", href: `${tab}#source-documents` });
   if (input.workbook) cards.push({ key: "workbook", count: null, tone: "ok", title: "Сверка с «Вн расчетами»",
     hint: "Строки заказа, растаможка, стикеры и распределение из таблицы папки.", action: "Открыть сверку", href: `/shipments/${shipmentId}/workbook` });
   return cards;

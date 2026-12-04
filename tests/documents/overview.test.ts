@@ -27,8 +27,9 @@ describe("documents tab overview", () => {
     const cards = todoCards({ uploadable: 7, toConfirm: 3, unreadable: 0, errors: 1, workbook: true }, "s");
     assert.deepEqual(cards.map(card => [card.key, card.count, card.title]), [
       ["errors", 1, "ошибка в документах"], ["upload", 7, "файлов в папке Drive не загружены"],
-      ["confirm", 3, "документа ждут подтверждения"], ["workbook", null, "Сверка с «Вн расчетами»"]]);
+      ["confirm", 3, "документа ждут сверки"], ["workbook", null, "Сверка с «Вн расчетами»"]]);
     assert.equal(cards[1].href, "/shipments/s?tab=documents#drive-folder");
+    assert.equal(cards[2].href, "/shipments/s/reconcile", "documents to check open the reconciliation");
   });
 
   it("groups documents by their Drive folder and folds the large groups", () => {
