@@ -15,11 +15,12 @@ export default async function MobileReceiveTruck({ params, searchParams }: { par
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { profile, supabase, permissions } = await requirePageUser(["inventory.receive"] as const);
   const { data: transport } = await supabase.from("shipment_transports")
-    .select("id,shipment_id,sequence_no,status,shipment:shipments(id,shipment_number,status,is_locked,destination_warehouse_id)").eq("id", id).maybeSingle();
+    .select("id,shipment_id,sequence_no,status,shipment:shipments(id,shipment_number,type,status,is_locked,destination_warehouse_id)").eq("id", id).maybeSingle();
   if (!transport) notFound();
   const shipment = (Array.isArray(transport.shipment) ? transport.shipment[0] : transport.shipment) as
-    { id: string; shipment_number: string; status: string; is_locked: boolean; destination_warehouse_id: string } | null;
-  if (!shipment) notFound();
+    { id: string; shipment_number: string; type: string; status: string; is_locked: boolean; destination_warehouse_id: string } | null;
+  // Receiving is for import shipments only (202612040100); the list does not offer others.
+  if (!shipment || shipment.type !== "import") notFound();
   const [{ data: itemRows }, { data: places }, { data: receipt }, { data: expectedData }] = await Promise.all([
     supabase.from("shipment_items").select("id,product_id,uom,ordered_quantity,confirmed_quantity,shipped_quantity,product:products(internal_sku,name)")
       .eq("shipment_id", shipment.id).eq("shipment_transport_id", id).order("created_at"),

@@ -15,10 +15,7 @@ do $$begin
  assert (select shipment_number||'|'||previous_number from public.shipments where id='eb300000-0000-4000-8000-000000000002')='EXP-2026-0042|NAR-2026-0042';
  assert private.rename_nar_shipment_numbers()=0,'nothing left to rename';
 end $$;
--- Process templates for an export and a move inside Kazakhstan (only the import template is seeded).
-insert into public.process_templates(code,version,name,shipment_type,enforcement_mode,is_default,status) values
- ('test_export',1,'{"ru":"Экспорт (тест)"}','export','advisory',true,'active'),
- ('test_transfer',1,'{"ru":"Перемещение (тест)"}','domestic_transfer','advisory',true,'active');
+-- Export and transfer use the seeded templates export_kz and transfer_kz (202612040100).
 -- 2. New numbers: the prefix of the type and its own counter for the current year.
 set role authenticated;
 select set_config('request.jwt.claim.sub','eb000000-0000-4000-8000-000000000001',true);
