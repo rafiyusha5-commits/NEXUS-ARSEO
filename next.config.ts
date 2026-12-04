@@ -3,7 +3,13 @@ import { applicationSecurityHeaders } from "./src/lib/security/headers";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["pdf-parse", "exceljs", "pizzip"],
-  outputFileTracingIncludes: { "/api/drive/catalog/sync": ["./src/lib/google/catalog-text-worker.cjs", "./node_modules/pdf-parse/**", "./node_modules/pizzip/**", "./node_modules/exceljs/**"] },
+  outputFileTracingIncludes: {
+    "/api/drive/catalog/sync": ["./src/lib/google/catalog-text-worker.cjs", "./node_modules/pdf-parse/**", "./node_modules/pizzip/**", "./node_modules/exceljs/**"],
+    // Routes that read shipment source PDFs: src/lib/document-extraction/pdf-text.ts starts this worker from its file.
+    "/api/shipments/\\[id\\]/sources/extract": ["./src/lib/document-extraction/pdf-text-worker.cjs"],
+    "/shipments/\\[id\\]": ["./src/lib/document-extraction/pdf-text-worker.cjs"],
+    "/assistant/shipments/\\[id\\]": ["./src/lib/document-extraction/pdf-text-worker.cjs"],
+  },
   async headers() {
     return [
       {

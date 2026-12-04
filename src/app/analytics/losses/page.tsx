@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppSidebar } from "@/components/app-sidebar";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
+import { PeriodFilter } from "@/components/period-filter";
 import { requirePageUser } from "@/lib/auth/access";
 import {
   incompleteText, lossGroupLabels, lossViewLabels, money, monthLabel, parseLossParams, percent, pieces, planLabels, riskGroupLabels,
@@ -50,7 +51,7 @@ export default async function LossesPage({ searchParams }: { searchParams: Promi
     {denied && <div className="setup-notice">
       Отчёт о потерях доступен с правами «Отчёты: просмотр» и «Остатки: просмотр»; суммы — ещё с правом «Закупочные цены и себестоимость».
     </div>}
-    {!denied && view === "period" && report?.data && <PeriodView report={report.data as LossReport} query={query} from={from} to={to}/>}
+    {!denied && view === "period" && report?.data && <PeriodView report={report.data as LossReport} query={query} from={from} to={to} today={today}/>}
     {!denied && view === "risk" && riskReport?.data && <RiskView report={riskReport.data as RiskReport} query={query}/>}
     {!denied && view === "trend" && trend?.data && <TrendView report={trend.data as TrendReport}/>}
     {!denied && view === "unclassified" && unclassified?.data && <UnclassifiedView
@@ -61,14 +62,10 @@ export default async function LossesPage({ searchParams }: { searchParams: Promi
 
 type Query = (next: Partial<{ view: LossView; group: LossGroup; risk: RiskGroup; from: string; to: string }>) => string;
 
-function PeriodView({ report, query, from, to }: { report: LossReport; query: Query; from: string; to: string }) {
+function PeriodView({ report, query, from, to, today }: { report: LossReport; query: Query; from: string; to: string; today: string }) {
   const totals = report.totals;
   return <>
-    <form className="inline-action" action="/analytics/losses">
-      <input type="hidden" name="view" value="period"/><input type="hidden" name="group" value={report.group}/>
-      <label>С<input type="date" name="from" defaultValue={from}/></label><label>По<input type="date" name="to" defaultValue={to}/></label>
-      <button className="ghost" type="submit">Показать</button>
-    </form>
+    <PeriodFilter action="/analytics/losses" from={from} to={to} today={today} keep={{ view: "period", group: report.group }}/>
     <nav className="operation-tab-list" aria-label="Разрез отчёта">{(Object.keys(lossGroupLabels) as LossGroup[]).map(key =>
       <Link key={key} className="operation-tab-button" aria-current={key === report.group ? "page" : undefined} href={query({ group: key })}>
         {lossGroupLabels[key]}

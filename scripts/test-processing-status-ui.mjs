@@ -27,22 +27,37 @@ try {
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 } });
     await context.route("**/*", r => r.request().url().startsWith(url) ? r.continue() : r.abort());
+    // The list (details "Последние операции") opens by itself while an attempt is unfinished; the operation id of each
+    // attempt is under its own folded "Сведения для поддержки".
+    const list = page => page.locator('details[aria-label="Последние операции"]');
     for (let tab = 0; tab < 2; tab++) {
       const page = await context.newPage(), errors = [];
       page.on("pageerror", e => errors.push(e.message));
-      await page.goto(url); await page.getByText("synthetic-completed", { exact: false }).waitFor();
+      await page.goto(url); await list(page).locator(":scope > summary").waitFor();
+      assert.equal(await list(page).evaluate(node => node.open), true, "an unfinished attempt opens the list");
+      assert.match(await list(page).locator(":scope > summary").innerText(), /есть незавершённые попытки/);
+      assert.equal(await list(page).locator("article").count(), 4);
       const before = await page.locator("body").innerText();
       assert.match(before, /Требуется действие сотрудника/); assert.match(before, /Результат сохранения пока не подтверждён/);
       assert.match(before, /Ожидает повторения/); assert.match(before, /Автоматический повтор не запущен/);
       assert.equal(before.includes("Выполняется"), false, "expired lease must not look active");
       assert.equal(before.includes("%"), false, "no invented percentages");
-      await page.reload(); await page.getByText("synthetic-completed", { exact: false }).waitFor();
-      assert.equal(await page.locator("body").innerText(), before);
+      assert.equal(before.includes("synthetic-completed"), false, "the operation id stays folded");
+      const support = list(page).locator("article").nth(1).locator("details");
+      await support.locator("summary").click();
+      await page.getByText("Операция synthetic-completed").waitFor();
+      await page.reload(); await list(page).locator(":scope > summary").waitFor();
+      assert.equal(await page.locator("body").innerText(), before, "after a reload the saved state reads the same");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       assert.deepEqual(errors, []);
       if (process.argv[3] && tab === 0) { await mkdir(resolve(process.argv[3]), { recursive: true }); await page.screenshot({ path: resolve(process.argv[3], `status-${width}.png`), fullPage: true }); }
+      await page.close();
     }
-    console.log(`PASS ${width}px: expiry, uncertain/completed distinction, reload, two tabs, no fake progress/overflow`);
+    const done = await context.newPage();
+    await done.goto(`${url}/?done`); await list(done).locator(":scope > summary").waitFor();
+    assert.equal(await list(done).evaluate(node => node.open), false, "saved results keep the list folded");
+    assert.match(await list(done).locator(":scope > summary").innerText(), /результаты сохранены/);
+    console.log(`PASS ${width}px: expiry, uncertain/completed distinction, folded support details, reload, two tabs, folded when all saved, no fake progress/overflow`);
     await context.close();
   }
 } finally {
