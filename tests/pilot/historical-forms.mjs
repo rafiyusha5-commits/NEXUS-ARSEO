@@ -67,6 +67,32 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await submit(create,'Создать поставку');
     shipment=new URL(page.url()).pathname.split('/').at(-1);assert.match(shipment,/^[0-9a-f-]{36}$/);
     step('shipment created through form');
+    // From the list the card opens in a panel over the list (owner decision of 05.12.2026, docs/side-panel.md): Next
+    // intercepts the move; a tab changes the card inside the panel; Esc returns to the list; «Открыть полностью» and a
+    // direct address show the full page.
+    await go('/shipments');
+    const row=page.locator(`a.shipment-row[href="/shipments/${shipment}"]`),panel=page.getByRole('dialog',{name:'Карточка поставки'});
+    await row.click();await panel.waitFor();
+    assert.equal(new URL(page.url()).pathname,`/shipments/${shipment}`);
+    assert.equal(await page.locator('.shipments-page .shipment-list').count(),1,'the list stays under the panel');
+    assert.equal(await panel.locator('.sidebar').count(),0,'the card in the panel has no menu');
+    await panel.locator('#operation-tab-items').click();
+    await page.waitForURL(url=>url.searchParams.get('tab')==='items');
+    await panel.locator('#operation-tab-items[aria-current="page"]').waitFor();
+    await panel.locator('#operation-tab-items').focus();await page.keyboard.press('Escape');
+    await page.waitForURL(url=>url.pathname==='/shipments');await panel.waitFor({state:'detached'});
+    await row.click();await panel.waitFor();
+    await panel.getByRole('link',{name:'Открыть полностью'}).click();
+    await page.waitForLoadState('networkidle');
+    assert.equal(new URL(page.url()).pathname,`/shipments/${shipment}`);
+    assert.equal(await page.getByRole('dialog',{name:'Карточка поставки'}).count(),0,'the full page, not the panel');
+    assert.equal(await page.locator('main.app-shell .sidebar').count(),1,'the full page has the menu');
+    // A tab of the full card stays on the full page (Next intercepts it as well when not prefetched yet).
+    await page.locator('#operation-tab-delivery').click();
+    await page.waitForURL(url=>url.searchParams.get('tab')==='delivery');await page.waitForLoadState('networkidle');
+    await page.locator('#operation-tab-delivery[aria-current="page"]').waitFor();
+    assert.equal(await page.getByRole('dialog',{name:'Карточка поставки'}).count(),0,'a tab of the full card opens no panel');
+    step('shipment card in a panel from the list, full page on request');
     await go(`/shipments/${shipment}?tab=items`);
     for(const [product,quantity,price] of [[refs.a,100,2],[refs.b,50,3]]){
       const f=page.locator('form').filter({has:page.locator('select[name="product_id"]')});
