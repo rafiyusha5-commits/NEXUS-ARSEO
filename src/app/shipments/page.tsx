@@ -8,6 +8,7 @@ import { createShipment } from "./actions";
 import { selectAll } from "@/lib/supabase/select-all";
 import { loadPermissions } from "@/lib/permissions";
 import { shipmentSearch } from "@/lib/shipments/search";
+import { RememberShipmentList } from "@/components/shipments/shipment-side-panel";
 
 const statusLabels:Record<string,string>={planning:"Планирование",in_production:"У производителя",preparing_transport:"Подготовка перевозки",in_transit:"В пути",customs:"Таможня",receiving:"Приёмка",sales:"Реализация",closed:"Закрыта",on_hold:"Приостановлена",cancelled:"Отменена"};
 function localizedName(value:unknown){if(!value||typeof value!=="object")return "—";const name=value as Record<string,unknown>;return String(name.ru??name.en??"—");}
@@ -34,7 +35,7 @@ export default async function ShipmentsPage({searchParams}:{searchParams:Promise
   const customers=counterparties?.filter((party)=>party.roles?.includes("customer"))??[];
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="shipments"/><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Закупки и логистика</p><h1>Поступления и поставки</h1></div><div className="topbar-actions"><span className="page-count">{shipments?.length??0} поставок</span></div></header>
-    <WorkflowHelp section="shipments"/>
+    <WorkflowHelp section="shipments"/><RememberShipmentList/>
     <div className="topbar-actions">
       {preparationAccess?.["agent.use"] && preparationAccess["shipments.view"] && <Link className="primary button-link" href="/assistant/shipments">Подготовить из папки Google Drive</Link>}
       <Link className="primary button-link" href="/shipments/from-drive">Создать из папки заказа на Drive</Link>
