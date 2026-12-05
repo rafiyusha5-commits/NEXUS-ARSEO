@@ -38,9 +38,10 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
   const asked = useRef("");
   const conversation = useRef<string | null>(null);
 
-  // The recognized text joins what is already typed; the employee checks it before anything is asked.
+  // The recognized text joins what is being typed, or replaces the question already asked; the employee checks it
+  // before anything is asked.
   const onHeard = useCallback((text: string) => {
-    setQuestion(current => current.trim() ? `${current.trimEnd()} ${text}` : text);
+    setQuestion(current => current.trim() && current.trim() !== asked.current ? `${current.trimEnd()} ${text}` : text);
     setHeard(true);
     requestAnimationFrame(() => {
       const textarea = field.current;

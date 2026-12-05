@@ -131,6 +131,15 @@ try {
     assert.equal(state.questions[0].page, `/shipments/${id}`);
     assert.equal(await dock.getByText('Распознано. Проверьте текст').count(), 0, 'the hint goes once asked');
 
+    // The next spoken question replaces the question already asked; it is not added to it.
+    state.speech.push({ ok: true, text: 'А что с документами?' });
+    await dock.getByRole('button', { name: 'Голосом' }).click();
+    await recording.waitFor();
+    await page.waitForTimeout(800);
+    await dock.getByRole('button', { name: 'Готово' }).click();
+    await page.waitForFunction(() => document.querySelector('textarea[name=question]')?.value === 'А что с документами?');
+    assert.equal(state.recordings.length, 2);
+
     // «Голосом» and «Готово»: the text joins what is already typed.
     await field.fill('Коротко:');
     state.speech.push({ ok: true, text: 'остатки по складу Алматы' });
@@ -139,7 +148,7 @@ try {
     await page.waitForTimeout(800);
     await dock.getByRole('button', { name: 'Готово' }).click();
     await page.waitForFunction(() => document.querySelector('textarea[name=question]')?.value === 'Коротко: остатки по складу Алматы');
-    assert.equal(state.recordings.length, 2);
+    assert.equal(state.recordings.length, 3);
 
     // Esc drops a recording without sending it and leaves the panel open; the next Esc closes the panel.
     await dock.getByRole('button', { name: 'Голосом' }).click();
@@ -150,7 +159,7 @@ try {
     assert.equal(await dock.isVisible(), true, 'Esc drops the recording, not the panel');
     assert.equal(await live(), 0);
     await page.waitForTimeout(300);
-    assert.equal(state.recordings.length, 2, 'a dropped recording is not sent');
+    assert.equal(state.recordings.length, 3, 'a dropped recording is not sent');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Голосом', 'the focus comes back to «Голосом»');
     await page.keyboard.press('Escape');
     await dock.waitFor({ state: 'hidden' });
@@ -162,14 +171,14 @@ try {
     await dock.waitFor({ state: 'hidden' });
     await page.waitForTimeout(300);
     assert.equal(await live(), 0, 'closing the panel releases the microphone');
-    assert.equal(state.recordings.length, 2, 'nor is a recording of a closed panel');
+    assert.equal(state.recordings.length, 3, 'nor is a recording of a closed panel');
     await page.keyboard.press('Control+Slash');
     await dock.getByRole('button', { name: 'Голосом' }).click();
     await recording.waitFor();
     await dock.getByRole('button', { name: 'Отмена' }).click();
     await recording.waitFor({ state: 'detached' });
     assert.equal(await live(), 0);
-    assert.equal(state.recordings.length, 2);
+    assert.equal(state.recordings.length, 3);
     // A new recording right after a dropped one is not cut short by the old one ending late.
     await dock.getByRole('button', { name: 'Голосом' }).click();
     await recording.waitFor();
@@ -181,7 +190,7 @@ try {
     state.speech.push({ ok: true, text: 'и по Шымкенту' });
     await dock.getByRole('button', { name: 'Готово' }).click();
     await page.waitForFunction(() => document.querySelector('textarea[name=question]')?.value.endsWith('и по Шымкенту'));
-    assert.equal(state.recordings.length, 3);
+    assert.equal(state.recordings.length, 4);
     assert.equal(await live(), 0);
 
     // A failed recognition is explained and leaves the question as it was.
