@@ -866,5 +866,20 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 .assistant-panel-dock .panel-heading h2{font-size:17px}
 .assistant-panel-dock .doc-form{grid-template-columns:minmax(0,1fr)}
 .assistant-panel-dock .doc-form textarea{width:100%;box-sizing:border-box}
+/* Вопрос голосом (voice-input.tsx): кнопка рядом с «Спросить», во время записи — время и «Готово» / «Отмена». */
+.assistant-voice{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;vertical-align:middle}
+.assistant-voice-start{display:inline-flex;align-items:center;gap:6px}
+.assistant-voice-start svg{flex:none}
+.assistant-voice-live{display:inline-flex;align-items:center;gap:8px;color:var(--danger);font-weight:600;font-variant-numeric:tabular-nums}
+.assistant-voice-dot{width:10px;height:10px;border-radius:50%;background:var(--danger-solid);animation:assistant-voice-pulse 1.2s ease-in-out infinite}
+@keyframes assistant-voice-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.assistant-voice-dot{animation:none}}
+.assistant-voice-heard{margin:0}
+/* Ответ голосом (read-aloud.tsx): выбор в одну строку, кнопка по размеру текста. */
+.assistant-read-row{display:grid;gap:6px}
+.assistant-read-row label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.assistant-read-row select{width:auto;max-width:100%}
+.assistant-read-row .form-help{margin:0}
+.assistant-read-button{justify-self:start;align-self:start;width:auto}
 @media (max-width:600px){.assistant-launcher{right:16px;bottom:16px;padding:0 16px}.assistant-launcher kbd{display:none}}
 @media print{.assistant-launcher,.assistant-dock{display:none}}

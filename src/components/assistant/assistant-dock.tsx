@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { pageContext } from "@/lib/agent/page-context";
 import { AssistantChat } from "./assistant-chat";
 
-type Status = { available: true; used: number; limit: number; operationsEnabled: boolean } | { available: false };
+type Status = { available: true; used: number; limit: number; operationsEnabled: boolean; voice?: boolean } | { available: false };
 
 // Pages without the assistant on every page: signing in, the customer portal, the warehouse on the phone, and the
 // assistant's own page, which has the full chat.
@@ -46,6 +46,9 @@ export function AssistantDock() {
     setOpen(false);
   }, []);
 
+  // Ctrl + Shift + / (voice-input.tsx) opens the panel and starts a recording in it.
+  const openForVoice = useCallback(() => setOpen(true), []);
+
   useEffect(() => {
     if (hidden || !status?.available) return;
     const onKey = (event: KeyboardEvent) => {
@@ -79,7 +82,8 @@ export function AssistantDock() {
         <div><strong>Ассистент</strong><small>{context ? `Сейчас: ${context.label}` : "Вопрос без привязки к странице"}</small></div>
         <button type="button" className="ghost assistant-dock-close" onClick={close}><span aria-hidden="true">×</span> Закрыть</button>
       </header>
-      <AssistantChat variant="dock" page={address} initialUsed={status.used} limit={status.limit} operationsEnabled={status.operationsEnabled} />
+      <AssistantChat variant="dock" page={address} initialUsed={status.used} limit={status.limit} operationsEnabled={status.operationsEnabled}
+        voice={status.voice === true} active={open} onVoiceShortcut={openForVoice} />
     </aside>
   </>;
 }

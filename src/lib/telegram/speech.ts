@@ -85,7 +85,14 @@ export function speechCostMicros(usage: unknown): number | null {
 
 export async function transcribeVoice(bytes: Uint8Array, apiKey: string, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<{ text: string; costUsdMicros: number; durationSeconds: number }> {
   const durationSeconds = opusDuration(bytes);
-  const form = new FormData(); form.append("file", new Blob([new Uint8Array(bytes)], { type: "audio/ogg" }), "voice.ogg");
+  return transcribeAudio({ bytes, type: "audio/ogg", name: "voice.ogg", durationSeconds }, apiKey, signal, fetcher);
+}
+
+// Shared with the voice question of the web assistant (src/lib/agent/voice-question.ts), which sends a WAV recording
+// whose length the server has already read from its size (src/lib/agent/wav.ts).
+export async function transcribeAudio(audio: { bytes: Uint8Array; type: "audio/ogg" | "audio/wav"; name: string; durationSeconds: number }, apiKey: string, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<{ text: string; costUsdMicros: number; durationSeconds: number }> {
+  const { bytes, durationSeconds } = audio;
+  const form = new FormData(); form.append("file", new Blob([new Uint8Array(bytes)], { type: audio.type }), audio.name);
   form.append("model", SPEECH_MODEL); form.append("response_format", "json"); form.append("languages[]", "ru");
   form.append("prompt", "Вопрос сотрудника о поставках, загрузке, документах и товарах Nexus ARSEO. Передавайте даты, номера и названия точно.");
   // Until the provider reports usage the cost is unknown and charged at the reservation: a sent
