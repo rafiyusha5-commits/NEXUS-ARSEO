@@ -883,3 +883,6 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 .assistant-read-button{justify-self:start;align-self:start;width:auto}
 @media (max-width:600px){.assistant-launcher{right:16px;bottom:16px;padding:0 16px}.assistant-launcher kbd{display:none}}
 @media print{.assistant-launcher,.assistant-dock{display:none}}
+/* Торговые затраты (/trade-spend): действия строки — утвердить, закрыть датой, отменить — столбиком. */
+.trade-actions{display:grid;gap:8px;min-width:220px}
+.trade-actions input{min-height:36px}

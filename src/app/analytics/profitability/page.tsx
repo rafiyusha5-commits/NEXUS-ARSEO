@@ -24,7 +24,7 @@ export default async function ProfitabilityPage({ searchParams }: { searchParams
   };
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="profitability"/><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Аналитика</p><h1>Прибыльность</h1></div>
-      {!error && <div className="topbar-actions"><a className="ghost button-link" href={`/analytics/profitability/export?from=${from}&to=${to}`}>Скачать строки XLSX</a></div>}</header>
+      {!error && <div className="topbar-actions"><Link className="ghost button-link" href={`/trade-spend?tab=profit&from=${from}&to=${to}`}>С торговыми затратами</Link><a className="ghost button-link" href={`/analytics/profitability/export?from=${from}&to=${to}`}>Скачать строки XLSX</a></div>}</header>
     {error && <div className="setup-notice">Отчёт о прибыльности доступен только с правами «Отчёты: просмотр» и «Закупочные цены и себестоимость».</div>}
     {!error && report && <>
       <PeriodFilter action="/analytics/profitability" from={from} to={to} today={today} keep={{ group }}/>
