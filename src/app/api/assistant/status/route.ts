@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { loadAgentConfig } from "@/lib/agent/config";
+import { loadAgentConfig, webVoiceEnabled } from "@/lib/agent/config";
 import { sessionPermissions } from "@/lib/agent/server/service";
 
 const json = (body: Record<string, unknown>, status = 200) =>
@@ -20,5 +20,5 @@ export async function GET() {
   const usage = (Array.isArray(data) ? data[0] : data) as { requests_used?: number; request_limit?: number; budget_configured?: boolean } | null;
   if (error || !usage?.budget_configured) return json({ available: false });
   return json({ available: true, used: Number(usage.requests_used ?? 0), limit: Number(usage.request_limit ?? 0),
-    operationsEnabled: process.env.AGENT_OPERATIONS_ENABLED === "true" });
+    operationsEnabled: process.env.AGENT_OPERATIONS_ENABLED === "true", voice: webVoiceEnabled() });
 }

@@ -109,3 +109,11 @@ export const DISABLED_REASON_TEXT: Record<Exclude<AgentConfig, { enabled: true }
   INVALID_LIMITS: "Ассистент выключен: ограничения AGENT_MAX_* или AGENT_REASONING_EFFORT заданы неверно.",
   LEDGER_NOT_CONFIGURED: "Ассистент выключен: для учёта лимитов и бюджета нужен серверный ключ SUPABASE_SECRET_KEY.",
 };
+
+/**
+ * The voice question of the web assistant (docs/ai-assistant.md, «Вопрос голосом»): off unless the owner turns it on,
+ * after applying 202612050600. The owner agreed on 05.12.2026 that recordings go to OpenAI for recognition.
+ */
+export function webVoiceEnabled(env: Env = process.env): boolean {
+  return env.AGENT_WEB_VOICE_ENABLED === "true" && loadAgentConfig(env).enabled;
+}

@@ -12,6 +12,10 @@ const COST: Record<string, string> = {
   reserved: "резерв", actual: "по отчёту сервера", estimated: "оценка: списан весь резерв", reconciled: "сверено после позднего завершения",
 };
 
+// A recognition of the web assistant's voice question (agent_runs.kind = 'speech', 202612050600), told by its trace so
+// that the page works before the migration too: money only, no question of the day.
+const isSpeech = (run: TraceRun) => run.channel === "web" && (run.tools ?? []).some((tool) => tool.name === "speech_to_text");
+
 function userName(value: TraceRun["user"]): string {
   const user = Array.isArray(value) ? value[0] : value;
   return user?.full_name ?? "—";
@@ -33,9 +37,10 @@ export function TraceTable({ runs, showUser }: { runs: TraceRun[]; showUser: boo
             <tr key={run.id}>
               <td>{formatDateTime(run.created_at)}</td>
               {showUser && <td>{userName(run.user)}</td>}
-              <td>{run.question_excerpt ?? "—"}</td>
+              <td>{isSpeech(run) ? "Распознавание голосового вопроса" : run.question_excerpt ?? "—"}</td>
               <td>
-                {STATUS[run.status] ?? run.status}
+                {isSpeech(run) && run.status === "completed" ? "Голос распознан" : STATUS[run.status] ?? run.status}
+                {isSpeech(run) && <><br /><small>вопрос дня не тратит</small></>}
                 {run.error_code && <><br /><small>{run.error_code}</small></>}
                 {run.request_refunded && <><br /><small>запрос возвращён</small></>}
               </td>
