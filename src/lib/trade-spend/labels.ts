@@ -1,12 +1,12 @@
 // Trade spend of customers (202612051000, docs/trade-spend.md): the database computes and checks; this file only names
 // things and reads the parameters of the page.
 
-export type TradeTab = "profit" | "accruals" | "terms" | "payments";
+export type TradeTab = "profit" | "promo" | "accruals" | "terms" | "payments";
 export type TermKind = "retro_bonus" | "data_fee";
 export type PaymentKind = TermKind | "marketing_payment" | "promo_bonus";
 
 export const TABS: Array<[TradeTab, string]> = [
-  ["profit", "Прибыль клиентов"], ["accruals", "Начисления"], ["terms", "Условия клиентов"], ["payments", "Выплаты сетям"],
+  ["profit", "Прибыль клиентов"], ["promo", "Итоги промо"], ["accruals", "Начисления"], ["terms", "Условия клиентов"], ["payments", "Выплаты сетям"],
 ];
 
 export const KIND_LABELS: Record<PaymentKind, string> = {
@@ -58,4 +58,42 @@ export function differenceText(row: Pick<AccrualRow, "invoiced" | "accrual_gross
   const difference = Number(row.difference);
   if (Math.abs(difference) < 0.005) return "совпадает";
   return difference > 0 ? "сеть выставила больше" : "сеть выставила меньше";
+}
+
+// Results of promotions and the chains' sales reports (202612051100, docs/promo-results.md).
+export type PromoProduct = {
+  product_id: string; product: string; discount_pct: string | null; planned_uplift: string; base_pieces: string; usual_pieces: string;
+  promo_pieces: string; extra_pieces: string; revenue_net: string; profit: string | null; profit_per_piece: string | null; extra_profit: string | null;
+};
+export type PromoResult = {
+  program_id: string; name: string; version: number; customer_id: string | null; customer: string | null; starts_on: string; ends_on: string;
+  finished: boolean; planned_uplift: string; usual_pieces: string; promo_pieces: string; extra_pieces: string; revenue_net: string;
+  promo_bonus: string; marketing_payment: string; costs: string; payments_without_rate: number; claim_drafts: number; claims_approved: number;
+  profit: string | null; extra_profit: string | null; result: string | null; roi_pct: string | number | null; incomplete: boolean;
+  products: PromoProduct[];
+};
+export type PromoResults = { from: string; to: string; currency: string; profit_visible: boolean; rows: PromoResult[] };
+export type ClaimLine = {
+  id: string; product_id: string; product: string; quantity_pieces: string; claimed_amount: string; discount_pct: string | null;
+  price_per_piece: string | null; expected_amount: string | null; difference: string | null; shipped_pieces: string; flags: string[];
+};
+export type PromoClaim = {
+  id: string; customer_id: string; customer: string | null; document_number: string | null; document_date: string | null; note: string | null;
+  status: "draft" | "approved" | "cancelled"; cancellation_reason: string | null; payment_status: string | null; claimed: string; lines: ClaimLine[];
+};
+
+export const CLAIM_STATUS: Record<string, string> = { draft: "Черновик", approved: "Утверждена", cancelled: "Отменена" };
+export const CLAIM_FLAGS: Record<string, string> = {
+  claimed_more: "сеть просит больше, чем даёт скидка",
+  more_than_shipped: "продано больше, чем мы отгрузили сети за акцию и 8 недель до неё",
+  no_price: "нет наших отгрузок этого товара сети — цену не с чем сравнить",
+};
+
+/** Whether a promotion paid off, in words; null while its costs or profit are unknown. */
+export function promoVerdict(row: Pick<PromoResult, "result" | "costs" | "finished">) {
+  if (row.result == null) return null;
+  if (Number(row.costs) === 0) return row.finished ? "затрат по акции нет" : "акция идёт, затрат пока нет";
+  const result = Number(row.result);
+  if (!row.finished) return result >= 0 ? "пока окупается" : "пока не окупается";
+  return result >= 0 ? "окупилась" : "не окупилась";
 }
