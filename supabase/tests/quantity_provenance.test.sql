@@ -14,6 +14,10 @@ select pg_temp.check_true((select count(*)=2 from public.shipment_item_quantity_
 reset role;
 -- Fixture setup only; receiving itself uses the existing business RPC.
 update public.shipment_transports set status='arrived' where id='eb310000-0000-4000-8000-000000000001';
+-- The shared fixture creates export shipments; receiving into a warehouse is for import only (202612040700).
+set session_replication_role=replica;
+update public.shipments set type='import', supplier_id='eb100000-0000-4000-8000-000000000002' where id='eb300000-0000-4000-8000-000000000001';
+set session_replication_role=origin;
 set role authenticated;
 select public.receive_shipment_transport('eb310000-0000-4000-8000-000000000001',null,
  '[{"item_id":"eb400000-0000-4000-8000-000000000001","accepted_quantity":960,"damaged_quantity":0,"batch_number":"SYN-PROVENANCE","manufacture_date":"2026-01-01","expiry_date":"2030-01-01","discrepancy_reason":"Синтетическая приёмка: 5 единиц отсутствуют"}]',
