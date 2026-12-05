@@ -169,3 +169,30 @@ CI (задание `audit`) нашёл advisory для `next` 16.3.0–16.4.4: �
 ### 18 ноября 2026: исключение для minimatch снято
 
 `pnpm audit --prod` больше не сообщает GHSA-g3hv-75wg-m249 на установленных путях ExcelJS (находка аудита К10 от 11.11.2026). Исключение удалено из `scripts/audit-policy.mts`, регрессия `tests/scripts/minimatch-advisory.test.ts` удалена вместе с ним: она обосновывала только это исключение. Описание выше от 1 ноября оставлено как история решения. Если advisory снова появится в отчёте, `audit:ci` его заблокирует (тест в `tests/scripts/audit-policy.test.ts`), и решение придётся принимать заново. Действующее исключение одно — `uuid` через `exceljs`.
+
+### 5 декабря 2026: GHSA-c6wh-w8c3-cv3g и glob 7.2.3
+
+CI (задание `audit`) нашёл новую advisory для `glob` `<=14.0.5` (умеренная): абсолютный шаблон в опции `ignore`
+молча не применяется, если путь `root`/`cwd` содержит фигурные скобки. Зависимости проекта не менялись — advisory
+опубликована 05.12.2026, поэтому задание упало на всех открытых PR. Установленная версия одна — `glob` 7.2.3, на трёх
+путях, и все они приходят из ExcelJS:
+
+- `.>exceljs>archiver>archiver-utils>glob` и `.>exceljs>archiver>zip-stream>archiver-utils>glob`: `archiver-utils`
+  вызывает `glob.sync` только в `file.expand`, а его не вызывают ни `archiver`, ни `zip-stream` (сам `archiver` ищет
+  файлы через `readdir-glob`);
+- `.>exceljs>unzipper>fstream>rimraf>glob`: `rimraf` 2.7.1 вызывает `glob` с опциями `{ nosort: true, silent: true }`,
+  без `ignore`, и только когда `fstream` удаляет путь при распаковке `unzipper` на диск.
+
+ExcelJS подключает `archiver` только в потоковом `WorkbookWriter`, а `unzipper` — только в потоковом `WorkbookReader`
+(разбор, не распаковка на диск). Проект читает книги через `workbook.xlsx.load` (JSZip) в
+`src/lib/document-extraction/text.ts` и `src/lib/google/catalog-text-worker.cjs`, а книги формирует своим кодом на PizZip и
+`@xmldom/xmldom`; ни потоковых режимов ExcelJS, ни прямых вызовов `glob`, `archiver`, `unzipper`, `fstream`, `rimraf` в
+`src` нет. Уязвимое условие (опция `ignore`) на этих путях не возникает ни при каком входе.
+
+Исправленная версия — мажорная 14.0.6; `rimraf` 2 вызывает `glob(pattern, options, callback)`, которого в `glob` 9+ нет,
+поэтому принудительная замена через override сломала бы распаковку. Решение: узкое исключение в
+`scripts/audit-policy.mts` только для GHSA-c6wh-w8c3-cv3g, `glob` 7.2.3 и этих трёх путей; любой другой путь к `glob` или
+другая версия блокируются (`tests/scripts/audit-policy.test.ts`). Регрессия `tests/scripts/glob-advisory.test.ts`
+проверяет сами основания: где ExcelJS подключает `archiver` и `unzipper`, что проект не использует потоковые режимы и
+эти пакеты напрямую, что `file.expand` не вызывается, что `rimraf` не передаёт `ignore`. Пересмотреть при обновлении
+`exceljs`. Действующих исключений теперь два: `uuid` и `glob`, оба через `exceljs`.
