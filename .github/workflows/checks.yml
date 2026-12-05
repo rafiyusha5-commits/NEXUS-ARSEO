@@ -286,6 +286,8 @@ jobs:
         run: node scripts/test-assistant-dock-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/assistant-dock
       - name: 'Voice question: synthetic microphone, 16 kHz WAV, text to check, cancelling, microphone released (synthetic)'
         run: node scripts/test-assistant-voice-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/assistant-voice
+      - name: 'Answer read aloud: local Russian voice only, when it reads, what stops it (synthetic)'
+        run: node scripts/test-assistant-read-aloud-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/assistant-read-aloud
       - name: 'Shipment card in a panel over the list: width, closing, tabs, full page (synthetic)'
         run: node scripts/test-shipment-side-panel-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/side-panel
       - name: 'Shipment workflow: no GET mutation, return context, confirmation (synthetic HTTP)'

@@ -48,7 +48,7 @@ async function toWav(recording: Blob): Promise<Uint8Array> {
 // goes to /api/assistant/speech; the text comes back for the employee to check in the question field, and nothing is
 // sent to the assistant until they do. Nothing is recorded before the employee starts, and the microphone is released
 // as soon as the recording ends.
-export function VoiceInput({ ref, disabled, active = true, shortcut = false, onShortcut, onText, onError }: {
+export function VoiceInput({ ref, disabled, active = true, shortcut = false, onShortcut, onStart, onText, onError }: {
   ref?: Ref<VoiceHandle>;
   disabled: boolean;
   /** False while the panel holding it is closed: a recording in progress is dropped. */
@@ -56,6 +56,8 @@ export function VoiceInput({ ref, disabled, active = true, shortcut = false, onS
   /** Listen to Ctrl + Shift + / on the whole page (one listener per page). */
   shortcut?: boolean;
   onShortcut?: () => void;
+  /** A recording is about to start (the assistant stops reading aloud, so the microphone does not hear it). */
+  onStart?: () => void;
   onText: (text: string) => void;
   onError: (message: string | null) => void;
 }) {
@@ -123,6 +125,7 @@ export function VoiceInput({ ref, disabled, active = true, shortcut = false, onS
       onError("Этот браузер не умеет записывать звук. Напишите вопрос текстом.");
       return;
     }
+    onStart?.();
     const current: Session = { stream: null, recorder: null, timer: null, dropped: false };
     session.current = current;
     go("starting");
@@ -157,7 +160,7 @@ export function VoiceInput({ ref, disabled, active = true, shortcut = false, onS
     }, 250);
     recorder.start();
     go("recording");
-  }, [disabled, go, onError, recognize, stop]);
+  }, [disabled, go, onError, onStart, recognize, stop]);
 
   const toggle = useCallback(() => {
     if (phaseRef.current === "idle") void start();
