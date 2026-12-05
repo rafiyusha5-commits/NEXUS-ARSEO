@@ -1,4 +1,5 @@
 // Shared types of the assistant. Pure module: no server-only imports, used by Node tests.
+import type { ProviderReason } from "./provider-reason.ts";
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
@@ -123,6 +124,8 @@ export interface AgentModelProvider {
 
 export class ProviderError extends Error {
   readonly code: string;
+  /** Why the provider refused the request, when it said so (src/lib/agent/provider-reason.ts): only for the message. */
+  readonly reason?: ProviderReason;
   readonly usage: { inputTokens: number; outputTokens: number };
   /**
    * False when the provider may have processed (and billed) the request but reported no usage:
@@ -132,10 +135,11 @@ export class ProviderError extends Error {
   readonly usageKnown: boolean;
   /** Which counters are unknown; `usage` holds only the validly reported ones. */
   readonly usageMissing: UsageMissing;
-  constructor(code: string, usage: { inputTokens: number; outputTokens: number } = { inputTokens: 0, outputTokens: 0 }, known: boolean | UsageMissing = true) {
+  constructor(code: string, usage: { inputTokens: number; outputTokens: number } = { inputTokens: 0, outputTokens: 0 }, known: boolean | UsageMissing = true, reason?: ProviderReason) {
     super(code);
     this.name = "ProviderError";
     this.code = code;
+    if (reason) this.reason = reason;
     this.usage = usage;
     this.usageMissing = typeof known === "boolean" ? { input: !known, output: !known } : known;
     this.usageKnown = !this.usageMissing.input && !this.usageMissing.output;

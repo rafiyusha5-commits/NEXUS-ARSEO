@@ -1,4 +1,5 @@
 import { QuestionPreparationError } from "../agent/runner.ts";
+import { errorBody, providerReason } from "../agent/provider-reason.ts";
 export const SPEECH_RESERVE_MICROS = 20000;
 export const MAX_VOICE_BYTES = 1024 * 1024;
 export const TRANSCRIPTION_TIMEOUT_MS = 20_000;
@@ -107,8 +108,12 @@ export async function transcribeAudio(audio: { bytes: Uint8Array; type: "audio/o
     throw new QuestionPreparationError(requestSignal.aborted ? "VOICE_TIMEOUT" : "VOICE_PROVIDER", SPEECH_RESERVE_MICROS);
   }
   // A rejected request (4xx other than 408) is not processed; 408 and 5xx may have been.
-  if (!response.ok) console.warn("NEXUS_SPEECH_HTTP", response.status);
-  if (!response.ok) throw new QuestionPreparationError(response.status === 401 || response.status === 403 ? "VOICE_ACCESS" : response.status === 429 ? "VOICE_RATE_LIMIT" : "VOICE_PROVIDER", response.status >= 400 && response.status < 500 && response.status !== 408 ? 0 : SPEECH_RESERVE_MICROS);
+  if (!response.ok) {
+    // An exhausted credit balance is also a 429: told apart by OpenAI's error code (provider-reason.ts).
+    const reason = providerReason(response.status, await errorBody(response));
+    console.warn("NEXUS_SPEECH_HTTP", response.status, reason ?? "other");
+    throw new QuestionPreparationError(reason === "quota" ? "VOICE_QUOTA" : response.status === 401 || response.status === 403 ? "VOICE_ACCESS" : response.status === 429 ? "VOICE_RATE_LIMIT" : "VOICE_PROVIDER", response.status >= 400 && response.status < 500 && response.status !== 408 ? 0 : SPEECH_RESERVE_MICROS);
+  }
   let result: { text?: unknown; usage?: unknown };
   try {
     result = JSON.parse(Buffer.from(await readBounded(response, 32000)).toString("utf8"));

@@ -3,6 +3,7 @@
 import { actualCostMicros, reserveCostMicros, type AgentLimits } from "./config.ts";
 import { parseAnswer, verifyAnswer, type CallRecord } from "./facts.ts";
 import { maskOutgoing, prepareQuestion } from "./masking.ts";
+import { PROVIDER_REASON_TEXT, VOICE_QUOTA_TEXT, type ProviderReason } from "./provider-reason.ts";
 import { userMessage } from "./prompt.ts";
 import { parseArguments, toJsonSchema, validateParams } from "./schema.ts";
 import { AGENT_TOOLS, TOOL_BY_NAME, localDate } from "./tools.ts";
@@ -182,9 +183,10 @@ export async function runAgent(rawQuestion: unknown, deps: RunnerDeps): Promise<
       // reservation as an estimate; a later finish of the same run would reconcile it.
     }
   };
-  const fail = async (code: string): Promise<RunOutcome> => {
+  // A provider's refusal with a known reason (no credit left, a rejected key) is told as it is; the stored code stays.
+  const fail = async (code: string, reason?: ProviderReason): Promise<RunOutcome> => {
     await finish("failed", code, true);
-    return { ok: false, code, message: errorText(code), refunded: true };
+    return { ok: false, code, message: reason ? PROVIDER_REASON_TEXT[reason] : errorText(code), refunded: true };
   };
 
   try {
@@ -215,6 +217,7 @@ export async function runAgent(rawQuestion: unknown, deps: RunnerDeps): Promise<
           VOICE_DURATION: "Голосовое сообщение должно длиться не больше 60 секунд.",
           VOICE_ACCESS: "Распознавание голоса недоступно: проверьте доступ ключа к аудио в настройках OpenAI.",
           VOICE_RATE_LIMIT: "Сервис распознавания ограничил запросы. Попробуйте позже.",
+          VOICE_QUOTA: VOICE_QUOTA_TEXT,
           VOICE_TIMEOUT: "Сервис распознавания не ответил вовремя. Отправьте голосовое ещё раз.",
           VOICE_EMPTY: "В записи не удалось разобрать слова. Запишите вопрос ещё раз.",
         };
@@ -285,7 +288,7 @@ export async function runAgent(rawQuestion: unknown, deps: RunnerDeps): Promise<
         const known = error instanceof ProviderError;
         recordUsage(known ? error.usage : { inputTokens: 0, outputTokens: 0 }, known ? error.usageMissing : { input: true, output: true }, estimate, maxOutput);
         const code = known ? error.code : deadline.aborted ? "AGENT_TIMEOUT" : "AGENT_PROVIDER_ERROR";
-        return fail(code === "AGENT_TIMEOUT" ? "AGENT_TIMEOUT" : "AGENT_PROVIDER_ERROR");
+        return code === "AGENT_TIMEOUT" ? fail("AGENT_TIMEOUT") : fail("AGENT_PROVIDER_ERROR", known ? error.reason : undefined);
       }
       // A successful answer without a valid usage report is not free either.
       recordUsage(response.usage, response.usageMissing ?? { input: false, output: false }, estimate, maxOutput);
