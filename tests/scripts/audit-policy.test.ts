@@ -20,6 +20,20 @@ const advisory = (overrides: Json = {}, paths: readonly string[] = [JUSTIFIED_PA
   ...overrides,
 });
 
+const globException = JUSTIFIED.find(entry => entry.advisory === "GHSA-c6wh-w8c3-cv3g")!;
+const GLOB_PATHS = globException.paths;
+const globAdvisory = (overrides: Json = {}, paths: readonly string[] = GLOB_PATHS): Json => ({
+  github_advisory_id: globException.advisory,
+  module_name: "glob",
+  severity: "moderate",
+  title: "Glob: Absolute `ignore` pattern silently bypassed when `root`/`cwd` path contains braces",
+  url: `https://github.com/advisories/${globException.advisory}`,
+  vulnerable_versions: "<=14.0.5",
+  patched_versions: ">=14.0.6",
+  findings: [{ version: "7.2.3", paths: [...paths] }],
+  ...overrides,
+});
+
 const report = (advisories: Json = {}, counts: Json = {}): Json => ({
   advisories,
   metadata: {
@@ -43,15 +57,27 @@ describe("the dependency audit passes only a report it can read in full", () => 
     assert.match(verdict.lines.join("\n"), /УСТАРЕЛО/);
   });
 
-  it("accepts the one justified finding, although pnpm exits non-zero for it", () => {
-    const verdict = evaluateAudit(run(report({ 1119441: advisory() }, { moderate: 1 }), 1));
+  it("accepts the justified findings, although pnpm exits non-zero for them", () => {
+    const verdict = evaluateAudit(run(report({ 1119441: advisory(), 1251594: globAdvisory() }, { moderate: 2 }), 1));
     assert.equal(verdict.ok, true);
     const printed = verdict.lines.join("\n");
     assert.match(printed, /ОБОСНОВАНО\s+GHSA-w5hq-g745-h8pq\s+uuid@8\.3\.2/);
-    assert.match(printed, /обоснованных исключений 1/);
+    assert.match(printed, /ОБОСНОВАНО\s+GHSA-c6wh-w8c3-cv3g\s+glob@7\.2\.3/);
+    assert.match(printed, /обоснованных исключений 2/);
     assert.doesNotMatch(printed, /НЕ ДОПУЩЕНО/);
     // Every exception of the policy matched, so none is reported as stale.
     assert.doesNotMatch(printed, /УСТАРЕЛО/);
+  });
+
+  it("blocks glob on any path outside the three of ExcelJS, and another version of it", () => {
+    // GHSA-c6wh-w8c3-cv3g (05.12.2026) is justified for the callers ExcelJS brings, not for glob as such.
+    for (const paths of [[".>glob"], [".>eslint>glob"], [...GLOB_PATHS, ".>some-tool>glob"]]) {
+      const verdict = evaluateAudit(run(report({ 1251594: globAdvisory({}, paths) }, { moderate: 1 }), 1));
+      assert.equal(verdict.ok, false, paths.join(", "));
+      assert.match(verdict.lines.join("\n"), /НЕ ДОПУЩЕНО\s+GHSA-c6wh-w8c3-cv3g/);
+    }
+    const newer = globAdvisory({ findings: [{ version: "10.4.5", paths: [GLOB_PATHS[0]] }] });
+    assert.equal(evaluateAudit(run(report({ 1251594: newer }, { moderate: 1 }), 1)).ok, false);
   });
 });
 
