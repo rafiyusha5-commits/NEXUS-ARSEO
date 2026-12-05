@@ -117,12 +117,12 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
               {claim.status === "draft" && can["trade_spend.manage"] && <td><form action={removePromoClaimLine}>{withProgram}<input type="hidden" name="line_id" value={line.id}/><PendingSubmitButton pendingText="…" className="ghost">Удалить</PendingSubmitButton></form></td>}
             </tr>)}</tbody>
           </table></div>
-          <div className="trade-actions">
-            {claim.status === "draft" && can["trade_spend.manage"] && <form action={setPromoClaimLine} className="reference-form">{withProgram}<input type="hidden" name="claim_id" value={claim.id}/>
-              <label>Товар<select name="product_id" required defaultValue="">{<option value="" disabled>Товар промо</option>}{selected.products.filter(product => Number(product.discount_pct) > 0).map(product => <option key={product.product_id} value={product.product_id}>{product.product}</option>)}</select></label>
+          {claim.status === "draft" && can["trade_spend.manage"] && <form action={setPromoClaimLine} className="reference-form">{withProgram}<input type="hidden" name="claim_id" value={claim.id}/>
+              <label>Товар<select name="product_id" required defaultValue=""><option value="" disabled>Товар промо</option>{selected.products.filter(product => Number(product.discount_pct) > 0).map(product => <option key={product.product_id} value={product.product_id}>{product.product}</option>)}</select></label>
               <label>Продано, шт.<input name="quantity_pieces" inputMode="decimal" required/></label>
               <label>Заявлено, ₸<input name="claimed_amount" inputMode="decimal" required/></label>
               <PendingSubmitButton pendingText="…" className="ghost">Сохранить строку</PendingSubmitButton></form>}
+          <div className="trade-actions">
             {claim.status === "draft" && can["trade_spend.approve"] && claim.lines.length > 0 && <form action={approvePromoClaim}>{withProgram}<input type="hidden" name="claim_id" value={claim.id}/><PendingSubmitButton pendingText="…" className="primary">Утвердить на {money(claim.claimed)} ₸</PendingSubmitButton></form>}
             {(claim.status === "draft" ? can["trade_spend.manage"] : claim.status === "approved" && claim.payment_status !== "paid" && can["trade_spend.approve"]) && <form action={cancelPromoClaim} className="inline-form">{withProgram}<input type="hidden" name="claim_id" value={claim.id}/><input name="reason" required minLength={3} maxLength={500} placeholder="Причина отмены" aria-label="Причина отмены"/><PendingSubmitButton pendingText="…" className="ghost">Отменить</PendingSubmitButton></form>}
           </div>
