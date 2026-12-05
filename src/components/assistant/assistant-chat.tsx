@@ -17,7 +17,9 @@ type Event =
 // Only server-built relative links to known Nexus pages are rendered.
 const SAFE_LINK = /^\/assistant\/archive\/[A-Za-z0-9_-]{10,120}$|^\/(shipments|documents|products|counterparties|warehouses|sales|templates|listing-cards)\/[0-9a-f-]{36}$|^\/(tasks|routes|suppliers|notifications|calendar|inventory|inventory\/movements|stickers|forecasts|purchase-plans|commercial-programs|finance|integrations|audit|admin\/users|admin\/roles)$|^\/products\?q=[^\s]*$/;
 
-export function AssistantChat({ initialUsed, limit, operationsEnabled = false, initialQuestion = "" }: { initialUsed: number; limit: number; operationsEnabled?: boolean; initialQuestion?: string }) {
+// The chat of the assistant's page and of the assistant on every page (assistant-dock.tsx, variant "dock"): there the
+// question carries the address of the page it is asked from (src/lib/agent/page-context.ts) and Enter sends it.
+export function AssistantChat({ initialUsed, limit, operationsEnabled = false, initialQuestion = "", page, variant = "page" }: { initialUsed: number; limit: number; operationsEnabled?: boolean; initialQuestion?: string; page?: string; variant?: "page" | "dock" }) {
   const [question, setQuestion] = useState(initialQuestion);
   const [preparation, setPreparation] = useState<ReturnType<typeof preparationRequest>>(null);
   const [stages, setStages] = useState<string[]>([]);
@@ -29,6 +31,7 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
   const asked = useRef("");
   const conversation = useRef<string | null>(null);
 
+  const form = useRef<HTMLFormElement>(null);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !question.trim()) return;
@@ -44,7 +47,7 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
       const response = await fetch("/api/assistant", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: asked.current, conversationId: conversation.current ?? (conversation.current = crypto.randomUUID()) }),
+        body: JSON.stringify({ question: asked.current, conversationId: conversation.current ?? (conversation.current = crypto.randomUUID()), ...(page ? { page } : {}) }),
       });
       if (!response.ok || !response.body) {
         const body = await response.json().catch(() => null) as { error?: string } | null;
@@ -79,15 +82,16 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
   }
 
   return (
-    <section className="panel admin-section assistant-panel">
+    <section className={variant === "dock" ? "assistant-panel assistant-panel-dock" : "panel admin-section assistant-panel"}>
       <div className="panel-heading">
         <div><p className="eyebrow">{operationsEnabled ? "Ваши права · действия после подтверждения" : "Только чтение · ваши права"}</p><h2>Вопрос ассистенту</h2></div>
         <span className="page-count">{used} из {limit} сегодня</span>
       </div>
-      <form className="doc-form" onSubmit={submit} aria-busy={busy}>
+      <form ref={form} className="doc-form" onSubmit={submit} aria-busy={busy}>
         <label className="doc-form-full">Вопрос
           <textarea name="question" rows={3} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Например: какие поставки задерживаются? Какие документы есть по поставке NAR-2026-0001?" disabled={busy} />
+            onKeyDown={(event) => { if (variant === "dock" && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); form.current?.requestSubmit(); } }}
+            placeholder={variant === "dock" ? "Спросите о том, что на экране, или о любой поставке, документе, остатке" : "Например: какие поставки задерживаются? Какие документы есть по поставке NAR-2026-0001?"} disabled={busy} />
         </label>
         <p className="form-help doc-form-full">Контекст последних вопросов сохраняется на 30 минут в этой беседе. Данные проверяются заново. Номера удостоверений, паспортные данные и ключи скрываются до отправки модели. Финансовые данные доступны только по вашим правам.</p>
         <div className="doc-form-full"><button className="primary" type="submit" disabled={busy || !question.trim()}>{busy ? "Обрабатываю…" : "Спросить"}</button> <button type="button" disabled={busy} onClick={() => { conversation.current = null; setAnswer(null); setStages([]); setError(null); setQuestion(""); setPreparation(null); }}>Новая беседа</button></div>

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { cookies, headers } from "next/headers";
+import { Suspense } from "react";
+import { AssistantDock } from "@/components/assistant/assistant-dock";
 import { readTheme, THEME_COOKIE } from "@/lib/theme/theme";
 import "./globals.css";
 
@@ -20,5 +22,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   await headers();
   const theme = readTheme((await cookies()).get(THEME_COOKIE)?.value);
-  return <html lang="ru" data-theme={theme} data-scroll-behavior="smooth" className={`${display.variable} ${body.variable}`}><body>{children}</body></html>;
+  // The assistant on every page lives here, outside the pages, so a conversation goes on from page to page; it shows
+  // itself only to employees the assistant accepts questions from (src/components/assistant/assistant-dock.tsx).
+  return <html lang="ru" data-theme={theme} data-scroll-behavior="smooth" className={`${display.variable} ${body.variable}`}><body>{children}<Suspense fallback={null}><AssistantDock /></Suspense></body></html>;
 }

@@ -6,7 +6,8 @@ import { maskOutgoing, prepareQuestion } from "./masking.ts";
 import { userMessage } from "./prompt.ts";
 import { parseArguments, toJsonSchema, validateParams } from "./schema.ts";
 import { AGENT_TOOLS, TOOL_BY_NAME, localDate } from "./tools.ts";
-import { conversationMemory, referencesFromCalls, visibleReferences } from "./conversation.ts";
+import { conversationMemory, pageReference, referencesFromCalls, visibleReferences } from "./conversation.ts";
+import { pageContextText, type PageContext } from "./page-context.ts";
 import { channelAllowsTool } from "./channels.ts";
 import { requestContext } from "./request-context.ts";
 import { SearchInputError } from "./search-input.ts";
@@ -33,6 +34,8 @@ export type RunnerDeps = {
   questionPreparation?: { reserveUsdMicros: number; prepare: (signal: AbortSignal) => Promise<{ text: string; costUsdMicros: number; durationSeconds: number }> };
   /** Called once the run is reserved, e.g. to show the accounting run next to a Telegram update. */
   onReserved?: (runId: string) => Promise<void> | void;
+  /** The Nexus page the question comes from (web: the assistant on every page), from pageContext only. */
+  page?: PageContext | null;
 };
 
 export class QuestionPreparationError extends Error {
@@ -232,6 +235,8 @@ export async function runAgent(rawQuestion: unknown, deps: RunnerDeps): Promise<
     const context = requestContext(question.text, Boolean(deps.operationsEnabled && deps.channel === "web"));
     const contextKey = deps.conversationKey ? JSON.stringify([deps.userId, deps.channel, deps.conversationKey]) : null;
     let previous = contextKey ? conversationMemory.read(contextKey, now()) : [];
+    // The record open on the page of the question: told to the model only while this employee may see it.
+    let pageRecord = deps.page?.section && deps.page.id ? pageReference(deps.page.section, deps.page.id) : null;
     const messages: ModelMessage[] = [
       { role: "system", content: `${context.prompt}\nТекущая дата Nexus (Asia/Aqtobe): ${localDate(new Date(now()))}.\nКанал: ${deps.channel}. Подготовка операций ${deps.operationsEnabled && deps.channel === "web" ? "включена" : "выключена: operation всегда null"}.` },
       { role: "user", content: userMessage(question.text) },
@@ -244,7 +249,13 @@ export async function runAgent(rawQuestion: unknown, deps: RunnerDeps): Promise<
       previous = visible;
       const memoryMessage: ModelMessage[] = previous.length ? [{ role: "user", content:
         `Ранее обсуждавшиеся объекты (только ссылки, не факты). Прочитай данные заново инструментами; не делай выводов о содержимом по ссылке:\n${JSON.stringify(previous.map(({ section, id }) => ({ section, id })))}` }] : [];
-      const outgoing = [messages[0], ...memoryMessage, ...messages.slice(1)];
+      if (pageRecord && !(await visibleReferences([pageRecord], deps.data, deps.permissions, deadline)).length) {
+        if (steps) return fail("AGENT_FORBIDDEN");
+        pageRecord = null;
+      }
+      const pageMessage: ModelMessage[] = deps.page ? [{ role: "user", content:
+        pageContextText(deps.page, pageRecord ? { section: pageRecord.section, id: pageRecord.id } : null) }] : [];
+      const outgoing = [messages[0], ...memoryMessage, ...pageMessage, ...messages.slice(1)];
       const estimate = estimateTokens(outgoing, { tools: toolSpecs, answerSchema: context.answerSchema });
       if (bounded.inputTokens + estimate > deps.limits.maxInputTokensTotal) return fail("AGENT_TOKEN_LIMIT");
       const maxOutput = Math.min(deps.limits.maxOutputTokensPerCall, deps.limits.maxOutputTokensTotal - bounded.outputTokens);
