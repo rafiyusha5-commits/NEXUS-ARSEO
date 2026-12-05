@@ -31,6 +31,23 @@ export const JUSTIFIED: readonly Justification[] = [
       "PizZip и @xmldom/xmldom. Исправление — мажорная 11.x, а exceljs@4.4.0 объявляет ^8.3.0. " +
       "Обоснование и проверки: docs/security-audit.md, раздел «Зависимости».",
   },
+  {
+    advisory: "GHSA-c6wh-w8c3-cv3g",
+    module: "glob",
+    versions: ["7.2.3"],
+    paths: [
+      ".>exceljs>archiver>archiver-utils>glob",
+      ".>exceljs>archiver>zip-stream>archiver-utils>glob",
+      ".>exceljs>unzipper>fstream>rimraf>glob",
+    ],
+    reason:
+      "Уязвим только абсолютный шаблон в опции ignore, когда root/cwd содержит фигурные скобки. " +
+      "На этих путях glob вызывают archiver-utils (file.expand: его не вызывают ни archiver, ни " +
+      "zip-stream) и rimraf (из fstream при распаковке unzipper на диск, с опциями nosort и silent, без " +
+      "ignore). exceljs подключает archiver и unzipper только в потоковых WorkbookWriter/WorkbookReader; " +
+      "проект читает книги через workbook.xlsx.load (JSZip). Исправление — мажорная 14.0.6, а rimraf@2 " +
+      "вызывает glob с обратным вызовом. Обоснование: docs/security-audit.md, 5 декабря 2026.",
+  },
 ];
 
 /** Raw result of running the audit command. `status` is null when the process never ran or was killed. */
