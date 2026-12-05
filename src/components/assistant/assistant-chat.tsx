@@ -4,11 +4,13 @@ import { DocumentActions } from "@/components/documents/document-actions";
 import type { DocumentActionIndex } from "@/lib/documents/action-index";
 import Link from "next/link";
 import { preparationRequest } from "@/lib/agent/shipment-workflow";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentAnswer } from "@/lib/agent/types";
 import { RequestProgress } from "./request-progress";
 import { OperationReview } from "./operation-review";
 import { VOICE_SHORTCUT, VoiceInput } from "./voice-input";
+import { spokenAnswer } from "@/lib/agent/spoken-answer";
+import { NO_VOICE_HINT, READ_MODES, useReadMode, useSpeech, type ReadMode } from "./read-aloud";
 
 type Event =
   | { type: "stage"; label: string }
@@ -21,6 +23,7 @@ const SAFE_LINK = /^\/assistant\/archive\/[A-Za-z0-9_-]{10,120}$|^\/(shipments|d
 // The chat of the assistant's page and of the assistant on every page (assistant-dock.tsx, variant "dock"): there the
 // question carries the address of the page it is asked from (src/lib/agent/page-context.ts) and Enter sends it. With
 // `voice` a question can be spoken (voice-input.tsx): the recognized text lands in the field to be checked and sent.
+// Answers can be read aloud by the computer's own voice (read-aloud.tsx): those to spoken questions, all, or none.
 export function AssistantChat({ initialUsed, limit, operationsEnabled = false, initialQuestion = "", page, variant = "page", voice = false, active = true, onVoiceShortcut }: {
   initialUsed: number; limit: number; operationsEnabled?: boolean; initialQuestion?: string; page?: string; variant?: "page" | "dock";
   voice?: boolean; active?: boolean; onVoiceShortcut?: () => void;
@@ -37,6 +40,12 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
   const [used, setUsed] = useState(initialUsed);
   const asked = useRef("");
   const conversation = useRef<string | null>(null);
+  const speech = useSpeech();
+  const [readMode, setReadMode] = useReadMode();
+  const askedByVoice = useRef(false);
+  const { stop: stopReading } = speech;
+  // The panel closing ends the reading too.
+  useEffect(() => { if (!active) stopReading(); }, [active, stopReading]);
 
   // The recognized text joins what is being typed, or replaces the question already asked; the employee checks it
   // before anything is asked.
@@ -56,6 +65,8 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !question.trim()) return;
+    stopReading();
+    askedByVoice.current = heard;
     setHeard(false);
     setBusy(true);
     setStages([]);
@@ -93,6 +104,7 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
             setDocumentActions(item.documentActions ?? {});
             setAnswer(item.answer);
             setUsed(item.requestsUsed);
+            if (readMode === "always" || (readMode === "voice" && askedByVoice.current)) speech.speak(spokenAnswer(item.answer));
           } else setError(item.message);
         }
       }
@@ -117,7 +129,13 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
         </label>
         {heard && <p role="status" className="setup-notice doc-form-full assistant-voice-heard">Распознано. Проверьте текст, особенно даты и номера, и {variant === "dock" ? "нажмите Enter или «Спросить»" : "нажмите «Спросить»"}.</p>}
         <p className="form-help doc-form-full">Контекст последних вопросов сохраняется на 30 минут в этой беседе. Данные проверяются заново. Номера удостоверений, паспортные данные и ключи скрываются до отправки модели. Финансовые данные доступны только по вашим правам.</p>
-        <div className="doc-form-full"><button className="primary" type="submit" disabled={busy || !question.trim()}>{busy ? "Обрабатываю…" : "Спросить"}</button>{voice && <> <VoiceInput disabled={busy} active={active} shortcut onShortcut={onVoiceShortcut} onText={onHeard} onError={onVoiceError} /></>} <button type="button" disabled={busy} onClick={() => { conversation.current = null; setAnswer(null); setStages([]); setError(null); setQuestion(""); setPreparation(null); setHeard(false); }}>Новая беседа</button></div>
+        <div className="doc-form-full"><button className="primary" type="submit" disabled={busy || !question.trim()}>{busy ? "Обрабатываю…" : "Спросить"}</button>{voice && <> <VoiceInput disabled={busy} active={active} shortcut onShortcut={onVoiceShortcut} onStart={stopReading} onText={onHeard} onError={onVoiceError} /></>} <button type="button" disabled={busy} onClick={() => { stopReading(); conversation.current = null; setAnswer(null); setStages([]); setError(null); setQuestion(""); setPreparation(null); setHeard(false); }}>Новая беседа</button></div>
+        {speech.supported && <div className="doc-form-full assistant-read-row">
+          <label>Читать ответ вслух <select aria-label="Читать ответ вслух" value={readMode} onChange={(event) => { setReadMode(event.target.value as ReadMode); if (event.target.value === "never") stopReading(); }}>
+            {READ_MODES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          {speech.listed && !speech.voice && readMode !== "never" && <small className="form-help">{NO_VOICE_HINT}</small>}
+        </div>}
       </form>
 
       {preparation && <section className="setup-notice" role="status"><h3>Подготовка поставки из документов</h3><p>Выберите поставку, проверьте папку, загрузите выбранные файлы и сверьте результаты. Ничего ещё не создано, не загружено и не проведено.</p><Link className="primary button-link" href={preparation.href}>Открыть подготовку поставки</Link></section>}
@@ -137,6 +155,8 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
           <p role="status" className="setup-notice">{answer.operationIntent
             ? "Предложение подготовлено. Его проверка, подтверждение и результат — в блоке операции выше."
             : "Ответ получен. Операция не подготовлена и не выполнена. Если ассистент просит уточнения, укажите недостающие данные следующим вопросом."}</p>
+          {speech.voice && <button type="button" className="ghost assistant-read-button" aria-pressed={speech.speaking}
+            onClick={() => speech.speaking ? speech.stop() : speech.speak(spokenAnswer(answer))}>{speech.speaking ? "Остановить чтение" : "Прослушать ответ"}</button>}
           <h3>Проверенные данные Nexus</h3>
           {answer.facts.length === 0 && <p className="form-help">Проверенных данных в ответе нет.</p>}
           {answer.facts.map((fact, index) => (
