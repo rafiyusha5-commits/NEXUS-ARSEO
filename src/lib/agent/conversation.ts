@@ -26,6 +26,12 @@ function clean(ref: ConversationReference): ConversationReference | null {
     access: { all: [...new Set(["agent.use", ...ref.access.all, ...(drive ? ["documents.view", "documents.drive.view"] : section!.permissions), ...(ref.section === "drive_text" ? ["documents.drive.text.view", "prices.purchase.view"] : [])])], any: [...ref.access.any] } };
 }
 
+/** The record open on the page the question comes from (src/lib/agent/page-context.ts), as a reference that is
+ * re-checked like the conversation's own: the section's permissions and the row's visibility to this employee. */
+export function pageReference(section: string, id: string): ConversationReference | null {
+  return clean({ section, id, access: { all: [], any: [] } });
+}
+
 /** Only server-validated row references, never a model's requested ID or query. */
 export function referencesFromCalls(calls: Iterable<CallRecord>): ConversationReference[] {
   const refs: ConversationReference[] = [];

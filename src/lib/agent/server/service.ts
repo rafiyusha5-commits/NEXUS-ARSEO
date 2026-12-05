@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { loadAgentConfig } from "../config.ts";
 import { OpenAiProvider } from "../providers/openai.ts";
 import { runAgent, type RunOutcome } from "../runner.ts";
+import type { PageContext } from "../page-context.ts";
 import { createSupabaseAgentData } from "./supabase-data.ts";
 import { createSupabaseLedger } from "./supabase-ledger.ts";
 
@@ -21,7 +22,7 @@ export function sessionPermissions(supabase: SupabaseClient) {
  * (cookies) and `userId` the user it verified; business data, permissions and tools use only that
  * session. The server key is used for the two accounting RPCs and nothing else.
  */
-export async function runWebAssistant(supabase: SupabaseClient, userId: string, question: unknown, onStage: (label: string) => void, conversationId?: string): Promise<RunOutcome> {
+export async function runWebAssistant(supabase: SupabaseClient, userId: string, question: unknown, onStage: (label: string) => void, conversationId?: string, page?: PageContext | null): Promise<RunOutcome> {
   const config = loadAgentConfig();
   if (!config.enabled) return { ok: false, code: "AGENT_DISABLED", message: "Ассистент выключен.", refunded: false };
   const serverClient = createAdminClient();
@@ -38,5 +39,6 @@ export async function runWebAssistant(supabase: SupabaseClient, userId: string, 
     limits: config.limits,
     pricing: config.pricing,
     onStage,
+    page,
   });
 }
