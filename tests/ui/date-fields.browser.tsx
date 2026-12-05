@@ -9,7 +9,8 @@ import { ExpiryRegradePanel } from "../../src/components/inventory/expiry-regrad
 const noop = () => {};
 type Kind = { name: string; sources: string[]; body: React.ReactNode; wrap?: string };
 const kinds: Kind[] = [
-  { name: "Отчёт за период (вариант B)", sources: ["src/components/period-filter.tsx", "src/app/analytics/losses/page.tsx", "src/app/analytics/profitability/page.tsx"],
+  { name: "Отчёт за период (вариант B)", sources: ["src/components/period-filter.tsx", "src/app/analytics/losses/page.tsx", "src/app/analytics/profitability/page.tsx",
+    "src/app/trade-spend/page.tsx"],
     body: <PeriodFilter action="/analytics/losses" from="2026-11-01" to="2026-11-30" today="2026-12-01" keep={{ view: "period", group: "reason" }}/> },
   { name: "Форма в строку: дата и кнопка", sources: ["src/app/sales/prices/page.tsx"],
     body: <form className="inline-action" onSubmit={event => event.preventDefault()}><input type="hidden" name="tab" value="list"/>
@@ -22,7 +23,7 @@ const kinds: Kind[] = [
     "src/components/sales/historical-sale-form.tsx", "src/components/finance/opening-balance-import.tsx", "src/app/sales/page.tsx", "src/app/finance/cash/page.tsx",
     "src/app/finance/page.tsx", "src/app/finance/receivables/[id]/page.tsx", "src/app/finance/payables/[payee]/page.tsx", "src/app/purchase-plans/page.tsx",
     "src/app/counterparties/[id]/page.tsx", "src/app/inventory/movements/page.tsx", "src/app/forecasts/page.tsx", "src/app/commercial-programs/page.tsx",
-    "src/app/portal/documents/page.tsx"],
+    "src/app/portal/documents/page.tsx", "src/app/trade-spend/page.tsx"],
     body: <ExpiryRegradePanel batchId="b1" expiry="2027-11-30" data={{ can_regrade: true, regrades: [] }} regradeAction={noop} cancelAction={noop}
       balances={[{ id: "bal1", warehouse: "ALM", location: "A-01-03", uom: "piece", on_hand: 1200, reserved: 400 }]}/> },
   { name: "Документ", sources: ["src/app/documents/page.tsx", "src/app/documents/[id]/page.tsx", "src/components/listing-card-create-form.tsx",
@@ -67,6 +68,13 @@ const kinds: Kind[] = [
   { name: "Автозаказ: срок и прибытие", sources: ["src/components/replenishment-workspace.tsx"], wrap: "replenishment-workspace",
     body: <form className="replenishment-form" onSubmit={event => event.preventDefault()}><label>Подтверждённый срок годности<input name="expiry" type="date"/></label>
       <label>Прибытие в город Казахстана<input name="arrival" type="date" defaultValue="2026-12-20"/></label></form> },
+  { name: "Действие в строке таблицы: дата и кнопка", sources: ["src/app/trade-spend/page.tsx"],
+    body: <div className="import-table-wrap"><table className="import-table"><tbody><tr><td>Ретро-бонус · 5 % · ежемесячно</td><td><div className="trade-actions">
+      <form className="inline-form" onSubmit={event => event.preventDefault()}><input type="date" name="valid_to" required aria-label="Действует по"/>
+        <button className="ghost" type="submit">Закрыть датой</button></form>
+      <form className="inline-form" onSubmit={event => event.preventDefault()}><input type="date" name="paid_on" defaultValue="2026-12-01" aria-label="Дата оплаты"/>
+        <input name="payment_reference" placeholder="№ платёжки" aria-label="Номер платёжного поручения"/><button className="ghost" type="submit">Оплачено</button></form>
+    </div></td></tr></tbody></table></div> },
   { name: "Склад с телефона: приёмка", sources: ["src/components/mobile-receive-form.tsx"],
     body: <form className="mobile-form" onSubmit={event => event.preventDefault()}><label>Произведён<input name="manufacture_date" type="date"/></label>
       <label>Годен до<input name="expiry_date" type="date" defaultValue="2027-06-15"/></label></form> },
