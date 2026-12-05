@@ -64,10 +64,29 @@ export async function readBounded(response: Response, max: number): Promise<Uint
   return Buffer.concat(chunks);
 }
 
+// The recognition model. gpt-4o-mini-transcribe, used until 05.12.2026, is shut down by OpenAI on 26.02.2027; its named
+// replacement is gpt-transcribe (docs/telegram-setup.md). It is billed by the length of the audio, not by tokens, and
+// takes the expected languages as a list (`languages`, the OpenAI SDK's TranscriptionCreateParams).
+export const SPEECH_MODEL = "gpt-transcribe";
+// $0.0045 per minute of audio = 75 micro-dollars per second.
+export const SPEECH_USD_MICROS_PER_SECOND = 75;
+
+/** What a recognition cost, from the usage the provider reported; null when it reported none that can be read. */
+export function speechCostMicros(usage: unknown): number | null {
+  if (!usage || typeof usage !== "object") return null;
+  const value = usage as { type?: unknown; seconds?: unknown; input_tokens?: unknown; output_tokens?: unknown };
+  const seconds = Number(value.seconds);
+  if (value.type === "duration") return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds * SPEECH_USD_MICROS_PER_SECOND) : null;
+  // Billed by tokens (the earlier models): audio/text input $1.25/M and text output $5/M.
+  const input = Number(value.input_tokens); const output = Number(value.output_tokens);
+  if ((value.type === undefined || value.type === "tokens") && Number.isSafeInteger(input) && input >= 0 && Number.isSafeInteger(output) && output >= 0) return Math.ceil(input * 1.25 + output * 5);
+  return null;
+}
+
 export async function transcribeVoice(bytes: Uint8Array, apiKey: string, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<{ text: string; costUsdMicros: number; durationSeconds: number }> {
   const durationSeconds = opusDuration(bytes);
   const form = new FormData(); form.append("file", new Blob([new Uint8Array(bytes)], { type: "audio/ogg" }), "voice.ogg");
-  form.append("model", "gpt-4o-mini-transcribe"); form.append("response_format", "json"); form.append("language", "ru");
+  form.append("model", SPEECH_MODEL); form.append("response_format", "json"); form.append("languages[]", "ru");
   form.append("prompt", "Вопрос сотрудника о поставках, загрузке, документах и товарах Nexus ARSEO. Передавайте даты, номера и названия точно.");
   // Until the provider reports usage the cost is unknown and charged at the reservation: a sent
   // audio file may have been billed even if the answer was lost.
@@ -83,16 +102,14 @@ export async function transcribeVoice(bytes: Uint8Array, apiKey: string, signal:
   // A rejected request (4xx other than 408) is not processed; 408 and 5xx may have been.
   if (!response.ok) console.warn("NEXUS_SPEECH_HTTP", response.status);
   if (!response.ok) throw new QuestionPreparationError(response.status === 401 || response.status === 403 ? "VOICE_ACCESS" : response.status === 429 ? "VOICE_RATE_LIMIT" : "VOICE_PROVIDER", response.status >= 400 && response.status < 500 && response.status !== 408 ? 0 : SPEECH_RESERVE_MICROS);
-  let result: { text?: unknown; usage?: { input_tokens?: unknown; output_tokens?: unknown } };
+  let result: { text?: unknown; usage?: unknown };
   try {
     result = JSON.parse(Buffer.from(await readBounded(response, 32000)).toString("utf8"));
   } catch {
     throw new QuestionPreparationError("VOICE_PROVIDER", SPEECH_RESERVE_MICROS);
   }
-  const input = Number(result?.usage?.input_tokens); const output = Number(result?.usage?.output_tokens);
-  // Audio/text input $1.25/M and text output $5/M. Missing usage is charged conservatively.
-  const costUsdMicros = Number.isSafeInteger(input) && input >= 0 && Number.isSafeInteger(output) && output >= 0
-    ? Math.ceil(input * 1.25 + output * 5) : SPEECH_RESERVE_MICROS;
+  // Missing or unreadable usage is charged conservatively, at the reservation.
+  const costUsdMicros = speechCostMicros(result?.usage) ?? SPEECH_RESERVE_MICROS;
   if (typeof result?.text !== "string" || !result.text.trim() || result.text.length > 2000) throw new QuestionPreparationError("VOICE_EMPTY", costUsdMicros);
   return { text: result.text.trim(), costUsdMicros, durationSeconds };
 }
