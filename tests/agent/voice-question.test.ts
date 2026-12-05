@@ -136,7 +136,7 @@ describe("recognition of a voice question", () => {
     const result = await transcribeAudio({ bytes: encodeWav(tone(2)), type: "audio/wav", name: "question.wav", durationSeconds: 2 }, "secret", new AbortController().signal, fetcher);
     assert.deepEqual(result, { text: "Где машина?", costUsdMicros: 175, durationSeconds: 2 });
     const file = form!.get("file") as File;
-    assert.deepEqual([file.type, file.name, form!.get("model"), form!.get("language")], ["audio/wav", "question.wav", "gpt-4o-mini-transcribe", "ru"]);
+    assert.deepEqual([file.type, file.name, form!.get("model"), form!.getAll("languages[]"), form!.get("language")], ["audio/wav", "question.wav", "gpt-transcribe", ["ru"], null]);
   });
 
   it("is off until the owner turns it on, and only with the assistant on", () => {
