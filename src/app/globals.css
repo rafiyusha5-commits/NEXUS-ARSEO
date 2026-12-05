@@ -59,6 +59,8 @@
   /* An inverted block (the dark alert panel, warehouse codes) and the focus ring */
   --inverse:#15181b; --on-inverse:#ffffff; --inverse-muted:#c9ced3; --inverse-line:#30363c;
   --focus:#0755b0; --focus-ring:rgba(20,20,20,.1); --shadow:rgba(16,24,40,.06);
+  /* The dimmed page behind a panel opened over it (the shipment card over the list) */
+  --scrim:rgba(21,24,27,.42);
   --document-link:#154c99; --document-link-hover:#10386e;
   /* The red ARSEO panel of the sign-in screens and the white lion on it: the brand, the same in both themes. */
   --brand-red:#d62424; --on-brand-red:#ffffff; --on-brand-red-soft:#fff3f3;
@@ -82,6 +84,7 @@
     --info:#86b4ff; --info-soft:#1a2a45; --info-line:#2f4a78;
     --inverse:#2a3036; --on-inverse:#f1f3f5; --inverse-muted:#b6bec6; --inverse-line:#3d454d;
     --focus:#86b4ff; --focus-ring:rgba(255,255,255,.18); --shadow:rgba(0,0,0,.35);
+    --scrim:rgba(0,0,0,.6);
     --document-link:#8cb8ff; --document-link-hover:#b3d0ff;
   }
 }
@@ -99,6 +102,7 @@
     --info:#86b4ff; --info-soft:#1a2a45; --info-line:#2f4a78;
     --inverse:#2a3036; --on-inverse:#f1f3f5; --inverse-muted:#b6bec6; --inverse-line:#3d454d;
     --focus:#86b4ff; --focus-ring:rgba(255,255,255,.18); --shadow:rgba(0,0,0,.35);
+    --scrim:rgba(0,0,0,.6);
     --document-link:#8cb8ff; --document-link-hover:#b3d0ff;
   }
 }
@@ -827,3 +831,19 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 .reconcile-edit{margin-top:6px}.reconcile-edit>summary{cursor:pointer;color:var(--accent-strong);font-size:12px;font-weight:700}
 .reconcile-edit input{min-height:36px;min-width:180px;padding:0 10px;border:1px solid var(--line-strong);border-radius:9px;font:inherit;font-size:14px}
 .reconcile-keep{display:flex;margin:0 0 8px;font-size:12px;font-weight:600;color:var(--muted)}
+/* A shipment card opened from the list: a panel on the right over the list (owner decision of 05.12.2026,
+   src/components/shipments/shipment-side-panel.tsx). On a wide screen the numbers of the list stay in view (488px: the
+   menu and the first column); the card keeps at least 760px, and takes the whole width on a phone. */
+.shipments-page{display:contents}
+.side-panel-layer{position:fixed;inset:0;z-index:40}
+.side-panel-scrim{position:absolute;inset:0;background:var(--scrim)}
+.side-panel{--side-panel-bar:69px;position:absolute;top:0;right:0;bottom:0;width:min(calc(100vw - 56px),clamp(760px,calc(100vw - 488px),1560px));overflow:auto;overscroll-behavior:contain;background:var(--paper);border-left:1px solid var(--line);border-radius:20px 0 0 20px;box-shadow:-24px 0 60px var(--shadow);outline:none;animation:side-panel-in .22s ease-out}
+.side-panel-bar{position:sticky;top:0;z-index:7;height:var(--side-panel-bar);box-sizing:border-box;display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:12px 24px;background:var(--paper);border-bottom:1px solid var(--line)}
+.side-panel-bar .button-link{min-height:44px;padding:0 18px;border-radius:999px}
+.side-panel-close{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.side-panel-close span{font-size:20px;line-height:1}
+/* The key figures of a card stick under the panel's buttons, not under the top of the panel. */
+.side-panel .keybar{top:var(--side-panel-bar)}
+@keyframes side-panel-in{from{transform:translateX(48px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){.side-panel{animation:none}}
+@media (max-width:600px){.side-panel{--side-panel-bar:65px;width:100vw;border-radius:0;border-left:0}.side-panel-bar{padding:10px 15px}}
