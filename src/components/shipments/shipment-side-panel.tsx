@@ -1,0 +1,106 @@
+"use client";
+
+import { useCallback, useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { SHIPMENT_LIST_PATH, panelLinkTarget } from "@/lib/shipments/side-panel";
+
+// The list of shipments as it was last shown, filters included: closing a panel after an action returns to it.
+let listHref = SHIPMENT_LIST_PATH;
+
+// Rendered by the list of shipments. The address bar changes when a panel opens, so only the list's own address counts.
+export function RememberShipmentList() {
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  useEffect(() => {
+    if (pathname === SHIPMENT_LIST_PATH) listHref = search ? `${pathname}?${search}` : pathname;
+  }, [pathname, search]);
+  return null;
+}
+
+// Next showed the panel where the full page belongs (src/lib/shipments/side-panel.ts, opensInPanel): load the page.
+export function OpenFullPage() {
+  useEffect(() => {
+    window.location.replace(window.location.href);
+  }, []);
+  return null;
+}
+
+const editable = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+// The card of a shipment in a panel on the right over the list (owner decision of 05.12.2026). The address is the
+// card's: a reload or a shared link opens the full page, and so does «Открыть полностью». Closing (the button, Esc, a
+// click on the list, the browser's Back) returns to the list where it was.
+export function ShipmentSidePanel({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const here = search ? `${pathname}?${search}` : pathname;
+  const panel = useRef<HTMLElement>(null);
+  const opened = useRef(here);
+  const replaced = useRef<string | null>(null);
+  const moved = useRef(false);
+  const historyLength = useRef(0);
+
+  // Tabs and links to the same card replace the panel's entry in history; an action's redirect adds one. Closing goes
+  // back to the list when the panel is still one entry, and opens the list again otherwise.
+  useEffect(() => {
+    if (here !== opened.current && here !== replaced.current) moved.current = true;
+  }, [here]);
+
+  const close = useCallback(() => {
+    if (moved.current || window.history.length !== historyLength.current) router.push(listHref, { scroll: false });
+    else router.back();
+  }, [router]);
+
+  useEffect(() => {
+    historyLength.current = window.history.length;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const page = document.querySelector(".shipments-page");
+    const root = document.documentElement;
+    const overflow = root.style.overflow;
+    page?.setAttribute("inert", "");
+    root.style.overflow = "hidden";
+    panel.current?.focus({ preventScroll: true });
+    return () => {
+      page?.removeAttribute("inert");
+      root.style.overflow = overflow;
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !editable(event.target)) close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [close]);
+
+  // Links inside the panel go through the router directly: a link Next prefetched from inside an intercepted route
+  // changes the address but not the card (Next 16.4). Other sites, downloads, new tabs and anchors are left alone.
+  const followLink = (event: MouseEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const anchor = event.target instanceof Element ? event.target.closest("a") : null;
+    if (!anchor || anchor.hasAttribute("download") || anchor.hasAttribute("data-full-page")) return;
+    if (anchor.target && anchor.target !== "_self") return;
+    const target = panelLinkTarget(anchor.href, window.location.href);
+    if (!target) return;
+    event.preventDefault();
+    if (target.sameCard) {
+      replaced.current = target.href;
+      router.replace(target.href, { scroll: false });
+    } else router.push(target.href);
+  };
+
+  return <div className="side-panel-layer">
+    <div className="side-panel-scrim" aria-hidden="true" onClick={close}/>
+    <section ref={panel} className="side-panel" role="dialog" aria-modal="true" aria-label="Карточка поставки" tabIndex={-1} onClickCapture={followLink}>
+      <div className="side-panel-bar">
+        <a className="ghost button-link" href={here} data-full-page>Открыть полностью</a>
+        <button type="button" className="ghost side-panel-close" onClick={close}><span aria-hidden="true">×</span> Закрыть</button>
+      </div>
+      {children}
+    </section>
+  </div>;
+}
