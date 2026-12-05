@@ -153,11 +153,11 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
             <td>{date(term.valid_from)} — {term.valid_to ? date(term.valid_to) : "бессрочно"}</td>
             <td>{term.contract_reference ?? "—"}</td>
             <td>{TERM_STATUS[term.status] ?? term.status}{term.cancellation_reason && <><br/><small>{term.cancellation_reason}</small></>}</td>
-            <td className="trade-actions">
+            <td><div className="trade-actions">
               {term.status === "draft" && can["trade_spend.approve"] && <form action={approveTradeTerm}>{hidden}<input type="hidden" name="term_id" value={term.id}/><PendingSubmitButton pendingText="…" className="primary">Утвердить</PendingSubmitButton></form>}
               {term.status === "approved" && can["trade_spend.approve"] && <form action={endTradeTerm} className="inline-form">{hidden}<input type="hidden" name="term_id" value={term.id}/><input type="date" name="valid_to" required aria-label="Действует по"/><PendingSubmitButton pendingText="…" className="ghost">Закрыть датой</PendingSubmitButton></form>}
               {(term.status === "draft" ? can["trade_spend.manage"] : term.status === "approved" && can["trade_spend.approve"]) && <form action={cancelTradeTerm} className="inline-form">{hidden}<input type="hidden" name="term_id" value={term.id}/><input name="reason" required minLength={3} maxLength={500} placeholder="Причина отмены" aria-label="Причина отмены"/><PendingSubmitButton pendingText="…" className="ghost">Отменить</PendingSubmitButton></form>}
-            </td>
+            </div></td>
           </tr>)}</tbody>
         </table></div>
         {!terms.length && !error && <p className="empty-state">Условий пока нет.</p>}
@@ -209,11 +209,11 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
             <td>{money(payment.amount)} {currency?.code}<br/><small>{payment.amount_includes_vat ? "с НДС" : "без НДС"}</small></td>
             <td>{payment.document_number ?? "—"}{payment.document_date && <><br/><small>{date(payment.document_date)}</small></>}</td>
             <td>{PAYMENT_STATUS[payment.status] ?? payment.status}{payment.paid_on && <><br/><small>{date(payment.paid_on)}{payment.payment_reference ? ` · ${payment.payment_reference}` : ""}</small></>}{payment.cancellation_reason && <><br/><small>{payment.cancellation_reason}</small></>}</td>
-            <td className="trade-actions">
+            <td><div className="trade-actions">
               {payment.status === "draft" && can["trade_spend.approve"] && <form action={approveTradePayment}>{hidden}<input type="hidden" name="payment_id" value={payment.id}/><PendingSubmitButton pendingText="…" className="primary">Утвердить</PendingSubmitButton></form>}
               {payment.status === "approved" && can["finance.pay"] && <form action={markTradePaymentPaid} className="inline-form">{hidden}<input type="hidden" name="payment_id" value={payment.id}/><input type="date" name="paid_on" required defaultValue={today} max={today} aria-label="Дата оплаты"/><input name="payment_reference" maxLength={200} placeholder="№ платёжки" aria-label="Номер платёжного поручения"/><PendingSubmitButton pendingText="…" className="ghost">Оплачено</PendingSubmitButton></form>}
               {(payment.status === "draft" ? can["trade_spend.manage"] : payment.status === "approved" && can["trade_spend.approve"]) && <form action={cancelTradePayment} className="inline-form">{hidden}<input type="hidden" name="payment_id" value={payment.id}/><input name="reason" required minLength={3} maxLength={500} placeholder="Причина отмены" aria-label="Причина отмены"/><PendingSubmitButton pendingText="…" className="ghost">Отменить</PendingSubmitButton></form>}
-            </td>
+            </div></td>
           </tr>;
         })}</tbody>
       </table></div>
