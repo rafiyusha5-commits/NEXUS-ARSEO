@@ -2769,6 +2769,11 @@ Claude, отдельный PR, вливает второй агент. Осно�
 - Миграция `202612050600_agent_web_speech.sql`: `agent_runs.kind`, `agent_reserve_speech` (резерв 0,02 USD, вопрос дня
   не берёт, распознаваний в сутки не больше лимита вопросов), `agent_finish_run` не возвращает вопрос за распознавание.
   **Не применена.** Применение к рабочей и учебной базам и `AGENT_WEB_VOICE_ENABLED=true` — за людьми, в этом порядке.
+  **К рабочей базе применена 05.12.2026 до вливания** (агент Claude по просьбе `rafiyusha5-commits`): копия
+  `2026-12-05T16-25-59.967Z` (219 таблиц, 95 файлов) проверена переносимым ключом; пробный прогон с откатом, затем тот
+  же текст в одной транзакции с записью в реестр (171, `applied`). Изменились только `agent_runs` (81 строка, у всех
+  `kind = question`) и реестр; `agent_reserve_speech` и `agent_finish_run` выполняет только `service_role`. Сверка схемы
+  с эталоном — только известные расхождения. Учебная база не трогалась; `AGENT_WEB_VOICE_ENABLED` не включён.
 - Проверки: `tests/agent/voice-question.test.ts`, `supabase/tests/agent_web_speech.test.sql`,
   `scripts/test-assistant-voice-ui.mjs` (добавлена в CI).
 
