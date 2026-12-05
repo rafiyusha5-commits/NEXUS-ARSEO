@@ -42,6 +42,9 @@ describe("shipment card in a panel", () => {
       assert.ok(existsSync(new URL(`../../${path}`, import.meta.url)), path);
       assert.match(read(path), /return null;/, path);
     }
+    // The pages' slot needs a default where only the panel's catch-all matches (the route handler of the report export):
+    // without it the webpack build stops with IncompatibleParallelRouteSlotsError.
+    assert.match(read("src/app/shipments/default.tsx"), /notFound\(\);/);
     const panel = read("src/app/shipments/@panel/(.)[id]/page.tsx");
     assert.match(panel, /opensInPanel\(id, \(await headers\(\)\)\.get\("next-url"\)\)/);
     assert.match(panel, /<ShipmentView \{\.\.\.props\} embedded \/>/);
