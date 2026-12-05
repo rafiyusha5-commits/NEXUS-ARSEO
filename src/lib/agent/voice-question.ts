@@ -5,6 +5,7 @@
 import { QuestionPreparationError, errorText } from "./runner.ts";
 import { SPEECH_MODEL, SPEECH_RESERVE_MICROS } from "../telegram/speech.ts";
 import { VOICE_MAX_SECONDS, VOICE_MIN_SECONDS, wavSeconds } from "./wav.ts";
+import { VOICE_QUOTA_TEXT } from "./provider-reason.ts";
 
 export { SPEECH_MODEL, SPEECH_RESERVE_MICROS };
 
@@ -24,6 +25,7 @@ export const VOICE_TEXT: Record<string, string> = {
   VOICE_DURATION: `Запись должна длиться от полсекунды до ${VOICE_MAX_SECONDS} секунд.`,
   VOICE_ACCESS: "Распознавание голоса недоступно: проверьте доступ ключа к аудио в настройках OpenAI.",
   VOICE_RATE_LIMIT: "Сервис распознавания ограничил запросы. Попробуйте позже.",
+  VOICE_QUOTA: VOICE_QUOTA_TEXT,
   VOICE_TIMEOUT: "Сервис распознавания не ответил вовремя. Запишите вопрос ещё раз.",
   VOICE_EMPTY: "В записи не удалось разобрать слова. Запишите вопрос ещё раз.",
   VOICE_PROVIDER: "Не удалось распознать голос. Запишите вопрос ещё раз или напишите его текстом.",

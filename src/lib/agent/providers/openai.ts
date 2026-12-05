@@ -2,6 +2,7 @@
 // messages and tool arguments are replayed from the runtime after its masking, never from raw output.
 import { ProviderError, type AgentModelProvider, type ModelMessage, type ModelRequest, type ModelResponse, type UsageMissing } from "../types.ts";
 import type { ReasoningEffort } from "../config.ts";
+import { errorBody, providerReason } from "../provider-reason.ts";
 
 const UNSUPPORTED = new Set(["minimum", "maximum", "maxLength", "maxItems", "pattern"]);
 export function strictSchema(schema: unknown): unknown {
@@ -100,7 +101,12 @@ export class OpenAiProvider implements AgentModelProvider {
       });
       // A rejected request (4xx other than 408) is not processed; 408 and 5xx may have been.
       const rejected = response.status >= 400 && response.status < 500 && response.status !== 408;
-      if (!response.ok) throw new ProviderError(response.status === 408 || response.status === 504 ? "AGENT_TIMEOUT" : "AGENT_PROVIDER_ERROR", undefined, rejected);
+      if (!response.ok) {
+        const reason = providerReason(response.status, await errorBody(response));
+        // The status and the reason only: never the body, which may quote the request.
+        console.warn("NEXUS_AGENT_PROVIDER_HTTP", response.status, reason ?? "other");
+        throw new ProviderError(response.status === 408 || response.status === 504 ? "AGENT_TIMEOUT" : "AGENT_PROVIDER_ERROR", undefined, rejected, reason);
+      }
       json = await responseBody(response);
     } catch (error) {
       if (error instanceof ProviderError) throw error;
