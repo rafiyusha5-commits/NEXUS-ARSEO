@@ -282,6 +282,8 @@ jobs:
         run: node scripts/test-processing-status-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/processing-status
       - name: 'Receivables import: preview, edits, explicit confirmation (synthetic HTTP)'
         run: node scripts/test-receivables-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/receivables
+      - name: 'Shipment card in a panel over the list: width, closing, tabs, full page (synthetic)'
+        run: node scripts/test-shipment-side-panel-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/side-panel
       - name: 'Shipment workflow: no GET mutation, return context, confirmation (synthetic HTTP)'
         run: node scripts/test-shipment-workflow-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/shipment-workflow
       - name: 'Transport context: operation, vehicle, reason, immutable once confirmed (synthetic HTTP)'
