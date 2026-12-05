@@ -42,7 +42,8 @@ export const applicationSecurityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
-  // The camera only for Nexus itself (the scanner of the mobile warehouse, 202611280500); never for embedded content.
-  { key: "Permissions-Policy", value: "camera=(self), geolocation=(), microphone=()" },
+  // The camera (the scanner of the mobile warehouse, 202611280500) and the microphone (the assistant's voice question,
+  // 202612050600) only for Nexus itself; never for embedded content. The browser still asks the employee for each.
+  { key: "Permissions-Policy", value: "camera=(self), geolocation=(), microphone=(self)" },
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ] as const;

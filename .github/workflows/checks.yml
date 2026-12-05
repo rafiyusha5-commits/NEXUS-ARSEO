@@ -284,6 +284,8 @@ jobs:
         run: node scripts/test-receivables-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/receivables
       - name: 'Assistant on every page: button, Ctrl + /, page context, closing (synthetic)'
         run: node scripts/test-assistant-dock-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/assistant-dock
+      - name: 'Voice question: synthetic microphone, 16 kHz WAV, text to check, cancelling, microphone released (synthetic)'
+        run: node scripts/test-assistant-voice-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/assistant-voice
       - name: 'Shipment card in a panel over the list: width, closing, tabs, full page (synthetic)'
         run: node scripts/test-shipment-side-panel-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/side-panel
       - name: 'Shipment workflow: no GET mutation, return context, confirmation (synthetic HTTP)'

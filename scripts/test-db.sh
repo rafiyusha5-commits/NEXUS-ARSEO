@@ -317,6 +317,9 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612040500_shipment_reconciliation.sql" >/dev/null
 # «У каждого своё» (202612040600) replaces the RPC of 202612040500 re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612040600_reconciliation_keep_each.sql" >/dev/null
+# The voice question (202612050600) replaces agent_finish_run of 202609275400 re-applied above and grants its reserve
+# after the hardening. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612050600_agent_web_speech.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"

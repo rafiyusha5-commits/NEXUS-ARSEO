@@ -4,10 +4,11 @@ import { DocumentActions } from "@/components/documents/document-actions";
 import type { DocumentActionIndex } from "@/lib/documents/action-index";
 import Link from "next/link";
 import { preparationRequest } from "@/lib/agent/shipment-workflow";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { AgentAnswer } from "@/lib/agent/types";
 import { RequestProgress } from "./request-progress";
 import { OperationReview } from "./operation-review";
+import { VOICE_SHORTCUT, VoiceInput } from "./voice-input";
 
 type Event =
   | { type: "stage"; label: string }
@@ -18,9 +19,15 @@ type Event =
 const SAFE_LINK = /^\/assistant\/archive\/[A-Za-z0-9_-]{10,120}$|^\/(shipments|documents|products|counterparties|warehouses|sales|templates|listing-cards)\/[0-9a-f-]{36}$|^\/(tasks|routes|suppliers|notifications|calendar|inventory|inventory\/movements|stickers|forecasts|purchase-plans|commercial-programs|finance|integrations|audit|admin\/users|admin\/roles)$|^\/products\?q=[^\s]*$/;
 
 // The chat of the assistant's page and of the assistant on every page (assistant-dock.tsx, variant "dock"): there the
-// question carries the address of the page it is asked from (src/lib/agent/page-context.ts) and Enter sends it.
-export function AssistantChat({ initialUsed, limit, operationsEnabled = false, initialQuestion = "", page, variant = "page" }: { initialUsed: number; limit: number; operationsEnabled?: boolean; initialQuestion?: string; page?: string; variant?: "page" | "dock" }) {
+// question carries the address of the page it is asked from (src/lib/agent/page-context.ts) and Enter sends it. With
+// `voice` a question can be spoken (voice-input.tsx): the recognized text lands in the field to be checked and sent.
+export function AssistantChat({ initialUsed, limit, operationsEnabled = false, initialQuestion = "", page, variant = "page", voice = false, active = true, onVoiceShortcut }: {
+  initialUsed: number; limit: number; operationsEnabled?: boolean; initialQuestion?: string; page?: string; variant?: "page" | "dock";
+  voice?: boolean; active?: boolean; onVoiceShortcut?: () => void;
+}) {
   const [question, setQuestion] = useState(initialQuestion);
+  const [heard, setHeard] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [preparation, setPreparation] = useState<ReturnType<typeof preparationRequest>>(null);
   const [stages, setStages] = useState<string[]>([]);
   const [documentActions, setDocumentActions] = useState<DocumentActionIndex>({});
@@ -31,10 +38,25 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
   const asked = useRef("");
   const conversation = useRef<string | null>(null);
 
+  // The recognized text joins what is being typed, or replaces the question already asked; the employee checks it
+  // before anything is asked.
+  const onHeard = useCallback((text: string) => {
+    setQuestion(current => current.trim() && current.trim() !== asked.current ? `${current.trimEnd()} ${text}` : text);
+    setHeard(true);
+    requestAnimationFrame(() => {
+      const textarea = field.current;
+      if (!textarea) return;
+      textarea.focus({ preventScroll: true });
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    });
+  }, []);
+  const onVoiceError = useCallback((message: string | null) => { setError(message); if (message) setHeard(false); }, []);
+
   const form = useRef<HTMLFormElement>(null);
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !question.trim()) return;
+    setHeard(false);
     setBusy(true);
     setStages([]);
     setAnswer(null);
@@ -89,12 +111,13 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
       </div>
       <form ref={form} className="doc-form" onSubmit={submit} aria-busy={busy}>
         <label className="doc-form-full">Вопрос
-          <textarea name="question" rows={3} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)}
+          <textarea ref={field} name="question" rows={3} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={(event) => { if (variant === "dock" && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); form.current?.requestSubmit(); } }}
-            placeholder={variant === "dock" ? "Спросите о том, что на экране, или о любой поставке, документе, остатке" : "Например: какие поставки задерживаются? Какие документы есть по поставке NAR-2026-0001?"} disabled={busy} />
+            placeholder={variant === "dock" ? `Спросите о том, что на экране, или о любой поставке, документе, остатке${voice ? ` — текстом или голосом (${VOICE_SHORTCUT})` : ""}` : "Например: какие поставки задерживаются? Какие документы есть по поставке NAR-2026-0001?"} disabled={busy} />
         </label>
+        {heard && <p role="status" className="setup-notice doc-form-full assistant-voice-heard">Распознано. Проверьте текст, особенно даты и номера, и {variant === "dock" ? "нажмите Enter или «Спросить»" : "нажмите «Спросить»"}.</p>}
         <p className="form-help doc-form-full">Контекст последних вопросов сохраняется на 30 минут в этой беседе. Данные проверяются заново. Номера удостоверений, паспортные данные и ключи скрываются до отправки модели. Финансовые данные доступны только по вашим правам.</p>
-        <div className="doc-form-full"><button className="primary" type="submit" disabled={busy || !question.trim()}>{busy ? "Обрабатываю…" : "Спросить"}</button> <button type="button" disabled={busy} onClick={() => { conversation.current = null; setAnswer(null); setStages([]); setError(null); setQuestion(""); setPreparation(null); }}>Новая беседа</button></div>
+        <div className="doc-form-full"><button className="primary" type="submit" disabled={busy || !question.trim()}>{busy ? "Обрабатываю…" : "Спросить"}</button>{voice && <> <VoiceInput disabled={busy} active={active} shortcut onShortcut={onVoiceShortcut} onText={onHeard} onError={onVoiceError} /></>} <button type="button" disabled={busy} onClick={() => { conversation.current = null; setAnswer(null); setStages([]); setError(null); setQuestion(""); setPreparation(null); setHeard(false); }}>Новая беседа</button></div>
       </form>
 
       {preparation && <section className="setup-notice" role="status"><h3>Подготовка поставки из документов</h3><p>Выберите поставку, проверьте папку, загрузите выбранные файлы и сверьте результаты. Ничего ещё не создано, не загружено и не проведено.</p><Link className="primary button-link" href={preparation.href}>Открыть подготовку поставки</Link></section>}

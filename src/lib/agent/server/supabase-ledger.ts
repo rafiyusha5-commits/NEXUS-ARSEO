@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AgentLedger, FinishInput, Reservation } from "../types.ts";
+import { SPEECH_MODEL, type SpeechLedger } from "../voice-question.ts";
 
 const KNOWN = ["AGENT_FORBIDDEN", "AGENT_DAILY_LIMIT", "AGENT_MONTHLY_BUDGET", "AGENT_RUN_BUDGET_EXCEEDED"];
 
@@ -28,6 +29,36 @@ export function createSupabaseLedger(serverClient: SupabaseClient): AgentLedger 
         p_refund: input.refund, p_provider: input.provider, p_model: input.model, p_steps: input.steps, p_tool_calls: input.toolCalls,
         p_input_tokens: input.inputTokens, p_output_tokens: input.outputTokens, p_actual_usd_micros: input.actualUsdMicros,
         p_tools: input.tools,
+      });
+      if (error) throw new Error("AGENT_LEDGER_ERROR");
+    },
+  };
+}
+
+/**
+ * Accounting of a recognition of the web assistant's voice question (agent_reserve_speech, 202612050600), with the
+ * server key like the ledger above. The run spends money only: it never takes or returns a question of the day.
+ */
+export function createSupabaseSpeechLedger(serverClient: SupabaseClient): SpeechLedger {
+  return {
+    async reserve({ userId, reserveUsdMicros }) {
+      const { data, error } = await serverClient.rpc("agent_reserve_speech", { p_user_id: userId, p_reserve_usd_micros: reserveUsdMicros });
+      if (error) {
+        const known = [...KNOWN, "AGENT_SPEECH_LIMIT"].find((code) => error.message?.includes(code));
+        // Until the owner applies 202612050600 the function does not exist (PostgREST PGRST202).
+        throw new Error(known ?? (error.code === "PGRST202" || error.code === "42883" ? "VOICE_NOT_READY" : "AGENT_LEDGER_ERROR"));
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as { run_id?: string; finish_token?: string } | null;
+      if (!row?.run_id || !row.finish_token) throw new Error("AGENT_LEDGER_ERROR");
+      return { userId, runId: row.run_id, finishToken: row.finish_token };
+    },
+    async finish(reservation, input) {
+      const { error } = await serverClient.rpc("agent_finish_run", {
+        p_user_id: reservation.userId, p_run_id: reservation.runId, p_finish_token: reservation.finishToken, p_status: input.status,
+        p_error_code: input.errorCode, p_refund: false, p_provider: "openai", p_model: SPEECH_MODEL, p_steps: 0, p_tool_calls: 0,
+        // Tokens of the recognition stay out of the token columns, as for Telegram voice: the money includes them.
+        p_input_tokens: 0, p_output_tokens: 0, p_actual_usd_micros: input.actualUsdMicros,
+        p_tools: [{ name: "speech_to_text", params: { duration_seconds: input.durationSeconds }, rows: 0, truncated: false, ms: input.ms }],
       });
       if (error) throw new Error("AGENT_LEDGER_ERROR");
     },

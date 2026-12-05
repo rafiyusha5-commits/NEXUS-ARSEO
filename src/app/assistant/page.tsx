@@ -4,7 +4,7 @@ import { isUuid } from "@/lib/documents/rules";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AssistantChat } from "@/components/assistant/assistant-chat";
 import { TraceTable, type TraceRun } from "@/components/assistant/trace-table";
-import { DISABLED_REASON_TEXT, loadAgentConfig } from "@/lib/agent/config";
+import { DISABLED_REASON_TEXT, loadAgentConfig, webVoiceEnabled } from "@/lib/agent/config";
 import { requirePageUser } from "@/lib/auth/access";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
 
         {can["agent.use"] && process.env.AGENT_OPERATIONS_ENABLED === "true" && <Link className="primary button-link" href="/assistant/shipments">Подготовить поставку из папки Google Drive</Link>}
         {can["agent.use"] && !migrationMissing && config.enabled && usage?.budget_configured && (
-          <AssistantChat initialQuestion={initialQuestion} initialUsed={Number(usage.requests_used ?? 0)} limit={Number(usage.request_limit ?? 0)} operationsEnabled={process.env.AGENT_OPERATIONS_ENABLED === "true"} />
+          <AssistantChat initialQuestion={initialQuestion} initialUsed={Number(usage.requests_used ?? 0)} limit={Number(usage.request_limit ?? 0)} operationsEnabled={process.env.AGENT_OPERATIONS_ENABLED === "true"} voice={webVoiceEnabled()} />
         )}
 
         {can["agent.use"] && !migrationMissing && (
