@@ -847,3 +847,24 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 @keyframes side-panel-in{from{transform:translateX(48px);opacity:.4}}
 @media (prefers-reduced-motion:reduce){.side-panel{animation:none}}
 @media (max-width:600px){.side-panel{--side-panel-bar:65px;width:100vw;border-radius:0;border-left:0}.side-panel-bar{padding:10px 15px}}
+/* The assistant on every page (owner decision of 05.12.2026, src/components/assistant/assistant-dock.tsx): a button at the
+   bottom right and, opened, a panel on the right over the page, which stays usable beside it. */
+.assistant-launcher{position:fixed;right:max(20px,env(safe-area-inset-right,0px));bottom:max(20px,env(safe-area-inset-bottom,0px));z-index:45;display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 18px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;box-shadow:0 8px 24px var(--shadow);cursor:pointer}
+.assistant-launcher:hover{border-color:var(--ink)}
+.assistant-launcher-mark{color:var(--primary);font-size:16px;line-height:1}
+.assistant-launcher kbd{font:inherit;font-size:12px;font-weight:500;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.assistant-dock{position:fixed;top:0;right:0;bottom:0;z-index:50;display:flex;flex-direction:column;width:min(460px,100vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-18px 0 48px var(--shadow)}
+.assistant-dock[hidden]{display:none}
+.assistant-dock-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.assistant-dock-bar div{display:grid;gap:2px;min-width:0}
+.assistant-dock-bar strong{font-size:16px}
+.assistant-dock-bar small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.assistant-dock-close{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.assistant-dock-close span{font-size:18px;line-height:1}
+.assistant-dock .assistant-panel-dock{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px}
+.assistant-panel-dock .panel-heading{margin-bottom:12px}
+.assistant-panel-dock .panel-heading h2{font-size:17px}
+.assistant-panel-dock .doc-form{grid-template-columns:minmax(0,1fr)}
+.assistant-panel-dock .doc-form textarea{width:100%;box-sizing:border-box}
+@media (max-width:600px){.assistant-launcher{right:16px;bottom:16px;padding:0 16px}.assistant-launcher kbd{display:none}}
+@media print{.assistant-launcher,.assistant-dock{display:none}}
