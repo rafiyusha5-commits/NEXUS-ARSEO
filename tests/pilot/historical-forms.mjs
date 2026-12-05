@@ -87,6 +87,11 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     assert.equal(new URL(page.url()).pathname,`/shipments/${shipment}`);
     assert.equal(await page.getByRole('dialog',{name:'Карточка поставки'}).count(),0,'the full page, not the panel');
     assert.equal(await page.locator('main.app-shell .sidebar').count(),1,'the full page has the menu');
+    // A tab of the full card stays on the full page (Next intercepts it as well when not prefetched yet).
+    await page.locator('#operation-tab-delivery').click();
+    await page.waitForURL(url=>url.searchParams.get('tab')==='delivery');await page.waitForLoadState('networkidle');
+    await page.locator('#operation-tab-delivery[aria-current="page"]').waitFor();
+    assert.equal(await page.getByRole('dialog',{name:'Карточка поставки'}).count(),0,'a tab of the full card opens no panel');
     step('shipment card in a panel from the list, full page on request');
     await go(`/shipments/${shipment}?tab=items`);
     for(const [product,quantity,price] of [[refs.a,100,2],[refs.b,50,3]]){

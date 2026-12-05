@@ -54,7 +54,8 @@ const uomLabel:Record<string,string>={piece:"шт.",box:"кор.",layer:"сло�
 export type ShipmentPageProps={params:Promise<{id:string}>;searchParams:Promise<{error?:string;success?:string;source_error?:string;source_success?:string;check_error?:string;check_success?:string;tab?:string}>};
 
 // The shipment card. It is the page /shipments/[id] (./page.tsx) and, opened from the list of shipments, the panel on the
-// right over the list (../@panel/(.)[id]/page.tsx, owner decision of 05.12.2026): `embedded` leaves out the menu.
+// right over the list (../@panel/(.)[id]/page.tsx, owner decision of 05.12.2026): `embedded` leaves out the menu, and
+// links to this same card are not prefetched there (docs/side-panel.md).
 export async function ShipmentView({params,searchParams,embedded=false}:ShipmentPageProps&{embedded?:boolean}){
   const {id}=await params; const notices=await searchParams; const tab=SHIPMENT_TABS.includes(notices.tab as typeof SHIPMENT_TABS[number])?notices.tab:"main";
   const {profile,roles,supabase,permissions:permissions}=await requirePageUser(["inventory.receive","templates.generate","documents.create","finance.view","prices.purchase.view","shipments.reopen",...PANEL_PERMISSIONS[tab as keyof typeof PANEL_PERMISSIONS]??[]] as const);
@@ -117,7 +118,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       {label:"Этапы",value:`${completedStages} из ${runs?.length??0}`,note:blockedStages?`заблокировано ${blockedStages}`:"завершено",tone:blockedStages?"warning":undefined},
       {label:"Ответственный",value:responsible?.full_name||"—",note:`валюта ${currency?.code||"—"}`},
     ]}/>
-    <OperationTabs activeTab={notices.tab} defaultTab="main" tools={foldTabs.includes(tab??"main")?<FoldControls/>:undefined} tabs={[
+    <OperationTabs activeTab={notices.tab} defaultTab="main" prefetch={embedded?false:undefined} tools={foldTabs.includes(tab??"main")?<FoldControls/>:undefined} tabs={[
       {id:"main",label:"Основное"},
       {id:"items",label:"Товары",badge:visibleItems.length},
       {id:"quantities",label:"Откуда количество"},
@@ -194,7 +195,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     <ShipmentDocumentsOverview shipmentId={shipment.id}/>
     <ShipmentDocumentCheckPanel shipmentId={shipment.id} notice={notices.check_error?{kind:"error",message:notices.check_error}:notices.check_success?{kind:"success",message:notices.check_success}:undefined}/>
     <ShipmentSourceDocumentsPanel showDocumentList hideMissing readiness={documentReadiness} shipmentId={shipment.id} notice={notices.source_error?{kind:"error",message:notices.source_error}:notices.source_success?{kind:"success",message:notices.source_success}:undefined}/>
-    {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}
+    {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} prefetch={embedded?false:undefined} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}
     {canGenerate&&<Fold id="shipment.generate" defaultOpen={false} open={foldOpen(folds,"shipment.generate",false)} eyebrow="Выходной комплект" title="Сформировать документы перевозки"
       summary={generationTemplates.length?`шаблонов: ${generationTemplates.length} · ${generationTemplates.slice(0,3).map(template=>template.name).join(", ")}${generationTemplates.length>3?"…":""}`:"нет подходящих утверждённых шаблонов"}><p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></Fold>}
     <ShipmentDriveFolderPanel shipmentId={shipment.id}/>

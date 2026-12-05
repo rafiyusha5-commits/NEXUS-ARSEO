@@ -81,6 +81,15 @@ try {
     await dialog.getByRole('link', { name: 'Товары' }).click();
     assert.equal(await last(page), `replace /shipments/${id}?tab=items noscroll`);
     assert.equal(await full.getAttribute('href'), `/shipments/${id}?tab=items`);
+    assert.ok((await page.evaluate(() => document.cookie)).includes(`nexus-shipment-panel=${id}`), 'the move is marked as the panel\'s own');
+    // «Открыть полностью» clears the mark, so that a tab of the full page cannot open the panel again.
+    await full.evaluate(link => link.addEventListener('click', event => event.preventDefault(), { once: true }));
+    await full.click();
+    assert.equal((await page.evaluate(() => document.cookie)).includes('nexus-shipment-panel='), false, 'the mark is cleared on the way to the full page');
+    // The tab already open again: no move (from inside the panel it would empty the list under it).
+    const count = (await calls(page)).length;
+    await dialog.getByRole('link', { name: 'Товары' }).click();
+    assert.equal((await calls(page)).length, count, 'no router call for the address already shown');
     // Esc in a field keeps the panel; elsewhere it closes back to the list, still one entry in history.
     await dialog.getByLabel('Комментарий').press('Escape');
     assert.equal(await last(page), `replace /shipments/${id}?tab=items noscroll`, 'Esc in a field does not close');
