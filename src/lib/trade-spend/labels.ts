@@ -88,6 +88,20 @@ export type PromoClaimImport = {
   claimed_total: string | number; file_total: string | number | null; created_at: string;
   problems: Array<{ row: string | null; barcode?: string | null; name: string | null; quantity?: string | null; amount?: string | null; reason: string }>;
 };
+/** A chain's act of completed works read for checking (trade_acts_open, 202612061100). */
+export type TradeActLine = {
+  id: string; line_no: number; description: string; amount: string; vat_amount: string; kind: PaymentKind;
+  period_start: string; period_end: string; chain_name: string | null; decision: "payment" | "skipped" | null;
+  trade_payment_id: string | null; payment_status: string | null; customer_id: string | null; chain_found: boolean;
+  promotions: Array<{ id: string; name: string; version: number; starts_on: string; ends_on: string }>;
+};
+export type TradeAct = {
+  id: string; file_name: string; executor_bin: string; executor_name: string; executor_id: string | null; executor: string | null;
+  act_number: string; act_date: string; contract: string | null; total: string | null; vat_total: string | null;
+  status: "new" | "posted" | "dismissed"; dismissal_reason: string | null; created_at: string; lines_total: string | null;
+  similar_payments: number; lines: TradeActLine[];
+};
+export const ACT_STATUS: Record<string, string> = { new: "На разборе", posted: "Разобран", dismissed: "Отложен" };
 
 export const CLAIM_STATUS: Record<string, string> = { draft: "Черновик", approved: "Утверждена", cancelled: "Отменена" };
 export const CLAIM_FLAGS: Record<string, string> = {

@@ -7,6 +7,8 @@ import { requireUser } from "@/lib/auth/access";
 import { publicErrorMessage } from "@/lib/errors/public-message";
 import { readChainReport } from "@/lib/promo-claims/chain-report";
 import { readWorkbookSheets } from "@/lib/promo-claims/read-workbook";
+import { PdfTextError, readPdfText } from "@/lib/document-extraction/pdf-text";
+import { lineMeaning, readActR1 } from "@/lib/trade-acts/act-r1";
 
 // Trade spend of customers (202612051000): every check is in the database functions; these only pass the form on.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -147,4 +149,74 @@ export async function approvePromoClaim(data: FormData) {
 }
 export async function cancelPromoClaim(data: FormData) {
   await run(data, "cancel_promo_claim", { p_claim_id: uuid(data, "claim_id"), p_reason: text(data, "reason") }, "Расшифровка отменена", "Не удалось отменить расшифровку.");
+}
+
+// Chains' acts of completed works (202612061100): the PDFs are read here, recorded for checking, and posted as draft
+// payments once the employee has checked every line.
+const MAX_ACT_FILES = 10;
+const MAX_ACT_BYTES = 4 * 1024 * 1024;
+
+async function readAct(file: File): Promise<{ ok: true; act: ReturnType<typeof actPayload>; sha256: string } | { ok: false; message: string }> {
+  if (!/\.pdf$/i.test(file.name)) return { ok: false, message: "нужен PDF" };
+  if (file.size > MAX_ACT_BYTES) return { ok: false, message: "файл больше 4 МБ" };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let pages;
+  try {
+    pages = (await readPdfText(bytes)).pages;
+  } catch (error) {
+    return { ok: false, message: error instanceof PdfTextError && error.code === "PDF_TIMEOUT" ? "PDF читался слишком долго" : "PDF не открылся" };
+  }
+  if (!pages.some(page => page?.some(item => item.str.trim()))) return { ok: false, message: "это скан без текста — внесите выплату вручную" };
+  const parsed = readActR1(pages);
+  if (!parsed.ok) return { ok: false, message: parsed.error };
+  return { ok: true, act: actPayload(parsed.act), sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+function actPayload(act: Extract<ReturnType<typeof readActR1>, { ok: true }>["act"]) {
+  return {
+    executor_bin: act.executorBin, executor_name: act.executorName, number: act.number, date: act.date, contract: act.contract,
+    total: act.total?.toFixed(2) ?? null, vat_total: act.vatTotal?.toFixed(2) ?? null,
+    lines: act.lines.map(line => {
+      const meaning = lineMeaning(line.description, act.date);
+      return { no: line.no, description: line.description, amount: line.amount.toFixed(2), vat: line.vat.toFixed(2),
+        kind: meaning.kind, period_start: meaning.periodStart, period_end: meaning.periodEnd, chain: meaning.chain };
+    }),
+  };
+}
+
+export async function readTradeActs(data: FormData) {
+  const files = data.getAll("files").filter((value): value is File => value instanceof File && value.size > 0);
+  if (!files.length) redirect(back(data, "Выберите PDF-акты сетей", "error"));
+  if (files.length > MAX_ACT_FILES) redirect(back(data, `За раз — не больше ${MAX_ACT_FILES} актов`, "error"));
+  const { supabase } = await requireUser();
+  let read = 0, duplicates = 0;
+  const failed: string[] = [];
+  for (const file of files) {
+    const result = await readAct(file);
+    if (!result.ok) { failed.push(`${file.name.slice(0, 80)}: ${result.message}`); continue; }
+    const { data: registered, error } = await supabase.rpc("register_trade_act", {
+      p_file_name: file.name.slice(0, 255), p_file_sha256: result.sha256, p_act: result.act,
+    });
+    if (error) { failed.push(`${file.name.slice(0, 80)}: ${publicErrorMessage(error, "не удалось сохранить")}`); continue; }
+    if (registered?.duplicate) duplicates += 1; else read += 1;
+  }
+  revalidatePath("/trade-spend");
+  const parts = [read ? `Прочитано актов: ${read} — проверьте строки и создайте выплаты` : "", duplicates ? `уже были загружены: ${duplicates}` : "",
+    failed.length ? `не прочитаны: ${failed.join("; ")}` : ""].filter(Boolean);
+  redirect(back(data, parts.join(". ").slice(0, 900), failed.length && !read ? "error" : "success"));
+}
+
+export async function postTradeAct(data: FormData) {
+  const actId = uuid(data, "act_id");
+  const lineIds = data.getAll("line_id").map(value => String(value)).filter(value => UUID.test(value));
+  const lines = lineIds.map(id => ({
+    line_id: id, kind: text(data, `kind_${id}`), customer_id: uuid(data, `customer_${id}`, false),
+    period_start: day(data, `start_${id}`), period_end: day(data, `end_${id}`), program_id: uuid(data, `program_${id}`, false),
+  }));
+  await run(data, "post_trade_act", { p_act_id: actId, p_lines: lines },
+    "Черновики выплат созданы: их утверждает Директор или Исполнительный директор", "Не удалось разобрать акт.");
+}
+
+export async function dismissTradeAct(data: FormData) {
+  await run(data, "dismiss_trade_act", { p_act_id: uuid(data, "act_id"), p_reason: text(data, "reason") }, "Акт отложен", "Не удалось отложить акт.");
 }
