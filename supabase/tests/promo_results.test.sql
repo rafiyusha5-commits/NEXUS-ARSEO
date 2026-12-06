@@ -157,6 +157,15 @@ savepoint paid;
 select public.mark_trade_payment_paid(pg_temp.id('bonus'),current_date,'п/п 7');
 select pg_temp.fails($q$select public.cancel_promo_claim(pg_temp.id('claim'),'ошибка сети')$q$,'уже оплачен');
 rollback to paid;
+-- The bonus of an approved report is not cancelled on its own: only with the report.
+select pg_temp.fails($q$select public.cancel_trade_payment(pg_temp.id('bonus'),'ошибка сети')$q$,'отмените саму расшифровку');
+-- A reason of the longest allowed length still fits the bonus's reason with its prefix (cut to 500).
+savepoint long_reason;
+select public.cancel_promo_claim(pg_temp.id('claim'),repeat('я',500));
+do $$begin
+ assert (select status='cancelled' and length(cancellation_reason)=500 from public.trade_payments where id=pg_temp.id('bonus'));
+end $$;
+rollback to long_reason;
 select public.cancel_promo_claim(pg_temp.id('claim'),'Сеть прислала исправленную');
 do $$begin
  assert (select status='cancelled' and cancellation_reason like 'Отменена расшифровка:%' from public.trade_payments where id=pg_temp.id('bonus'));

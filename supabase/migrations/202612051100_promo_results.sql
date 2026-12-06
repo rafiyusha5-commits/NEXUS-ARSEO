@@ -245,11 +245,33 @@ begin
     select status into v_paid from public.trade_payments where id = c.trade_payment_id for update;
     if v_paid = 'paid' then raise exception 'Бонус по расшифровке уже оплачен: отменить нельзя'; end if;
     update public.trade_payments set status = 'cancelled', cancelled_by = auth.uid(), cancelled_at = now(),
-           cancellation_reason = 'Отменена расшифровка: ' || v_reason, updated_at = now()
+           -- The payment's reason has the same 500-character limit as the report's own.
+           cancellation_reason = left('Отменена расшифровка: ' || v_reason, 500), updated_at = now()
      where id = c.trade_payment_id and status <> 'cancelled';
   end if;
   update public.promo_claims set status = 'cancelled', cancelled_by = auth.uid(), cancelled_at = now(), cancellation_reason = v_reason, updated_at = now()
    where id = c.id;
+end $$;
+
+-- The promo bonus of an approved report is cancelled only with the report (cancel_promo_claim): cancelled on its own
+-- on the tab of payments, it would leave the report approved with no bonus. Otherwise as in 202612051000.
+create or replace function public.cancel_trade_payment(p_payment_id uuid, p_reason text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare t public.trade_payments; v_reason text := btrim(p_reason);
+begin
+  select * into t from public.trade_payments where id = p_payment_id for update;
+  if not found then raise exception 'Выплата не найдена'; end if;
+  perform private.require_trade_spend(case when t.status = 'approved' then 'approve' else 'manage' end);
+  perform private.require_trade_customer(t.customer_id);
+  if t.status = 'paid' then raise exception 'Оплаченную выплату отменить нельзя'; end if;
+  if t.status = 'cancelled' then raise exception 'Выплата уже отменена'; end if;
+  if exists (select 1 from public.promo_claims c where c.trade_payment_id = t.id and c.status = 'approved') then
+    raise exception 'Это акционный бонус по расшифровке сети: отмените саму расшифровку на вкладке «Итоги промо»';
+  end if;
+  if coalesce(length(v_reason), 0) not between 3 and 500 then raise exception 'Укажите причину отмены'; end if;
+  update public.trade_payments
+     set status = 'cancelled', cancelled_by = auth.uid(), cancelled_at = now(), cancellation_reason = v_reason, updated_at = now()
+   where id = t.id;
 end $$;
 
 -- Results ------------------------------------------------------------------------------------------------------------
@@ -360,7 +382,7 @@ begin
   foreach f in array array[
     'public.create_promo_claim(uuid,uuid,text,date,text)', 'public.set_promo_claim_line(uuid,uuid,numeric,numeric)',
     'public.remove_promo_claim_line(uuid)', 'public.promo_claims_of(uuid)', 'public.approve_promo_claim(uuid)',
-    'public.cancel_promo_claim(uuid,text)', 'public.promo_results(date,date)'] loop
+    'public.cancel_promo_claim(uuid,text)', 'public.promo_results(date,date)', 'public.cancel_trade_payment(uuid,text)'] loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
