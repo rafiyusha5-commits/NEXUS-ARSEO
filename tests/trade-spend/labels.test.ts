@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { differenceText, parseTradeParams, periodName } from "../../src/lib/trade-spend/labels.ts";
+import { TABS, differenceText, parseTradeParams, periodName, promoVerdict } from "../../src/lib/trade-spend/labels.ts";
 
 // Trade spend of customers (202612051000): the page's parameters and wording; the figures are tested in SQL.
 describe("trade spend page", () => {
@@ -27,5 +27,18 @@ describe("trade spend page", () => {
     assert.equal(differenceText({ invoiced: "54000.00", accrual_gross: "54600.00", difference: "-600.00", finished: true }), "сеть выставила меньше");
     assert.equal(differenceText({ invoiced: "55000.00", accrual_gross: "54600.00", difference: "400.00", finished: true }), "сеть выставила больше");
     assert.equal(differenceText({ invoiced: "54600.00", accrual_gross: "54600.00", difference: "0.00", finished: true }), "совпадает");
+  });
+
+  it("says whether a promotion paid off only when its profit and costs are known", () => {
+    assert.equal(parseTradeParams({ tab: "promo" }, "2026-12-05").tab, "promo");
+    assert.deepEqual(TABS.map(([key]) => key), ["profit", "promo", "accruals", "terms", "payments"]);
+    assert.equal(promoVerdict({ result: null, costs: "33214.29", finished: true }), null, "no profit rights or no complete lines: no verdict");
+    assert.equal(promoVerdict({ result: "31785.71", costs: "33214.29", finished: true }), "окупилась");
+    assert.equal(promoVerdict({ result: "-1500.00", costs: "33214.29", finished: true }), "не окупилась");
+    assert.equal(promoVerdict({ result: "0.00", costs: "33214.29", finished: true }), "окупилась", "break-even counts as paid off");
+    assert.equal(promoVerdict({ result: "31785.71", costs: "33214.29", finished: false }), "пока окупается");
+    assert.equal(promoVerdict({ result: "-1500.00", costs: "33214.29", finished: false }), "пока не окупается");
+    assert.equal(promoVerdict({ result: "65000.00", costs: "0", finished: true }), "затрат по акции нет");
+    assert.equal(promoVerdict({ result: "65000.00", costs: "0", finished: false }), "акция идёт, затрат пока нет");
   });
 });

@@ -128,6 +128,8 @@ select 'authenticated', unnest(array[
   'public.create_trade_term', 'public.approve_trade_term', 'public.end_trade_term', 'public.cancel_trade_term',
   'public.create_trade_payment', 'public.approve_trade_payment', 'public.mark_trade_payment_paid', 'public.cancel_trade_payment',
   'public.trade_accruals', 'public.customer_trade_profitability',
+  'public.create_promo_claim', 'public.set_promo_claim_line', 'public.remove_promo_claim_line', 'public.promo_claims_of',
+  'public.approve_promo_claim', 'public.cancel_promo_claim', 'public.promo_results',
   'private.drive_gateway_allowed', 'private.barcode_key', 'private.can_access_counterparty', 'private.can_access_counterparty_record',
   'private.can_write_shipments', 'private.document_is_active', 'private.has_active_deny',
   'private.has_permission', 'private.is_employee', 'private.is_own_new_document', 'private.is_own_new_template',

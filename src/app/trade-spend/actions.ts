@@ -24,8 +24,8 @@ function amount(data: FormData, key: string) {
 // Back to the tab the form was on, keeping the period.
 function back(data: FormData, message: string, type: "success" | "error" = "success") {
   const tab = text(data, "tab") || "profit";
-  const from = day(data, "return_from"), to = day(data, "return_to");
-  return `/trade-spend?tab=${encodeURIComponent(tab)}${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}&${type}=${encodeURIComponent(message)}`;
+  const from = day(data, "return_from"), to = day(data, "return_to"), program = uuid(data, "return_program", false);
+  return `/trade-spend?tab=${encodeURIComponent(tab)}${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}${program ? `&program=${program}` : ""}&${type}=${encodeURIComponent(message)}`;
 }
 
 async function run(data: FormData, rpc: string, args: Record<string, unknown>, done: string, failed: string) {
@@ -72,4 +72,27 @@ export async function markTradePaymentPaid(data: FormData) {
 }
 export async function cancelTradePayment(data: FormData) {
   await run(data, "cancel_trade_payment", { p_payment_id: uuid(data, "payment_id"), p_reason: text(data, "reason") }, "Выплата отменена", "Не удалось отменить выплату.");
+}
+
+export async function createPromoClaim(data: FormData) {
+  await run(data, "create_promo_claim", {
+    p_program_id: uuid(data, "program_id"), p_customer_id: uuid(data, "customer_id"), p_document_number: text(data, "document_number") || null,
+    p_document_date: day(data, "document_date"), p_note: text(data, "note") || null,
+  }, "Расшифровка создана: добавьте строки", "Не удалось создать расшифровку.");
+}
+export async function setPromoClaimLine(data: FormData) {
+  await run(data, "set_promo_claim_line", {
+    p_claim_id: uuid(data, "claim_id"), p_product_id: uuid(data, "product_id"), p_quantity_pieces: amount(data, "quantity_pieces"),
+    p_claimed_amount: amount(data, "claimed_amount"),
+  }, "Строка расшифровки сохранена", "Не удалось сохранить строку.");
+}
+export async function removePromoClaimLine(data: FormData) {
+  await run(data, "remove_promo_claim_line", { p_line_id: uuid(data, "line_id") }, "Строка удалена", "Не удалось удалить строку.");
+}
+export async function approvePromoClaim(data: FormData) {
+  await run(data, "approve_promo_claim", { p_claim_id: uuid(data, "claim_id") },
+    "Расшифровка утверждена: акционный бонус ждёт оплаты на вкладке «Выплаты сетям»", "Не удалось утвердить расшифровку.");
+}
+export async function cancelPromoClaim(data: FormData) {
+  await run(data, "cancel_promo_claim", { p_claim_id: uuid(data, "claim_id"), p_reason: text(data, "reason") }, "Расшифровка отменена", "Не удалось отменить расшифровку.");
 }
