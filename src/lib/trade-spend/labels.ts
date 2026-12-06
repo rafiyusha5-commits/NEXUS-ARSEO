@@ -82,6 +82,13 @@ export type PromoClaim = {
   status: "draft" | "approved" | "cancelled"; cancellation_reason: string | null; payment_status: string | null; claimed: string; lines: ClaimLine[];
 };
 
+/** The last reading of a chain's file into a claim (promo_claim_imports, 202612061000). */
+export type PromoClaimImport = {
+  id: string; claim_id: string; file_name: string; sheet_name: string | null; rows_read: number; lines_saved: number;
+  claimed_total: string | number; file_total: string | number | null; created_at: string;
+  problems: Array<{ row: string | null; barcode?: string | null; name: string | null; quantity?: string | null; amount?: string | null; reason: string }>;
+};
+
 export const CLAIM_STATUS: Record<string, string> = { draft: "Черновик", approved: "Утверждена", cancelled: "Отменена" };
 export const CLAIM_FLAGS: Record<string, string> = {
   claimed_more: "сеть просит больше, чем даёт скидка",

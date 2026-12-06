@@ -1,9 +1,12 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { publicErrorMessage } from "@/lib/errors/public-message";
+import { readChainReport } from "@/lib/promo-claims/chain-report";
+import { readWorkbookSheets } from "@/lib/promo-claims/read-workbook";
 
 // Trade spend of customers (202612051000): every check is in the database functions; these only pass the form on.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -74,11 +77,60 @@ export async function cancelTradePayment(data: FormData) {
   await run(data, "cancel_trade_payment", { p_payment_id: uuid(data, "payment_id"), p_reason: text(data, "reason") }, "Выплата отменена", "Не удалось отменить выплату.");
 }
 
+// A claim can be created with the chain's file: it is read straight into the new draft.
 export async function createPromoClaim(data: FormData) {
-  await run(data, "create_promo_claim", {
+  const file = reportFile(data);
+  const { supabase } = await requireUser();
+  const { data: claimId, error } = await supabase.rpc("create_promo_claim", {
     p_program_id: uuid(data, "program_id"), p_customer_id: uuid(data, "customer_id"), p_document_number: text(data, "document_number") || null,
     p_document_date: day(data, "document_date"), p_note: text(data, "note") || null,
-  }, "Расшифровка создана: добавьте строки", "Не удалось создать расшифровку.");
+  });
+  if (error || typeof claimId !== "string") redirect(back(data, publicErrorMessage(error, "Не удалось создать расшифровку."), "error"));
+  revalidatePath("/trade-spend");
+  if (!file) redirect(back(data, "Расшифровка создана: загрузите файл сети или добавьте строки"));
+  const result = await importFile(supabase, claimId, file);
+  redirect(back(data, result.ok ? `Расшифровка создана. ${result.message}` : `Расшифровка создана, но файл не прочитан: ${result.message}`, result.ok ? "success" : "error"));
+}
+
+// The chain's report file (Excel). Not a file, an empty one or a big one is refused before it is read.
+const MAX_REPORT_BYTES = 4 * 1024 * 1024;
+function reportFile(data: FormData) {
+  const value = data.get("file");
+  return value instanceof File && value.size > 0 ? value : null;
+}
+
+type Supabase = Awaited<ReturnType<typeof requireUser>>["supabase"];
+async function importFile(supabase: Supabase, claimId: string, file: File): Promise<{ ok: boolean; message: string }> {
+  if (file.size > MAX_REPORT_BYTES) return { ok: false, message: "файл больше 4 МБ" };
+  if (!/\.xlsx$/i.test(file.name)) return { ok: false, message: "нужен файл Excel .xlsx (старый .xls откройте в Excel и сохраните как .xlsx)" };
+  const bytes = await file.arrayBuffer();
+  let sheets;
+  try {
+    sheets = await readWorkbookSheets(bytes);
+  } catch {
+    return { ok: false, message: "файл не открылся как Excel .xlsx" };
+  }
+  const parsed = readChainReport(sheets);
+  if (!parsed.ok) return { ok: false, message: parsed.error };
+  const sha256 = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+  const { data: result, error } = await supabase.rpc("import_promo_claim_lines", {
+    p_claim_id: claimId, p_file_name: file.name.slice(0, 255), p_file_sha256: sha256, p_sheet_name: parsed.report.sheet,
+    p_rows: parsed.report.rows, p_skipped: parsed.report.skipped, p_file_total: parsed.report.fileTotal,
+  });
+  if (error) return { ok: false, message: publicErrorMessage(error, "не удалось сохранить строки") };
+  const saved = Number(result?.lines_saved ?? 0), problems = Number(result?.problems ?? 0);
+  if (!saved) return { ok: false, message: `ни одна строка не подошла к товарам промо (${problems} не распознано) — смотрите список под расшифровкой` };
+  return { ok: true, message: `Из файла сохранено строк: ${saved}${problems ? `, не распознано: ${problems} — смотрите список под расшифровкой` : ""}. Проверьте строки перед утверждением.` };
+}
+
+export async function importPromoClaimFile(data: FormData) {
+  const claimId = uuid(data, "claim_id");
+  const file = reportFile(data);
+  if (!claimId || !file) redirect(back(data, "Выберите файл расшифровки сети", "error"));
+  const { supabase } = await requireUser();
+  const result = await importFile(supabase, claimId, file);
+  revalidatePath("/trade-spend");
+  redirect(back(data, result.ok ? result.message : `Файл не прочитан: ${result.message}`, result.ok ? "success" : "error"));
 }
 export async function setPromoClaimLine(data: FormData) {
   await run(data, "set_promo_claim_line", {
