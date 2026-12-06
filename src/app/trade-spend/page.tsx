@@ -7,12 +7,13 @@ import { money, percent } from "@/lib/analytics/profitability";
 import { selectAll } from "@/lib/supabase/select-all";
 import {
   CLAIM_FLAGS, CLAIM_STATUS, KIND_LABELS, PAYMENT_STATUS, PERIOD_LABELS, TABS, TERM_STATUS, differenceText, parseTradeParams, periodName, promoVerdict,
-  type AccrualReport, type PaymentKind, type PromoClaim, type PromoResults, type TradeProfitReport,
+  type AccrualReport, type PaymentKind, type TradeAct, type PromoClaim, type PromoResults, type TradeProfitReport,
 } from "@/lib/trade-spend/labels";
 import {
   approvePromoClaim, approveTradePayment, approveTradeTerm, cancelPromoClaim, cancelTradePayment, cancelTradeTerm, createPromoClaim, createTradePayment,
   createTradeTerm, endTradeTerm, markTradePaymentPaid, removePromoClaimLine, setPromoClaimLine,
 } from "./actions";
+import { TradeActsPanel } from "./trade-acts-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -239,7 +240,7 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
     </>);
   }
 
-  const [{ data, error }, { data: currencies }, { data: programs }] = await Promise.all([
+  const [{ data, error }, { data: currencies }, { data: programs }, { data: actsData }] = await Promise.all([
     supabase.from("trade_payments")
       .select("id,customer_id,kind,period_start,period_end,amount,amount_includes_vat,document_number,document_date,note,status,paid_on,payment_reference,cancellation_reason,customer:counterparties!trade_payments_customer_id_fkey(short_name,legal_name),currency:currencies(code),program:commercial_programs(name)")
       .lte("period_start", to).gte("period_end", from).order("period_start", { ascending: false }).order("created_at", { ascending: false }).limit(500),
@@ -247,12 +248,15 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
     can["trade_spend.manage"] ? supabase.from("commercial_programs").select("id,name,version,starts_on,ends_on,customer:counterparties(short_name,legal_name)")
       .eq("kind", "promotion").in("status", ["approved", "ordered"]).order("starts_on", { ascending: false }).limit(200)
       : Promise.resolve({ data: [] as Array<{ id: string; name: string; version: number; starts_on: string; ends_on: string; customer: Party }> }),
+    supabase.rpc("trade_acts_open"),
   ]);
+  const acts = (actsData ?? []) as TradeAct[];
   const payments = (data ?? []) as unknown as Payment[];
   const kzt = (currencies ?? []).find(currency => currency.code === "KZT")?.id;
   return shell(<>{tabs}
     <PeriodFilter action="/trade-spend" from={from} to={to} today={today} keep={keep}/>
     {error && <div className="setup-notice">Не удалось загрузить выплаты. Обновите страницу.</div>}
+    <TradeActsPanel acts={acts} customers={customers} programs={programs ?? []} canManage={Boolean(can["trade_spend.manage"])} hidden={hidden}/>
     {can["trade_spend.manage"] && <section className="panel admin-section"><p className="eyebrow">Счёт, акт или расшифровка сети</p><h2>Новая выплата</h2>
       <form action={createTradePayment} className="reference-form">{hidden}{customerSelect}
         <label>Вид<select name="kind" defaultValue="marketing_payment">{(Object.keys(KIND_LABELS) as PaymentKind[]).map(kind => <option key={kind} value={kind}>{KIND_LABELS[kind]}</option>)}</select></label>
