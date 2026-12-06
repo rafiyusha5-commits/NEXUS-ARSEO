@@ -80,7 +80,7 @@ ARSEO: поставки, документы, склад, заказы, фина�
   [потери по срокам](losses.md).
 - **Продажи и закупки.** [Заказы, FEFO и ОСГ](customer-orders-fefo.md), [отгрузка](customer-order-fulfillment.md),
   [резервы](reservation-replacement.md), [возвраты](customer-returns.md), [прайс и цена клиенту](sales-price-list.md),
-  [промо и спецзаказы](commercial-programs.md), [прогноз](sales-forecasts.md), [автозаказ](kz-replenishment.md),
+  [промо и спецзаказы](commercial-programs.md), [торговые затраты](trade-spend.md), [прогноз](sales-forecasts.md), [автозаказ](kz-replenishment.md),
   [план закупок](purchase-plans.md), [мастер-калькулятор](calculator-master-import.md).
 - **Финансы.** [Расходы и себестоимость](finance-costing.md), [кредиторка, частичные оплаты и авансы](payables.md),
   [дебиторка](receivables.md), [прибыльность](profitability.md), [платёжный календарь](cash-calendar.md).

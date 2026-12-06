@@ -320,6 +320,8 @@ echo "re-applying document migrations (idempotency check)"
 # The voice question (202612050600) replaces agent_finish_run of 202609275400 re-applied above and grants its reserve
 # after the hardening. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612050600_agent_web_speech.sql" >/dev/null
+# Trade spend (202612051000) grants its RPCs after the hardening re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612051000_trade_spend.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"

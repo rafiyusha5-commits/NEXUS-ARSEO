@@ -28,6 +28,7 @@ const navigationGroups: { label: string; items: NavigationItem[] }[] = [
     { label: "Прайс", href: "/sales/prices", key: "price-list" },
     { label: "Возвраты", href: "/sales/returns", key: "customer-returns" },
     { label: "Промо и спецзаказы", href: "/commercial-programs", key: "commercial-programs" },
+    { label: "Торговые затраты", href: "/trade-spend", key: "trade-spend" },
     { label: "Карты ввода товаров", href: "/listing-cards", key: "listing-cards" },
   ] },
   { label: "Логистика", items: [
