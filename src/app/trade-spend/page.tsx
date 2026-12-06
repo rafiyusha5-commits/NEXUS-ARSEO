@@ -7,11 +7,12 @@ import { money, percent } from "@/lib/analytics/profitability";
 import { selectAll } from "@/lib/supabase/select-all";
 import {
   CLAIM_FLAGS, CLAIM_STATUS, KIND_LABELS, PAYMENT_STATUS, PERIOD_LABELS, TABS, TERM_STATUS, differenceText, parseTradeParams, periodName, promoVerdict,
-  type AccrualReport, type PaymentKind, type TradeAct, type PromoClaim, type PromoResults, type TradeProfitReport,
+  type AccrualReport, type PaymentKind, type TradeAct, type PromoClaim, type PromoClaimImport, type PromoResults, type TradeProfitReport,
 } from "@/lib/trade-spend/labels";
+import { IMPORT_PROBLEMS } from "@/lib/promo-claims/chain-report";
 import {
   approvePromoClaim, approveTradePayment, approveTradeTerm, cancelPromoClaim, cancelTradePayment, cancelTradeTerm, createPromoClaim, createTradePayment,
-  createTradeTerm, endTradeTerm, markTradePaymentPaid, removePromoClaimLine, setPromoClaimLine,
+  createTradeTerm, endTradeTerm, importPromoClaimFile, markTradePaymentPaid, removePromoClaimLine, setPromoClaimLine,
 } from "./actions";
 import { TradeActsPanel } from "./trade-acts-panel";
 
@@ -72,6 +73,14 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
     const report = data as PromoResults | null;
     const selected = report?.rows.find(row => row.program_id === params.program) ?? null;
     const claims = selected ? ((await supabase.rpc("promo_claims_of", { p_program_id: selected.program_id })).data ?? []) as PromoClaim[] : [];
+    // The last reading of a file into each claim, with the rows that did not become lines.
+    const imports = new Map<string, PromoClaimImport>();
+    if (claims.length) {
+      const { data: rows } = await supabase.from("promo_claim_imports")
+        .select("id, claim_id, file_name, sheet_name, rows_read, lines_saved, claimed_total, file_total, problems, created_at")
+        .in("claim_id", claims.map(claim => claim.id)).order("created_at", { ascending: false }).limit(200);
+      for (const row of (rows ?? []) as PromoClaimImport[]) if (!imports.has(row.claim_id)) imports.set(row.claim_id, row);
+    }
     const withProgram = <>{hidden}<input type="hidden" name="return_program" value={selected?.program_id ?? ""}/></>;
     const pieces = (value: string | null | undefined) => value == null ? "—" : Number(value).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
     return shell(<>{tabs}
@@ -104,7 +113,7 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
           </tr>)}</tbody>
         </table></div>
         <h3>Расшифровки сети</h3>
-        <p className="form-help">Сеть присылает, сколько штук продала в акцию, и сумму к возмещению. Nexus считает, сколько должно получиться: штуки × скидка строки промо × наша цена сети (средняя по нашим отгрузкам ей этого товара за акцию и 8 недель до неё, с НДС), и сравнивает штуки с тем, что мы ей отгрузили. Утверждённая расшифровка становится акционным бонусом этого промо и ждёт оплаты на вкладке «Выплаты сетям».</p>
+        <p className="form-help">Сеть присылает, сколько штук продала в акцию, и сумму к возмещению. Загрузите её файл Excel (.xlsx) в расшифровку: Nexus найдёт в нём колонки штрих-кода, количества и суммы компенсации (если колонки повторяются по магазинам — берёт группу «Итого»), узнает товары по штрих-коду и сохранит строки; что не узнал — покажет списком. Строки можно и ввести вручную. Nexus считает, сколько должно получиться: штуки × скидка строки промо × наша цена сети (средняя по нашим отгрузкам ей этого товара за акцию и 8 недель до неё, с НДС), и сравнивает штуки с тем, что мы ей отгрузили. Утверждённая расшифровка становится акционным бонусом этого промо и ждёт оплаты на вкладке «Выплаты сетям».</p>
         {claims.map(claim => <article key={claim.id} className="panel admin-section">
           <p><strong>{claim.document_number ?? "Без номера"}</strong>{claim.document_date && <> от {date(claim.document_date)}</>} · {claim.customer} · {CLAIM_STATUS[claim.status]}{claim.payment_status && <> · бонус: {PAYMENT_STATUS[claim.payment_status] ?? claim.payment_status}</>} · заявлено {money(claim.claimed)} ₸</p>
           {claim.cancellation_reason && <p className="form-help">{claim.cancellation_reason}</p>}
@@ -123,6 +132,26 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
               <label>Продано, шт.<input name="quantity_pieces" inputMode="decimal" required/></label>
               <label>Заявлено, ₸<input name="claimed_amount" inputMode="decimal" required/></label>
               <PendingSubmitButton pendingText="…" className="ghost">Сохранить строку</PendingSubmitButton></form>}
+          {claim.status === "draft" && can["trade_spend.manage"] && <form action={importPromoClaimFile} className="reference-form">{withProgram}<input type="hidden" name="claim_id" value={claim.id}/>
+              <label>Файл сети (.xlsx)<input type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required/></label>
+              <PendingSubmitButton pendingText="Читаем файл…" className="ghost">Загрузить файл сети</PendingSubmitButton></form>}
+          {(() => {
+            const last = imports.get(claim.id);
+            if (!last) return null;
+            const fileTotal = last.file_total == null ? null : Number(last.file_total);
+            return <div className="admin-section">
+              <p className="form-help">Последний файл: «{last.file_name}»{last.sheet_name && <>, лист «{last.sheet_name}»</>} · {new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "short", timeStyle: "short" }).format(new Date(last.created_at))} · строк с товарами {last.rows_read}, сохранено {last.lines_saved} на {money(last.claimed_total)} ₸{fileTotal != null && <> · итог в файле {money(fileTotal)} ₸</>}</p>
+              {fileTotal != null && Math.abs(fileTotal - Number(last.claimed_total)) >= 1 && <p className="load-warning-text">Сохранено не всё, что в итоге файла: разница {money(fileTotal - Number(last.claimed_total))} ₸ — смотрите нераспознанные строки.</p>}
+              {last.problems.length > 0 && <div className="import-table-wrap"><table className="import-table">
+                <thead><tr><th>Строка файла</th><th>Штрих-код</th><th>Товар в файле</th><th>Шт.</th><th>Сумма</th><th>Почему не сохранена</th></tr></thead>
+                <tbody>{last.problems.map((problem, index) => <tr key={index} className="has-error">
+                  <td>{problem.row ?? "—"}</td><td>{problem.barcode || "—"}</td><td>{problem.name || "—"}</td>
+                  <td>{problem.quantity ? pieces(problem.quantity) : "—"}</td><td>{problem.amount ? money(problem.amount) : "—"}</td>
+                  <td>{IMPORT_PROBLEMS[problem.reason] ?? problem.reason}</td>
+                </tr>)}</tbody>
+              </table></div>}
+            </div>;
+          })()}
           <div className="trade-actions">
             {claim.status === "draft" && can["trade_spend.approve"] && claim.lines.length > 0 && <form action={approvePromoClaim}>{withProgram}<input type="hidden" name="claim_id" value={claim.id}/><PendingSubmitButton pendingText="…" className="primary">Утвердить на {money(claim.claimed)} ₸</PendingSubmitButton></form>}
             {(claim.status === "draft" ? can["trade_spend.manage"] : claim.status === "approved" && claim.payment_status !== "paid" && can["trade_spend.approve"]) && <form action={cancelPromoClaim} className="inline-form">{withProgram}<input type="hidden" name="claim_id" value={claim.id}/><input name="reason" required minLength={3} maxLength={500} placeholder="Причина отмены" aria-label="Причина отмены"/><PendingSubmitButton pendingText="…" className="ghost">Отменить</PendingSubmitButton></form>}
@@ -134,6 +163,7 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
           <label>Номер расшифровки<input name="document_number" maxLength={100}/></label>
           <label>Дата<input name="document_date" type="date"/></label>
           <label>Примечание<input name="note" maxLength={1000}/></label>
+          <label>Файл сети (.xlsx), можно позже<input type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/></label>
           <PendingSubmitButton pendingText="Создаём…" className="primary">Новая расшифровка</PendingSubmitButton>
         </form>}
       </section>}

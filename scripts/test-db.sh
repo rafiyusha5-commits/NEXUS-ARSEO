@@ -324,6 +324,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612051000_trade_spend.sql" >/dev/null
 # Promotion results (202612051100) grant their RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612051100_promo_results.sql" >/dev/null
+# Reading the chain's report file (202612061000) grants its RPC after the hardening re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612061000_promo_claim_import.sql" >/dev/null
 # Chains' acts read into payments (202612061100) grant their RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612061100_trade_acts.sql" >/dev/null
 
