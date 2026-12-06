@@ -6,7 +6,7 @@ export type TermKind = "retro_bonus" | "data_fee";
 export type PaymentKind = TermKind | "marketing_payment" | "promo_bonus";
 
 export const TABS: Array<[TradeTab, string]> = [
-  ["profit", "Прибыль клиентов"], ["promo", "Итоги промо"], ["accruals", "Начисления"], ["terms", "Условия клиентов"], ["payments", "Выплаты сетям"],
+  ["profit", "Прибыль по клиентам"], ["promo", "Итоги промо"], ["accruals", "Начисления"], ["terms", "Условия клиентов"], ["payments", "Выплаты сетям"],
 ];
 
 export const KIND_LABELS: Record<PaymentKind, string> = {
