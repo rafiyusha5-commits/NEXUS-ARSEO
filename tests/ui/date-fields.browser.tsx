@@ -75,6 +75,16 @@ const kinds: Kind[] = [
       <form className="inline-form" onSubmit={event => event.preventDefault()}><input type="date" name="paid_on" defaultValue="2026-12-01" aria-label="Дата оплаты"/>
         <input name="payment_reference" placeholder="№ платёжки" aria-label="Номер платёжного поручения"/><button className="ghost" type="submit">Оплачено</button></form>
     </div></td></tr></tbody></table></div> },
+  { name: "Строка акта сети: вид, сеть, период и промо", sources: ["src/app/trade-spend/trade-acts-panel.tsx"],
+    body: <form onSubmit={event => event.preventDefault()}><div className="import-table-wrap"><table className="import-table">
+      <thead><tr><th>Строка акта</th><th>Сумма с НДС</th><th>Вид</th><th>Сеть</th><th>Период</th><th>Промо</th></tr></thead>
+      <tbody><tr><td>1. Ретро бонус - февраль, ТОО «Сеть Альфа»</td><td>1 000,00<br/><small>НДС 137,93</small></td>
+        <td><select name="kind_1" aria-label="Вид выплаты" defaultValue="retro_bonus"><option value="retro_bonus">Ретро-бонус</option><option value="skip">Не создавать (уже внесено)</option></select></td>
+        <td><select name="customer_1" aria-label="Сеть"><option>Сеть Альфа</option></select><br/><small>по названию в строке</small></td>
+        <td><input type="date" name="start_1" defaultValue="2026-02-01" aria-label="Период с"/>
+          <input type="date" name="end_1" defaultValue="2026-02-28" aria-label="Период по"/></td>
+        <td><select name="program_1" aria-label="Промо"><option value="">Не относится к промо</option></select></td></tr></tbody>
+    </table></div><button className="primary" type="submit">Создать черновики выплат</button></form> },
   { name: "Склад с телефона: приёмка", sources: ["src/components/mobile-receive-form.tsx"],
     body: <form className="mobile-form" onSubmit={event => event.preventDefault()}><label>Произведён<input name="manufacture_date" type="date"/></label>
       <label>Годен до<input name="expiry_date" type="date" defaultValue="2027-06-15"/></label></form> },
