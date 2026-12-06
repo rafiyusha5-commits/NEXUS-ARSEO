@@ -119,12 +119,13 @@ function readSheet(sheet: Sheet): ChainReportResult | null {
       const quantity = parseAmount(cells[columns.quantity]);
       const amount = parseAmount(cells[columns.amount]);
       const barcode = columns.barcode.map(column => parseBarcode(cells[column])).find(Boolean) ?? null;
-      // The total row of the file: kept to compare with, not a product.
-      if (TOTAL.test(first)) {
-        if (amount !== null && Number.isFinite(amount)) fileTotal = round2(amount);
-        continue;
-      }
       if (!barcode) {
+        // The total row of the file: kept to compare with, not a product. Only a row without a barcode: a product may
+        // be called anything.
+        if (TOTAL.test(first)) {
+          if (amount !== null && Number.isFinite(amount)) fileTotal = round2(amount);
+          continue;
+        }
         const barcodeTexts = columns.barcode.map(column => text(cells[column])).filter(Boolean);
         const codeLike = barcodeTexts.some(value => /\d/.test(value));
         // A total without a label: only an amount in the row.

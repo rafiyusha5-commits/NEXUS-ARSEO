@@ -102,6 +102,14 @@ describe("chain sales report", () => {
     assert.ok(second.ok && second.report.sheet === "Лист2");
   });
 
+  it("does not take a product called like a total for the total row", () => {
+    const rows: Cell[][] = [["Штрих-код", "Товар", "Продано", "Компенсация"], ["4600000000017", "Итого-печенье", 2, 100], ["", "Итого", 2, 100]];
+    const result = readChainReport([{ name: "Лист1", rows }]);
+    assert.ok(result.ok);
+    assert.equal(result.report.rows.length, 1);
+    assert.equal(result.report.fileTotal, 100);
+  });
+
   it("reports unreadable numbers of a product row", () => {
     const rows: Cell[][] = [["Штрих-код", "Товар", "Продано", "Компенсация"], ["4600000000017", "Печенье", "много", 100]];
     const result = readChainReport([{ name: "Лист1", rows }]);

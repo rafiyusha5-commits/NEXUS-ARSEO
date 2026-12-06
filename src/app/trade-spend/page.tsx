@@ -139,7 +139,7 @@ export default async function TradeSpendPage({ searchParams }: { searchParams: P
             if (!last) return null;
             const fileTotal = last.file_total == null ? null : Number(last.file_total);
             return <div className="admin-section">
-              <p className="form-help">Последний файл: «{last.file_name}»{last.sheet_name && <>, лист «{last.sheet_name}»</>} · {date(last.created_at.slice(0, 10))} · строк с товарами {last.rows_read}, сохранено {last.lines_saved} на {money(last.claimed_total)} ₸{fileTotal != null && <> · итог в файле {money(fileTotal)} ₸</>}</p>
+              <p className="form-help">Последний файл: «{last.file_name}»{last.sheet_name && <>, лист «{last.sheet_name}»</>} · {new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "short", timeStyle: "short" }).format(new Date(last.created_at))} · строк с товарами {last.rows_read}, сохранено {last.lines_saved} на {money(last.claimed_total)} ₸{fileTotal != null && <> · итог в файле {money(fileTotal)} ₸</>}</p>
               {fileTotal != null && Math.abs(fileTotal - Number(last.claimed_total)) >= 1 && <p className="load-warning-text">Сохранено не всё, что в итоге файла: разница {money(fileTotal - Number(last.claimed_total))} ₸ — смотрите нераспознанные строки.</p>}
               {last.problems.length > 0 && <div className="import-table-wrap"><table className="import-table">
                 <thead><tr><th>Строка файла</th><th>Штрих-код</th><th>Товар в файле</th><th>Шт.</th><th>Сумма</th><th>Почему не сохранена</th></tr></thead>
