@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
     "/api/shipments/\\[id\\]/sources/extract": ["./src/lib/document-extraction/pdf-text-worker.cjs"],
     "/shipments/\\[id\\]": ["./src/lib/document-extraction/pdf-text-worker.cjs"],
     "/assistant/shipments/\\[id\\]": ["./src/lib/document-extraction/pdf-text-worker.cjs"],
+    // Bank statements as PDF (202612071000) and the chains' acts (202612061100) are read by the same worker.
+    "/finance/bank": ["./src/lib/document-extraction/pdf-text-worker.cjs"],
+    "/trade-spend": ["./src/lib/document-extraction/pdf-text-worker.cjs"],
   },
   async headers() {
     return [
