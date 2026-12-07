@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { readBankStatementPdf, type PdfStatementSummary } from "@/app/finance/bank/actions";
+import { useRouter } from "next/navigation";
+import { importBankOutgoing, readBankStatementPdf, type PdfStatementSummary } from "@/app/finance/bank/actions";
 import { ImportReview } from "@/components/finance/import-review";
 import { decodeStatement, parseBankStatement, type ParsedStatement } from "@/lib/finance/bank-statement";
 import { money } from "@/lib/finance/receivables";
@@ -17,7 +18,12 @@ const isPdf = (file: File) => /\.pdf$/i.test(file.name) || file.type === "applic
 
 // The statement: a file for 1С is read in the browser; a PDF (Alatau City Bank) is read on the server and checked
 // against the bank's totals (202612071000). Only incoming payments go on to the preview; the file itself is not stored.
-export function BankStatementImport({ currencies }: { currencies: string[] }) {
+// Payments out are loaded separately by those who pay (202612071100): Nexus proposes an expense for each, a person confirms.
+export function BankStatementImport({ currencies, canImportIncoming = true, canPay = false }: { currencies: string[]; canImportIncoming?: boolean; canPay?: boolean }) {
+  const router = useRouter();
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [outgoingResult, setOutgoingResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [loadingOutgoing, setLoadingOutgoing] = useState(false);
   const [parsed, setParsed] = useState<ParsedStatement | null>(null);
   const [summary, setSummary] = useState<PdfStatementSummary | null>(null);
   const [file, setFile] = useState<{ name: string; sha: string } | null>(null);
@@ -27,7 +33,8 @@ export function BankStatementImport({ currencies }: { currencies: string[] }) {
   const loadSequence = useRef(0);
   async function load(selected?: File) {
     const sequence = ++loadSequence.current;
-    setParsed(null); setSummary(null); setFile(null); setProblem(""); setCurrency("");
+    setParsed(null); setSummary(null); setFile(null); setProblem(""); setCurrency(""); setOutgoingResult(null);
+    setSelectedFile(selected ?? null);
     if (!selected) return;
     try {
       let result: ParsedStatement, read: { name: string; sha: string }, details: PdfStatementSummary | null = null;
@@ -56,6 +63,21 @@ export function BankStatementImport({ currencies }: { currencies: string[] }) {
       if (sequence === loadSequence.current) setReading(false);
     }
   }
+  async function loadOutgoing() {
+    if (!selectedFile || loadingOutgoing) return;
+    setLoadingOutgoing(true);
+    try {
+      const form = new FormData();
+      form.set("file", selectedFile);
+      const answer = await importBankOutgoing(form);
+      setOutgoingResult(answer);
+      if (answer.ok) router.refresh();
+    } catch {
+      setOutgoingResult({ ok: false, message: "Ответ не получен. Повторите: уже загруженные списания не задвоятся." });
+    } finally {
+      setLoadingOutgoing(false);
+    }
+  }
   const total = (parsed?.incoming ?? []).reduce((sum, payment) => sum + payment.amount, 0);
   const own = (bin: string | null) => Boolean(summary?.ownerBin && bin === summary.ownerBin);
   return <div className="bank-import">
@@ -78,15 +100,21 @@ export function BankStatementImport({ currencies }: { currencies: string[] }) {
         {parsed.incoming.map((payment, index) => <tr key={index}><td>{day(payment.doc_date)}</td><td>{payment.doc_number ?? "—"}</td><td>{payment.payer_name ?? "—"}<br/><small>{payment.payer_bin ? `БИН ${payment.payer_bin}` : ""}{own(payment.payer_bin) ? " · свои счета, не покупатель" : ""}</small></td><td>{money(payment.amount)}</td><td>{payment.purpose ?? "—"}</td></tr>)}
       </tbody></table></div>
       {summary && summary.outgoing.length > 0 && <>
-        <p className="form-help">Списания из выписки ниже прочитаны, но пока не загружаются: разнесение их на расходы и кредиторку — следующий шаг. Оплаты расходов по-прежнему вносятся в «Кредиторке».</p>
+        <p className="form-help">Списания загружаются отдельно. Nexus найдёт получателя по БИН и предложит расход по номеру счёта или акта и сумме; оплата вносится только после того, как вы её подтвердите в списке «Списания» ниже. Списания на свои счета отмечаются сразу.</p>
         <div className="table-wrap"><table className="data-table"><thead><tr><th>Дата</th><th>№</th><th>Получатель</th><th>Сумма</th><th>Назначение</th></tr></thead><tbody>
           {summary.outgoing.map(operation => <tr key={operation.row}><td>{day(operation.postingDate)}</td><td>{operation.docNumber}</td><td>{operation.counterpartyName ?? "—"}<br/><small>{operation.counterpartyBin ? `БИН/ИИН ${operation.counterpartyBin}` : ""}</small></td><td>{money(operation.amount)}</td><td>{operation.purpose ?? "—"}</td></tr>)}
         </tbody></table></div>
+        {canPay && !parsed.problems.length && <button type="button" className="secondary" disabled={loadingOutgoing || outgoingResult?.ok} onClick={loadOutgoing}>
+          {loadingOutgoing ? "Загружаем списания…" : `Загрузить списания (${summary.outgoing.length}) для разнесения`}</button>}
+        {!canPay && <p className="form-help">Загрузить списания может сотрудник с правом оплаты.</p>}
+        {outgoingResult && <p role="status" className={outgoingResult.ok ? "login-success admin-message" : "login-error admin-message"}>{outgoingResult.message}</p>}
       </>}
+      {canImportIncoming && <>
       <div className="inline-form"><label>Валюта счёта<select name="currency" value={currency} onChange={event => setCurrency(event.target.value)}><option value="">Укажите валюту по выписке</option>{currencies.map(code => <option key={code} value={code}>{code}</option>)}</select></label></div>
       {currency && parsed.accounts.length === 1 && parsed.incoming.length > 0 && <ImportReview key={`${file.sha}:${currency}`} payload={{ kind:"bank",file_name:file.name,file_sha256:file.sha,currency,account:parsed.accounts[0],period_from:parsed.periodFrom,period_to:parsed.periodTo,owner_bin:summary?.ownerBin ?? null,rows:parsed.incoming.map(row => ({...row})),problems:parsed.problems }}/ >}
       {parsed.accounts.length === 1 && parsed.incoming.length === 0 && <p className="form-help">Поступлений в выписке нет — загружать в дебиторку нечего.</p>}
       {parsed.accounts.length !== 1 && <p role="alert">Нужна выписка одного счёта и одной валюты. Многосчётный файл не загружается.</p>}
+      </>}
     </>}
   </div>;
 }

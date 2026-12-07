@@ -24,3 +24,11 @@ export async function readBankStatementPdf(): Promise<PdfStatementResult> {
     },
   };
 }
+// Synthetic answer of loading the payments out (202612071100).
+export async function importBankOutgoing(): Promise<{ ok: boolean; message: string }> {
+  return { ok: true, message: "Списаний загружено: 1. Разнесите их ниже — оплата вносится только после подтверждения." };
+}
+// The decisions on a payment out are form actions; here they only record what was sent.
+const sent = (name: string) => async (data: FormData) => { document.getElementById("sent")!.textContent = `${name}:${String(data.get("line_id"))}:${String(data.get("expense_id") ?? data.get("payment_id") ?? data.get("advance_for") ?? data.get("category"))}`; };
+export const payExpenseFromBankLine = sent("pay"), advanceFromBankLine = sent("advance"), linkBankLineToPayment = sent("link"),
+  ignoreBankLine = sent("ignore"), resetBankLine = sent("reset");
