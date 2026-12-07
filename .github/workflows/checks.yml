@@ -270,6 +270,8 @@ jobs:
         run: node scripts/test-folds-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/folds
       - name: Date fields of every kind and the period of reports (synthetic, no external services)
         run: node scripts/test-date-fields-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/dates
+      - name: 'Customers who stopped ordering: list, filters, reasons (synthetic, no external services)'
+        run: node scripts/test-lapsed-customers-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/lapsed-customers
       - name: Executive dashboard tiles on desktop and phone (synthetic, no external services)
         run: node scripts/test-executive-dashboard-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/dashboard
       - name: 'Drive folder reconciliation: search, filters, explicit link (synthetic HTTP)'

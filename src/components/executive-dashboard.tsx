@@ -4,7 +4,7 @@ import Link from "next/link";
 import { foldOpen, type FoldState } from "@/lib/ui/folds";
 import {
   amount, change, day, kzt, percent, tileLevel, tileSource, tileTitle,
-  type DashboardTile, type ErrorTile, type CashTile, type DecisionsTile, type PayablesTile, type ReceivablesTile, type RevenueTile,
+  type DashboardTile, type ErrorTile, type CashTile, type CustomersTile, type DecisionsTile, type PayablesTile, type ReceivablesTile, type RevenueTile,
   type ShelfLifeTile, type ShipmentsTile,
 } from "@/lib/dashboard/executive";
 
@@ -52,6 +52,16 @@ function Receivables({ tile, folds }: Props<ReceivablesTile>) {
     {tile.top.length > 0 && <ol className="executive-list">{tile.top.map(item => <li key={item.customer_id}>
       <Link href={`/finance/receivables/${item.customer_id}`}>{item.customer}</Link>
       <span>{item.amounts.map(a => amount(a.overdue, a.currency)).join(" · ")}{item.days ? ` · ${item.days} дн.` : ""}</span></li>)}</ol>}</> : null}
+  </Frame>;
+}
+
+function Customers({ tile, folds }: Props<CustomersTile>) {
+  const flagged = tile.stopped + tile.late;
+  return <Frame tile={tile} folds={folds} value={flagged ? kzt(tile.month_kzt) : "все заказывают"}
+    note={flagged ? `обычно заказывают в месяц · перестали ${tile.stopped}, задерживаются ${tile.late}` : "все клиенты в своём ритме"}>
+    {tile.top.length > 0 ? <ol className="executive-list">{tile.top.map(item => <li key={item.customer_id}>
+      <Link href={`/counterparties/${item.customer_id}`}>{item.customer}</Link>
+      <span>{item.state === "stopped" ? "перестал" : "задерживается"} · {item.days_since} дн. без заказов{item.usual_days ? `, обычно раз в ${amount(item.usual_days)} дн.` : ""}{item.month_kzt ? ` · ${kzt(item.month_kzt)} в месяц` : ""}</span></li>)}</ol> : null}
   </Frame>;
 }
 
@@ -118,6 +128,7 @@ export function ExecutiveTiles({ tiles, folds }: { tiles: DashboardTile[]; folds
     switch (tile.tile) {
       case "revenue": return <Revenue key={tile.tile} tile={tile} folds={folds}/>;
       case "receivables": return <Receivables key={tile.tile} tile={tile} folds={folds}/>;
+      case "customers": return <Customers key={tile.tile} tile={tile} folds={folds}/>;
       case "payables": return <Payables key={tile.tile} tile={tile} folds={folds}/>;
       case "cash": return <Cash key={tile.tile} tile={tile} folds={folds}/>;
       case "shelf_life": return <ShelfLife key={tile.tile} tile={tile} folds={folds}/>;
