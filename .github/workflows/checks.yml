@@ -272,6 +272,8 @@ jobs:
         run: node scripts/test-date-fields-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/dates
       - name: Executive dashboard tiles on desktop and phone (synthetic, no external services)
         run: node scripts/test-executive-dashboard-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/dashboard
+      - name: 'Assortment: ABC classes and stock that does not sell (synthetic, no external services)'
+        run: node scripts/test-assortment-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/assortment
       - name: 'Drive folder reconciliation: search, filters, explicit link (synthetic HTTP)'
         run: node scripts/test-folder-reconciliation-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/folder-reconciliation
       - name: 'Warehouse from the phone: picking, moves, counts, receiving, labels, regrade (synthetic HTTP)'
