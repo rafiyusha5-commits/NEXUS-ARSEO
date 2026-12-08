@@ -337,6 +337,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071000_bank_statement_pdf.sql" >/dev/null
 # Payments out of bank statements (202612071100) grant their RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071100_bank_outgoing.sql" >/dev/null
+# The trace parameters of the assistant (202612071200) replace agent_clean_tools of 202611210700 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071200_assistant_trade_reports.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"

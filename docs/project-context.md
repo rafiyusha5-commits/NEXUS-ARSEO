@@ -88,7 +88,8 @@ ARSEO: поставки, документы, склад, заказы, фина�
   [прибыльность](profitability.md), [платёжный календарь](cash-calendar.md).
 - **Руководителю.** [Дашборд](executive-dashboard.md) с настройкой плиток на устройстве,
   [операционная аналитика](operational-analytics.md).
-- **Ассистент.** [Веб-ассистент](ai-assistant.md) с отчётами Nexus и [подтверждаемыми командами](assistant-confirmed-operations.md).
+- **Ассистент.** [Веб-ассистент](ai-assistant.md) с отчётами Nexus и [подтверждаемыми командами](assistant-confirmed-operations.md),
+  [контрольные вопросы](assistant-control-questions.md).
 - **Уведомления и контроль.** [Задачи и уведомления](tasks-notifications.md), [Telegram](telegram-notifications.md),
   [мониторинг](system-monitoring.md), [тренировка восстановления](recovery-drill.md).
 - **Доступ.** [Роли и права](roles-permissions.md), [кабинет внешнего клиента](external-client-portal.md),

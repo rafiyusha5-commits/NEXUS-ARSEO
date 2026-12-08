@@ -110,6 +110,64 @@ describe("assistant reports (get_report)", () => {
     assert.deepEqual(REPORTS.find(report => report.key === "executive_dashboard")!.permissions, ["dashboard.executive.view"]);
   });
 
+  it("reads trade spend and promotions with the rights of their screens and fixed argument names (07.12.2026)", async () => {
+    const of = (key: string) => REPORTS.find(report => report.key === key)!;
+    assert.deepEqual(of("trade_profit").permissions, ["trade_spend.view", "reports.view", "prices.purchase.view"], "profit after trade spend is profitability");
+    for (const key of ["trade_accruals", "promo_results", "promo_claims", "trade_acts"]) assert.deepEqual(of(key).permissions, ["trade_spend.view"], key);
+    const calls: { rpc: string; args: Record<string, unknown> }[] = [];
+    await tool.run(ctx(data({ rows: [] }, calls)), { report: "trade_profit", date: "2026-11-01", date_to: "2026-11-30" });
+    await tool.run(ctx(data({ rows: [] }, calls)), { report: "trade_accruals", date: "2026-10-01", date_to: "2026-12-31" });
+    await tool.run(ctx(data({ rows: [] }, calls)), { report: "promo_results", date: "2026-06-01", date_to: "2026-12-07" });
+    await tool.run(ctx(data([], calls)), { report: "trade_acts" });
+    const missing = await tool.run(ctx(data([], calls)), { report: "promo_claims" });
+    assert.match(missing.notes[0], /нужно: program_id/);
+    const noPeriod = await tool.run(ctx(data([], calls)), { report: "trade_profit" });
+    assert.match(noPeriod.notes[0], /нужно: date и date_to/);
+    await tool.run(ctx(data([], calls)), { report: "promo_claims", program_id: PRODUCT });
+    assert.deepEqual(calls, [
+      { rpc: "customer_trade_profitability", args: { p_from: "2026-11-01", p_to: "2026-11-30" } },
+      { rpc: "trade_accruals", args: { p_from: "2026-10-01", p_to: "2026-12-31" } },
+      { rpc: "promo_results", args: { p_from: "2026-06-01", p_to: "2026-12-07" } },
+      { rpc: "trade_acts_open", args: {} },
+      { rpc: "promo_claims_of", args: { p_program_id: PRODUCT } },
+    ]);
+  });
+
+  it("shows the products of a promotion and the lines of a chain's report under what they belong to", async () => {
+    const results = { from: "2026-06-01", to: "2026-12-07", currency: "KZT", profit_visible: true, rows: [
+      { program_id: CUSTOMER, name: "Зимняя акция", customer: "Сеть Синтетика", result: "31785.71", roi_pct: "95.70", finished: true,
+        products: [{ product_id: PRODUCT, product: "FZ-1 · Шоколад", usual_pieces: "14", promo_pieces: "40", extra_pieces: "26" }] },
+      { program_id: "55555555-5555-4555-8555-555555555555", name: "Весенняя акция", customer: "Другая сеть", result: "-100.00", finished: true, products: [] },
+    ] };
+    const result = await tool.run(ctx(data(results)), { report: "promo_results", date: "2026-06-01", date_to: "2026-12-07", query: "зимняя" });
+    assert.deepEqual(result.rows.map(row => row.values.report_part), ["итог", "rows", "rows.products"]);
+    assert.match(String(result.rows[2].values.record_details), /входит в: Зимняя акция[\s\S]*extra_pieces: 26/);
+    assert.equal(result.rows[1].references?.program_id, CUSTOMER, "the promotion's id is a reference for promo_claims");
+    const claims = [{ id: CUSTOMER, document_number: "Р-17", customer: "Сеть Синтетика", status: "draft", claimed: "26000.00",
+      lines: [{ id: PRODUCT, product: "FZ-1 · Шоколад", quantity_pieces: "30", claimed_amount: "26000.00", expected_amount: "25200.00", difference: "800.00", flags: ["claimed_more"] }] }];
+    const claimRows = await tool.run(ctx(data(claims)), { report: "promo_claims", program_id: CUSTOMER });
+    assert.deepEqual(claimRows.rows.map(row => row.values.report_part), ["", ".lines"].map(part => part));
+    assert.match(String(claimRows.rows[1].values.record_details), /входит в: Р-17[\s\S]*difference: 800[\s\S]*flags: claimed_more/);
+    // Reports that are not marked nested keep one row per item.
+    const calendar = await tool.run(ctx(data({ currencies: [{ currency: "KZT", periods: [{ start: "2026-12-07" }] }] })), { report: "cash_calendar" });
+    assert.deepEqual(calendar.rows.map(row => row.values.report_part), ["currencies"]);
+  });
+
+  it("shows amounts the database writes as text, and still hides whole numbers that may be identifiers", async () => {
+    const rows = [{ payee: "ИП Перевозчик", currency: "KZT", rest: "1250000.00", overdue: "-9500.50", pieces: "40.000", tax_id: "880000000035",
+      phone: "87011234567", note: "Счёт 1250000.00 KZT" }];
+    const result = await tool.run(ctx(data(rows)), { report: "payables" });
+    const details = String(result.rows[0].values.record_details);
+    assert.match(details, /rest: 1\s250\s000\n/u, "an amount from 10 000 up reaches the answer (it was hidden before 07.12.2026)");
+    assert.match(details, /overdue: -9\s500,5\n/u);
+    assert.match(details, /pieces: 40\n/);
+    assert.ok(!details.includes("880000000035") && !details.includes("87011234567"), "BIN and phone stay hidden");
+    assert.ok(!details.includes("1250000"), "money in free text stays masked");
+    // From 100 million up in millions: nine digits in a row would be hidden on the way to the model.
+    const large = await tool.run(ctx(data([{ customer: "Сеть", revenue_net: "166968852.12", profit: 275000000 }])), { report: "receivables" });
+    assert.match(String(large.rows[0].values.record_details), /revenue_net: 166,97 млн\nprofit: 275,00 млн/u);
+  });
+
   it("passes the period and group of profitability as fixed argument names", async () => {
     const calls: { rpc: string; args: Record<string, unknown> }[] = [];
     await tool.run(ctx(data({ groups: [] }, calls)), { report: "profitability", group: "customer", date: "2026-11-01", date_to: "2026-11-21" });
