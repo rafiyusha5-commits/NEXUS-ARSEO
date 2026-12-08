@@ -1,7 +1,10 @@
 # Keep source-map-js inside PostCSS's supported range until it requires the patched version.
 # Next 16.4.1 itself requires sharp ^0.35.5, so the former sharp override is no longer needed.
+# exceljs@4.4.0 asks for unzipper ^0.10.11; 0.10.14 has GHSA-2756-j7rr-9464 (Zip Slip, fixed in 0.12.4). exceljs uses it only
+# in the streaming WorkbookReader (Parse, same API in 0.12), which Nexus does not call: docs/security-audit.md, 8 December 2026.
 overrides:
   source-map-js: ^1.2.2
+  unzipper: ^0.12.4
 allowBuilds:
   sharp: false
   unrs-resolver: false

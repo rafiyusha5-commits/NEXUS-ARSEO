@@ -69,9 +69,10 @@ describe("the dependency audit passes only a report it can read in full", () => 
     assert.doesNotMatch(printed, /УСТАРЕЛО/);
   });
 
-  it("blocks glob on any path outside the three of ExcelJS, and another version of it", () => {
+  it("blocks glob on any path outside the two of ExcelJS, and another version of it", () => {
     // GHSA-c6wh-w8c3-cv3g (05.12.2026) is justified for the callers ExcelJS brings, not for glob as such.
-    for (const paths of [[".>glob"], [".>eslint>glob"], [...GLOB_PATHS, ".>some-tool>glob"]]) {
+    // The path through unzipper > fstream > rimraf left with unzipper 0.12 (08.12.2026): it is no longer justified.
+    for (const paths of [[".>glob"], [".>eslint>glob"], [...GLOB_PATHS, ".>some-tool>glob"], [...GLOB_PATHS, ".>exceljs>unzipper>fstream>rimraf>glob"]]) {
       const verdict = evaluateAudit(run(report({ 1251594: globAdvisory({}, paths) }, { moderate: 1 }), 1));
       assert.equal(verdict.ok, false, paths.join(", "));
       assert.match(verdict.lines.join("\n"), /НЕ ДОПУЩЕНО\s+GHSA-c6wh-w8c3-cv3g/);
