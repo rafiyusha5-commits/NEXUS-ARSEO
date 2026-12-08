@@ -6,7 +6,7 @@ import type { ImportPayload, ImportReview as Review } from "@/lib/finance/import
 import { money } from "@/lib/finance/receivables";
 
 const labels = { new: "Новая строка", duplicate: "Ранее загружена", error: "Требуется проверка" };
-const reasons: Record<string,string> = { auto_bin: "точный БИН", auto_order: "номер заказа", exact_name: "точное название", duplicate: "идентификатор операции", unmatched: "не сопоставлен — останется неразнесённым" };
+const reasons: Record<string,string> = { auto_bin: "точный БИН", auto_order: "номер заказа", exact_name: "точное название", duplicate: "идентификатор операции", unmatched: "не сопоставлен — останется неразнесённым", own: "свои счета — будет отмечен «не покупатель»" };
 
 // Mounted with a new key whenever file/date/currency changes: a stale plan cannot confirm a different selection.
 export function ImportReview({ payload }: { payload: ImportPayload }) {

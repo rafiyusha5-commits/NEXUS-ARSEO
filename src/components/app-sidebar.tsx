@@ -57,7 +57,7 @@ const navigationGroups: { label: string; items: NavigationItem[] }[] = [
     { label: "Дебиторка", href: "/finance/receivables", key: "receivables" },
     { label: "Кредиторка", href: "/finance/payables", key: "payables" },
     { label: "Платёжный календарь", href: "/finance/cash", key: "cash" },
-    { label: "Поступления из банка", href: "/finance/bank", key: "bank" },
+    { label: "Банк: выписки", href: "/finance/bank", key: "bank" },
   ] },
   { label: "Документы", items: [
     { label: "Журнал документов", href: "/documents", key: "documents" },

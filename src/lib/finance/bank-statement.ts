@@ -8,7 +8,7 @@
 
 export type BankPayment = {
   operation_id?: string | null;
-  identity_source?: "bank";
+  identity_source?: "bank" | "statement";
   recipient_account?: string;
   rowNumber?: number;
   doc_number: string | null;
