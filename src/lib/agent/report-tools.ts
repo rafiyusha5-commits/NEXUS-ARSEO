@@ -1,6 +1,6 @@
 // Read-only reports of Nexus for the assistant (2026-11-21): the same database functions the screens use — price
-// list, customer conditions and margins, payables, payment calendar, receivables, profitability, document check, daily
-// summary, shelf life risks. Each function checks the employee's permissions itself; the report list, function names and argument
+// list, customer conditions and margins, payables, payment calendar, receivables, profitability, trade spend and promotion
+// results (07.12.2026), document check, daily summary, shelf life risks. Each function checks the employee's permissions itself; the report list, function names and argument
 // names are fixed here and never come from the model. The result is flattened into rows of label–value text.
 import { maskDataText, maskOutgoing } from "./masking.ts";
 import type { AgentTool, ParamSchema, ShipmentRow, ToolField, ToolRow } from "./types.ts";
@@ -15,6 +15,8 @@ export type ReportDefinition = {
   /** Function arguments from the tool parameters; null when a required parameter is missing. */
   args: (params: Params) => Record<string, string | number | null> | null;
   needs: string;
+  /** Rows nested in rows (the products of a promotion, the lines of a chain's report) are shown as rows too. */
+  nested?: boolean;
 };
 
 const id = (params: Params, name: string) => typeof params[name] === "string" ? String(params[name]) : null;
@@ -52,6 +54,23 @@ export const REPORTS: readonly ReportDefinition[] = [
     args: p => required({ p_group: typeof p.group === "string" ? p.group : null, p_from: date(p, "date"), p_to: date(p, "date_to") }, ["p_group", "p_from", "p_to"]), needs: "group (shipment, product, customer); date и date_to — период" },
   { key: "profitability_lines", title: "Прибыльность: строки отгрузок за период", rpc: "profitability_lines", permissions: ["prices.purchase.view", "reports.view"], anyPermissions: [],
     args: p => required({ p_from: date(p, "date"), p_to: date(p, "date_to") }, ["p_from", "p_to"]), needs: "date и date_to — период; query — товар, клиент или поставка" },
+  { key: "trade_profit", title: "Прибыль клиентов после торговых затрат: ретро-бонус, плата за данные, маркетинг, акционные бонусы, маржа до и после",
+    rpc: "customer_trade_profitability", permissions: ["trade_spend.view", "reports.view", "prices.purchase.view"], anyPermissions: [],
+    args: p => required({ p_from: date(p, "date"), p_to: date(p, "date_to") }, ["p_from", "p_to"]), needs: "date и date_to — период; query — клиент" },
+  { key: "trade_accruals", title: "Начисления ретро-бонусов и платы за данные по месяцам и кварталам: оборот, начислено, выставлено сетью, оплачено, разница",
+    rpc: "trade_accruals", permissions: ["trade_spend.view"], anyPermissions: [],
+    args: p => required({ p_from: date(p, "date"), p_to: date(p, "date_to") }, ["p_from", "p_to"]), needs: "date и date_to — период; query — клиент" },
+  { key: "promo_results", title: "Итоги промо: обычные отгрузки за 8 недель до акции, прирост, затраты акции, окупаемость, расшифровки",
+    rpc: "promo_results", permissions: ["trade_spend.view"], anyPermissions: [],
+    args: p => required({ p_from: date(p, "date"), p_to: date(p, "date_to") }, ["p_from", "p_to"]), needs: "date и date_to — период, в который шла акция; query — промо или клиент",
+    nested: true },
+  { key: "promo_claims", title: "Расшифровки сети по промо: заявлено, должно быть по скидке, отгружено сети, расхождения",
+    rpc: "promo_claims_of", permissions: ["trade_spend.view"], anyPermissions: [],
+    args: p => required({ p_program_id: id(p, "program_id") }, ["p_program_id"]), needs: "program_id — промо (из promo_results или search_system programs)",
+    nested: true },
+  { key: "trade_acts", title: "Акты сетей (АВР), загруженные из PDF: строки, найденные сети и промо, что ещё не разнесено в выплаты",
+    rpc: "trade_acts_open", permissions: ["trade_spend.view"], anyPermissions: [],
+    args: () => ({}), needs: "query — сеть или номер акта", nested: true },
   { key: "document_check", title: "Сверка документов поставки: замечания по машинам и документам", rpc: "shipment_document_check", permissions: ["documents.view", "shipments.view"], anyPermissions: [],
     args: p => required({ p_shipment_id: id(p, "shipment_id") }, ["p_shipment_id"]), needs: "shipment_id" },
   { key: "daily_summary", title: "Сводка дня: поставки, заказы, склад, задачи", rpc: "operational_summary", permissions: [], anyPermissions: ["shipments.view", "sales.view", "inventory.view", "tasks.view", "reports.view"],
@@ -76,11 +95,21 @@ export const REPORT_RPCS: ReadonlySet<string> = new Set(REPORTS.map(report => re
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SECRET_KEY = /password|token|secret|passport|driver_document|iin|storage_path|checksum|sha256|account/i;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+// An amount or quantity as the database writes it into a report (numeric::text: «1250000.00», «40.000», «-200000.00»).
+// It is shown as the number it is (07.12.2026): as text, the masking of long digit runs hid every amount from 10 000 up.
+// A whole number in a string (a BIN, IIN, phone or account) has no fractional part and stays masked.
+const DECIMAL_TEXT = /^-?\d{1,13}\.\d{1,3}$/;
+// From 100 million up a number is written in millions («166,97 млн»): nine digits in a row are hidden as a possible
+// identifier on the way to the model (masking.ts), so the full figure would not reach the answer; the screen has it.
+const number = (value: number) => Math.abs(value) >= 100_000_000
+  ? `${new Intl.NumberFormat("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value / 1_000_000)} млн`
+  : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 6 }).format(value);
 
 function text(value: unknown, depth = 0): string | null {
   if (value === null || value === undefined || value === "") return null;
-  if (typeof value === "number") return Number.isFinite(value) ? new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 6 }).format(value) : null;
+  if (typeof value === "number") return Number.isFinite(value) ? number(value) : null;
   if (typeof value === "boolean") return value ? "да" : "нет";
+  if (typeof value === "string" && DECIMAL_TEXT.test(value)) return number(Number(value));
   if (typeof value === "string") return UUID.test(value) ? null : maskDataText(value, 300);
   if (Array.isArray(value)) {
     if (value.every(item => !record(item) && !Array.isArray(item))) return maskDataText(value.map(item => text(item, depth + 1)).filter(Boolean).join(", "), 300) || null;
@@ -99,12 +128,25 @@ function text(value: unknown, depth = 0): string | null {
 
 type Flat = { part: string; fields: [string, unknown][]; references: Record<string, string> };
 
-/** Arrays of objects become rows (one level of nesting); the scalar fields of the top object become a summary row. */
-export function flattenReport(value: unknown): Flat[] {
+// What a nested row belongs to: the first naming field of its parent (07.12.2026: the products of a promotion, the lines
+// of a chain's report). The parent's own identifiers are not repeated.
+const NAMING_FIELDS = ["name", "title", "document_number", "act_number", "customer", "product", "payee", "number"];
+const nameOf = (item: Record<string, unknown>) => {
+  for (const key of NAMING_FIELDS) if (typeof item[key] === "string" && item[key] && !UUID.test(item[key] as string)) return item[key] as string;
+  return null;
+};
+
+/**
+ * Arrays of objects become rows; the scalar fields of the top object become a summary row. With `nested`, arrays of
+ * objects inside a row (the products of a promotion, the lines of a chain's report) become rows right after it, marked
+ * with what they belong to; one level of such nesting. Reports that already give a flat copy (the payment calendar) keep
+ * one row per item.
+ */
+export function flattenReport(value: unknown, nested = false): Flat[] {
   const rows: Flat[] = [];
-  const rowOf = (part: string, item: Record<string, unknown>): Flat => {
+  const rowOf = (part: string, item: Record<string, unknown>, parent: string | null = null): Flat => {
     const references: Record<string, string> = {};
-    const fields: [string, unknown][] = [];
+    const fields: [string, unknown][] = parent ? [["входит в", parent]] : [];
     for (const [key, item2] of Object.entries(item)) {
       if (SECRET_KEY.test(key)) continue;
       if (typeof item2 === "string" && UUID.test(item2)) { if (key === "id" || key.endsWith("_id")) references[key] = item2; continue; }
@@ -114,7 +156,15 @@ export function flattenReport(value: unknown): Flat[] {
   };
   const walk = (node: unknown, part: string, depth: number) => {
     if (Array.isArray(node)) {
-      for (const item of node) if (record(item)) rows.push(rowOf(part, item));
+      for (const item of node) {
+        if (!record(item)) continue;
+        rows.push(rowOf(part, item));
+        if (!nested || depth >= 2) continue;
+        for (const [key, child] of Object.entries(item)) {
+          if (SECRET_KEY.test(key) || !Array.isArray(child)) continue;
+          for (const grandchild of child) if (record(grandchild)) rows.push(rowOf(`${part}.${key}`, grandchild, nameOf(item)));
+        }
+      }
       return;
     }
     if (!record(node)) return;
@@ -141,6 +191,7 @@ const params: Record<string, ParamSchema> = {
   product_id: { type: "uuid", optional: true, description: "Товар (из поиска search_system products)" },
   customer_id: { type: "uuid", optional: true, description: "Клиент (counterparties)" },
   counterparty_id: { type: "uuid", optional: true, description: "Получатель платежей для payables_payee" },
+  program_id: { type: "uuid", optional: true, description: "Промо для promo_claims (из promo_results или search_system programs)" },
   sale_id: { type: "uuid", optional: true, description: "Заказ покупателя" },
   shipment_id: { type: "uuid", optional: true, description: "Поставка" },
   group: { type: "enum", values: ["shipment", "product", "customer", "reason", "brand", "warehouse", "month", "bucket", "supplier"], optional: true,
@@ -169,7 +220,7 @@ const getReport: AgentTool = {
     if (!args) return { rows: [], total: 0, truncated: false, notes: [`Для отчёта «${report.title}» нужно: ${report.needs}.`] };
     const value = await ctx.data.readReport(report.rpc, args, ctx.signal);
     const term = typeof input.query === "string" ? input.query.toLowerCase() : "";
-    const all = flattenReport(value).filter(row => row.fields.some(([, field]) => text(field) !== null))
+    const all = flattenReport(value, report.nested).filter(row => row.fields.some(([, field]) => text(field) !== null))
       .map(row => ({ row, text: details(row) }))
       .filter(item => !term || item.text.toLowerCase().includes(term) || item.row.part === "итог");
     const offset = Number(input.offset ?? 0), limit = Number(input.limit ?? 20);
