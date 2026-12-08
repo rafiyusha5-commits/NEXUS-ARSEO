@@ -41,6 +41,11 @@
 | purchase_lines | Расчёт потребности и позиции закупок | purchase_plans.view, purchase_plans.detail |  |
 | programs | Коммерческие программы и акции | commercial_programs.view |  |
 | program_lines | Товары и условия коммерческой программы | commercial_programs.view, commercial_programs.detail |  |
+| trade_terms | Торговые условия клиентов: ретро-бонус и плата за данные — процент, период, договор | trade_spend.view |  |
+| trade_payments | Выплаты сетям: ретро-бонус, плата за данные, маркетинг, акционные бонусы — суммы, статусы, оплата | trade_spend.view |  |
+| promo_claims | Расшифровки сетей по промо: номер, дата, статус, бонус | trade_spend.view |  |
+| promo_claim_lines | Строки расшифровок сетей: товар, продано штук, заявленная сумма | trade_spend.view |  |
+| trade_acts | Акты сетей (АВР): исполнитель, номер, дата, суммы, статус разнесения | trade_spend.view |  |
 | expenses | Расходы и платежи | finance.view |  |
 | cost_calculations | Расчёты себестоимости | prices.purchase.view | costing.view, costing.view_assigned |
 | cost_items | Себестоимость товара в расчёте | prices.purchase.view | costing.view, costing.view_assigned |
@@ -112,6 +117,11 @@
 | credit_check | Кредитная проверка заказа: лимит, просрочка, отсрочка | `customer_credit_check` | sales.view |
 | profitability | Прибыльность по поставкам, товарам или клиентам | `profitability_report` | prices.purchase.view, reports.view |
 | profitability_lines | Прибыльность: строки отгрузок за период | `profitability_lines` | prices.purchase.view, reports.view |
+| trade_profit | Прибыль клиентов после торговых затрат, маржа до и после | `customer_trade_profitability` | trade_spend.view, reports.view, prices.purchase.view |
+| trade_accruals | Начисления ретро-бонусов и платы за данные: оборот, начислено, выставлено, оплачено, разница | `trade_accruals` | trade_spend.view |
+| promo_results | Итоги промо: прирост против 8 недель до акции, затраты, окупаемость (прибыль — только с правами «Прибыльности») | `promo_results` | trade_spend.view |
+| promo_claims | Расшифровки сети по промо со строками и пометками расхождений | `promo_claims_of` | trade_spend.view |
+| trade_acts | Акты сетей, загруженные из PDF, и их строки | `trade_acts_open` | trade_spend.view |
 | document_check | Сверка документов поставки: замечания по машинам и документам | `shipment_document_check` | documents.view, shipments.view |
 | daily_summary | Сводка дня: поставки, заказы, склад, задачи | `operational_summary` | одно из: shipments.view, sales.view, inventory.view, tasks.view, reports.view |
 | shelf_life_risks | Сроки годности под риском | `shelf_life_risks` | inventory.view, products.view |

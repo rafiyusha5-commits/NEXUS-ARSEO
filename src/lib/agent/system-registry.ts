@@ -1035,6 +1035,160 @@ export const SYSTEM_SECTIONS: readonly SystemSection[] = [
     "idColumn": "id"
   },
   {
+    "key": "trade_terms",
+    "title": "Торговые условия клиентов: ретро-бонус и плата за данные — процент, период, договор",
+    "table": "customer_trade_terms",
+    "permissions": [
+      "trade_spend.view"
+    ],
+    "columns": [
+      "id",
+      "customer_id",
+      "kind",
+      "percent",
+      "period",
+      "valid_from",
+      "valid_to",
+      "contract_reference",
+      "note",
+      "status",
+      "approved_at",
+      "cancellation_reason"
+    ],
+    "search": [
+      "contract_reference",
+      "note"
+    ],
+    "date": "valid_from",
+    "parent": "customer_id",
+    "path": "/trade-spend?tab=terms",
+    "anyPermissions": [],
+    "rpc": null,
+    "idColumn": "id"
+  },
+  {
+    "key": "trade_payments",
+    "title": "Выплаты сетям: ретро-бонус, плата за данные, маркетинг, акционные бонусы — суммы, статусы, оплата",
+    "table": "trade_payments",
+    "permissions": [
+      "trade_spend.view"
+    ],
+    "columns": [
+      "id",
+      "customer_id",
+      "kind",
+      "period_start",
+      "period_end",
+      "amount",
+      "currency_id",
+      "amount_includes_vat",
+      "commercial_program_id",
+      "document_number",
+      "document_date",
+      "note",
+      "status",
+      "approved_at",
+      "paid_on",
+      "payment_reference",
+      "cancellation_reason"
+    ],
+    "search": [
+      "document_number",
+      "note",
+      "payment_reference"
+    ],
+    "date": "period_end",
+    "parent": "customer_id",
+    "path": "/trade-spend?tab=payments",
+    "anyPermissions": [],
+    "rpc": null,
+    "idColumn": "id"
+  },
+  {
+    "key": "promo_claims",
+    "title": "Расшифровки сетей по промо: номер, дата, статус, бонус",
+    "table": "promo_claims",
+    "permissions": [
+      "trade_spend.view"
+    ],
+    "columns": [
+      "id",
+      "commercial_program_id",
+      "customer_id",
+      "document_number",
+      "document_date",
+      "note",
+      "status",
+      "trade_payment_id",
+      "approved_at",
+      "cancellation_reason"
+    ],
+    "search": [
+      "document_number",
+      "note"
+    ],
+    "date": "document_date",
+    "parent": "commercial_program_id",
+    "path": "/trade-spend?tab=promo",
+    "anyPermissions": [],
+    "rpc": null,
+    "idColumn": "id"
+  },
+  {
+    "key": "promo_claim_lines",
+    "title": "Строки расшифровок сетей: товар, продано штук, заявленная сумма",
+    "table": "promo_claim_lines",
+    "permissions": [
+      "trade_spend.view"
+    ],
+    "columns": [
+      "id",
+      "claim_id",
+      "product_id",
+      "quantity_pieces",
+      "claimed_amount"
+    ],
+    "search": [],
+    "date": "",
+    "parent": "claim_id",
+    "path": "/trade-spend?tab=promo",
+    "anyPermissions": [],
+    "rpc": null,
+    "idColumn": "id"
+  },
+  {
+    "key": "trade_acts",
+    "title": "Акты сетей (АВР): исполнитель, номер, дата, суммы, статус разнесения",
+    "table": "trade_acts",
+    "permissions": [
+      "trade_spend.view"
+    ],
+    "columns": [
+      "id",
+      "executor_name",
+      "executor_id",
+      "act_number",
+      "act_date",
+      "contract",
+      "total",
+      "vat_total",
+      "status",
+      "dismissal_reason",
+      "created_at"
+    ],
+    "search": [
+      "act_number",
+      "executor_name",
+      "contract"
+    ],
+    "date": "act_date",
+    "parent": "executor_id",
+    "path": "/trade-spend?tab=payments",
+    "anyPermissions": [],
+    "rpc": null,
+    "idColumn": "id"
+  },
+  {
     "key": "expenses",
     "title": "Расходы и платежи",
     "table": "expenses",
