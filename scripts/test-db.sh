@@ -328,6 +328,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612061000_promo_claim_import.sql" >/dev/null
 # Chains' acts read into payments (202612061100) grant their RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612061100_trade_acts.sql" >/dev/null
+# Conducting a past draft as a historical sale (202612070100) grants its RPC after the hardening re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612070100_draft_to_historical_sale.sql" >/dev/null
 # The trace parameters of the assistant (202612071200) replace agent_clean_tools of 202611210700 re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071200_assistant_trade_reports.sql" >/dev/null
 
