@@ -196,3 +196,26 @@ ExcelJS подключает `archiver` только в потоковом `Work
 проверяет сами основания: где ExcelJS подключает `archiver` и `unzipper`, что проект не использует потоковые режимы и
 эти пакеты напрямую, что `file.expand` не вызывается, что `rimraf` не передаёт `ignore`. Пересмотреть при обновлении
 `exceljs`. Действующих исключений теперь два: `uuid` и `glob`, оба через `exceljs`.
+
+### 8 декабря 2026: GHSA-2756-j7rr-9464 и unzipper 0.10.14
+
+CI (задание `audit`) нашёл новую advisory для `unzipper` `<=0.12.3` (высокая): Zip Slip, запись файла вне папки
+распаковки, потому что проверка пути сравнивает только начало строки (`extractPath.indexOf(opts.path)`), и соседняя
+папка с тем же префиксом её проходит. Зависимости проекта не менялись: advisory опубликована 08.12.2026, задание упало
+на всех открытых PR. Установлена одна версия `unzipper` 0.10.14 на одном пути `.>exceljs>unzipper`.
+
+- Уязвима только распаковка на диск: `unzipper.Extract` (`lib/extract.js`) и `unzipper.Open.*().extract`
+  (`lib/Open/directory.js`). Проверка пути есть только там.
+- ExcelJS подключает `unzipper` только в потоковом `WorkbookReader` (`lib/stream/xlsx/workbook-reader.js`) и вызывает
+  только `unzip.Parse({ forceStream: true })`: разбор потока в памяти, без записи файлов.
+- Проект `WorkbookReader` не использует и `unzipper` напрямую не вызывает. Книги читаются через
+  `workbook.xlsx.load` (JSZip) в `src/lib/document-extraction/text.ts`, `src/lib/promo-claims/read-workbook.ts` и
+  `src/lib/google/catalog-text-worker.cjs`.
+
+Исправленная версия — 0.12.4. Но для 0.x это мажорное изменение, а `exceljs` 4.4.0 объявляет `^0.10.11`; принудительная
+замена через override подменила бы код потокового чтения ExcelJS без проверки. Решение: узкое исключение в
+`scripts/audit-policy.mts` только для GHSA-2756-j7rr-9464, `unzipper` 0.10.14 и пути `.>exceljs>unzipper`. Другой путь или
+версия блокируются (`tests/scripts/audit-policy.test.ts`). Регрессия `tests/scripts/unzipper-advisory.test.ts` проверяет
+сами основания: проверка пути есть только в распаковке на диск, ExcelJS только разбирает поток, проект не использует
+потоковое чтение и `unzipper` напрямую. Пересмотреть при обновлении `exceljs`. Действующих исключений три: `uuid`, `glob`
+и `unzipper`, все через `exceljs`.

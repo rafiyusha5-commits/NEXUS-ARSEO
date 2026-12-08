@@ -34,6 +34,19 @@ const globAdvisory = (overrides: Json = {}, paths: readonly string[] = GLOB_PATH
   ...overrides,
 });
 
+const unzipperException = JUSTIFIED.find(entry => entry.advisory === "GHSA-2756-j7rr-9464")!;
+const unzipperAdvisory = (overrides: Json = {}, paths: readonly string[] = unzipperException.paths): Json => ({
+  github_advisory_id: unzipperException.advisory,
+  module_name: "unzipper",
+  severity: "high",
+  title: "unzipper: Zip Slip Arbitrary File Write via Sibling-Prefix Path Validation Bypass",
+  url: `https://github.com/advisories/${unzipperException.advisory}`,
+  vulnerable_versions: "<=0.12.3",
+  patched_versions: ">=0.12.4",
+  findings: [{ version: "0.10.14", paths: [...paths] }],
+  ...overrides,
+});
+
 const report = (advisories: Json = {}, counts: Json = {}): Json => ({
   advisories,
   metadata: {
@@ -58,12 +71,13 @@ describe("the dependency audit passes only a report it can read in full", () => 
   });
 
   it("accepts the justified findings, although pnpm exits non-zero for them", () => {
-    const verdict = evaluateAudit(run(report({ 1119441: advisory(), 1251594: globAdvisory() }, { moderate: 2 }), 1));
+    const verdict = evaluateAudit(run(report({ 1119441: advisory(), 1251594: globAdvisory(), 1252001: unzipperAdvisory() }, { moderate: 2, high: 1 }), 1));
     assert.equal(verdict.ok, true);
     const printed = verdict.lines.join("\n");
     assert.match(printed, /ОБОСНОВАНО\s+GHSA-w5hq-g745-h8pq\s+uuid@8\.3\.2/);
     assert.match(printed, /ОБОСНОВАНО\s+GHSA-c6wh-w8c3-cv3g\s+glob@7\.2\.3/);
-    assert.match(printed, /обоснованных исключений 2/);
+    assert.match(printed, /ОБОСНОВАНО\s+GHSA-2756-j7rr-9464\s+unzipper@0\.10\.14/);
+    assert.match(printed, /обоснованных исключений 3/);
     assert.doesNotMatch(printed, /НЕ ДОПУЩЕНО/);
     // Every exception of the policy matched, so none is reported as stale.
     assert.doesNotMatch(printed, /УСТАРЕЛО/);
@@ -78,6 +92,17 @@ describe("the dependency audit passes only a report it can read in full", () => 
     }
     const newer = globAdvisory({ findings: [{ version: "10.4.5", paths: [GLOB_PATHS[0]] }] });
     assert.equal(evaluateAudit(run(report({ 1251594: newer }, { moderate: 1 }), 1)).ok, false);
+  });
+
+  it("blocks unzipper on any path but the one of ExcelJS, and another version of it", () => {
+    // GHSA-2756-j7rr-9464 (08.12.2026) is justified because ExcelJS only parses a stream, not for unzipper as such.
+    for (const paths of [[".>unzipper"], [".>some-tool>unzipper"], [".>exceljs>unzipper", ".>some-tool>unzipper"]]) {
+      const verdict = evaluateAudit(run(report({ 1252001: unzipperAdvisory({}, paths) }, { high: 1 }), 1));
+      assert.equal(verdict.ok, false, paths.join(", "));
+      assert.match(verdict.lines.join("\n"), /НЕ ДОПУЩЕНО\s+GHSA-2756-j7rr-9464/);
+    }
+    const newer = unzipperAdvisory({ findings: [{ version: "0.12.3", paths: [".>exceljs>unzipper"] }] });
+    assert.equal(evaluateAudit(run(report({ 1252001: newer }, { high: 1 }), 1)).ok, false);
   });
 });
 

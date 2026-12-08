@@ -48,6 +48,18 @@ export const JUSTIFIED: readonly Justification[] = [
       "проект читает книги через workbook.xlsx.load (JSZip). Исправление — мажорная 14.0.6, а rimraf@2 " +
       "вызывает glob с обратным вызовом. Обоснование: docs/security-audit.md, 5 декабря 2026.",
   },
+  {
+    advisory: "GHSA-2756-j7rr-9464",
+    module: "unzipper",
+    versions: ["0.10.14"],
+    paths: [".>exceljs>unzipper"],
+    reason:
+      "Zip Slip: уязвима только распаковка на диск (unzipper.Extract и Open….extract, проверка пути в lib/extract.js и " +
+      "lib/Open/directory.js). exceljs " +
+      "подключает unzipper лишь в потоковом WorkbookReader и вызывает только unzipper.Parse — разбор потока в памяти, " +
+      "без записи файлов; проект WorkbookReader не использует и читает книги через workbook.xlsx.load (JSZip). " +
+      "Исправление — 0.12.4, а exceljs@4.4.0 объявляет ^0.10.11. Обоснование: docs/security-audit.md, 8 декабря 2026.",
+  },
 ];
 
 /** Raw result of running the audit command. `status` is null when the process never ran or was killed. */
