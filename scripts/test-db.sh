@@ -330,6 +330,10 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612061100_trade_acts.sql" >/dev/null
 # Conducting a past draft as a historical sale (202612070100) grants its RPC after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612070100_draft_to_historical_sale.sql" >/dev/null
+# Bank statements as PDF (202612071000) patch the import plan and confirmation of 9600/9800 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071000_bank_statement_pdf.sql" >/dev/null
+# Payments out of bank statements (202612071100) grant their RPCs after the hardening re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071100_bank_outgoing.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
