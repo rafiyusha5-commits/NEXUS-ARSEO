@@ -4,17 +4,16 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 
-// GHSA-c6wh-w8c3-cv3g (glob <=14.0.5, 05.12.2026) is justified in scripts/audit-policy.mts for the three paths ExcelJS
-// brings, because no caller on them passes `ignore` and the project does not reach them. These checks keep the reasons
-// true: if one of them stops holding, the exception has to be decided again (docs/security-audit.md, 5 декабря 2026).
+// GHSA-c6wh-w8c3-cv3g (glob <=14.0.5, 05.12.2026) is justified in scripts/audit-policy.mts for the two paths ExcelJS
+// brings through archiver, because no caller on them passes `ignore` and the project does not reach them. These checks
+// keep the reasons true: if one of them stops holding, the exception has to be decided again (docs/security-audit.md,
+// 5 and 8 декабря 2026). The third path, unzipper > fstream > rimraf, left with unzipper 0.12 on 08.12.2026.
 const root = join(import.meta.dirname, "../..");
 const requireFrom = (from: string) => createRequire(join(from, "package.json"));
 const packageDir = (name: string, from: string) => dirname(requireFrom(from).resolve(`${name}/package.json`));
 const exceljs = packageDir("exceljs", root);
 const archiver = packageDir("archiver", exceljs);
 const unzipper = packageDir("unzipper", exceljs);
-const fstream = packageDir("fstream", unzipper);
-const rimraf = packageDir("rimraf", fstream);
 const zipStream = packageDir("zip-stream", archiver);
 
 function files(dir: string, test: (path: string) => boolean): string[] {
@@ -49,13 +48,8 @@ describe("GHSA-c6wh-w8c3-cv3g: glob on the paths of ExcelJS", () => {
     }
   });
 
-  it("is called by rimraf without `ignore`, and fstream passes rimraf no options", () => {
-    const text = readFileSync(join(rimraf, "rimraf.js"), "utf8");
-    assert.match(text, /var defaultGlobOpts = \{\s*nosort: true,\s*silent: true\s*\}/);
-    assert.doesNotMatch(text, /ignore/);
-    for (const name of ["writer.js", "link-writer.js"]) {
-      const calls = [...readFileSync(join(fstream, "lib", name), "utf8").matchAll(/rimraf\(([^,]+),\s*function/g)];
-      assert.ok(calls.length > 0, name);
-    }
+  it("is no longer reached through unzipper: it brings neither fstream nor rimraf nor glob", () => {
+    const manifest = JSON.parse(readFileSync(join(unzipper, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
+    for (const name of ["fstream", "rimraf", "glob"]) assert.equal(manifest.dependencies?.[name], undefined, name);
   });
 });

@@ -1,5 +1,6 @@
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { AdminOrderDateCorrection } from "@/components/sales/admin-order-date-correction";
+import { DraftToHistoricalSale } from "@/components/sales/draft-to-historical-sale";
 import { WorkflowHelp } from "@/components/workflow-help";
 import { linkedDocuments, LinkedDocuments } from "@/components/documents/linked-documents";
 import Link from "next/link";
@@ -84,6 +85,7 @@ export default async function SalePage({
   const canFulfill = canMutate && ["sales.manage", "inventory.move"].every(code => (fulfillmentPermissions ?? []).includes(code));
   // What the shipment would stop at, all at once (customer_order_shipping_blockers); only a confirmed order has it.
   const { data: blockers, error: blockersError } = sale.status === "confirmed" ? await supabase.rpc("customer_order_shipping_blockers", { p_sale_id: id }) : { data: [], error: null };
+  const { data: conversion } = sale.historical_shipment_date ? await supabase.from("sale_historical_conversions").select("previous_sale_date,converted_at,reference,reason,converted_by,actor:profiles(full_name)").eq("sale_id", id).maybeSingle() : { data: null };
   const { data: dateChanges } = await supabase.from("sale_shipment_date_changes").select("id,previous_date,new_date,reason,changed_at,change_kind,changed_by,actor:profiles(full_name)").eq("sale_id", id).order("changed_at", { ascending: false });
   const canReschedule = !sale.historical_shipment_date && ["draft", "reserved", "confirmed"].includes(sale.status) && ["sales.view", "sales.manage"].every(code => (fulfillmentPermissions ?? []).includes(code));
   const businessToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date());
@@ -109,6 +111,8 @@ export default async function SalePage({
       .filter((reservation: { status: string }) => ["active", "fulfilled"].includes(reservation.status))
       .map((reservation: Record<string, unknown>) => ({ ...reservation, item })),
   );
+  // A past ordinary draft whose goods already left: conducted on its own date (202612070100).
+  const canConvert = canBackdate === true && sale.status === "draft" && !sale.historical_shipment_date && !activeReservations.length && sale.planned_shipment_date < businessToday;
   const lowShelf = activeReservations.some((reservation) =>
     reservation.item.required_shelf_life_pct != null && Number(reservation.remaining_shelf_life_pct) < Number(reservation.item.required_shelf_life_pct),
   );
@@ -139,7 +143,8 @@ export default async function SalePage({
     }),
     ...(preparationReturns ?? []).map(event => ({ at: event.created_at as string, title: "Заказ возвращён к подготовке", detail: event.reason as string })),
     ...(dateChanges ?? []).map(event => ({ at: event.changed_at as string, title: `${event.change_kind === "admin_correction" ? "Дата исправлена администратором" : "Отгрузка перенесена"}: ${formatDate(event.previous_date)} → ${formatDate(event.new_date)}`, detail: `${event.reason}. Сотрудник: ${one(event.actor)?.full_name ?? event.changed_by ?? "—"}` })),
-    { at: sale.created_at as string, title: sale.historical_shipment_date ? "Внесена историческая продажа" : "Заказ создан", detail: sale.historical_shipment_date ? `${sale.sale_number} · отгрузка ${formatDate(sale.historical_shipment_date)} · ${sale.historical_reference} · ${sale.historical_reason}` : sale.sale_number as string },
+    ...(conversion ? [{ at: conversion.converted_at as string, title: `Черновик проведён задним числом: отгрузка ${formatDate(sale.historical_shipment_date)}`, detail: `${conversion.reference} · ${conversion.reason}. Дата заказа была ${formatDate(conversion.previous_sale_date)}. Сотрудник: ${one(conversion.actor)?.full_name ?? conversion.converted_by}` }] : []),
+    { at: sale.created_at as string, title: sale.historical_shipment_date && !conversion ? "Внесена историческая продажа" : "Заказ создан", detail: sale.historical_shipment_date && !conversion ? `${sale.sale_number} · отгрузка ${formatDate(sale.historical_shipment_date)} · ${sale.historical_reference} · ${sale.historical_reason}` : sale.sale_number as string },
     ...(sale.confirmed_at ? [{ at: sale.confirmed_at as string, title: "Заказ подтверждён", detail: "Резервы проверены" }] : []),
     ...(sale.shipped_at ? [{ at: (sale.shipped_recorded_at ?? sale.shipped_at) as string, title: sale.historical_shipment_date ? "Проведена историческая продажа" : "Заказ отгружен", detail: sale.historical_shipment_date ? `Фактическая дата: ${formatDate(sale.historical_shipment_date)}. Зарезервированные партии списаны; время записи сохранено отдельно.` : "Зарезервированные партии списаны, движения записаны" }] : []),
     ...(sale.cancelled_at ? [{ at: sale.cancelled_at as string, title: "Заказ отменён", detail: sale.cancellation_reason || "Причина не указана" }] : []),
@@ -166,7 +171,7 @@ export default async function SalePage({
     <WorkflowHelp section="sales"/>
     {notices.error && <div className="login-error admin-message">{notices.error}</div>}
     {notices.success && <div className="login-success admin-message">{notices.success}</div>}
-    {sale.historical_shipment_date && <section className="panel admin-section"><p className="eyebrow">Историческая продажа · только администратор</p><h2>Отгрузка {formatDate(sale.historical_shipment_date)}</h2><p>{sale.historical_reference}</p><p>Причина: {sale.historical_reason}</p><p className="form-help">Внесено: {formatDateTime(sale.created_at)}. {sale.shipped_recorded_at && `Проведено в Nexus: ${formatDateTime(sale.shipped_recorded_at)}.`} ОСГ проверяется на фактическую дату отгрузки; действуют проверки остатков, блокировки партий и гарантийных писем. Изменить дату и основание нельзя — ошибочный черновик следует отменить и создать заново.</p></section>}
+    {sale.historical_shipment_date && <section className="panel admin-section"><p className="eyebrow">Историческая продажа · только администратор</p><h2>Отгрузка {formatDate(sale.historical_shipment_date)}</h2><p>{sale.historical_reference}</p><p>Причина: {sale.historical_reason}</p><p className="form-help">Внесено: {formatDateTime(sale.created_at)}. {conversion && `Проведено задним числом из черновика: ${formatDateTime(conversion.converted_at)}. `}{sale.shipped_recorded_at && `Проведено в Nexus: ${formatDateTime(sale.shipped_recorded_at)}.`} ОСГ проверяется на фактическую дату отгрузки; действуют проверки остатков, блокировки партий и гарантийных писем. Изменить дату и основание нельзя — ошибочный черновик следует отменить и создать заново.</p></section>}
     <KeyFigures label="Ключевые цифры заказа" items={[
       { label: "Клиент", value: customer?.short_name || customer?.legal_name || "—", note: `ОСГ клиента: ${customer?.min_remaining_shelf_life_pct == null ? "не задано" : `${customer.min_remaining_shelf_life_pct}%`}` },
       { label: "План отгрузки", value: formatDate(sale.planned_shipment_date), note: `${warehouse?.code ?? ""} · ${localName(warehouse?.name)}` },
@@ -175,6 +180,7 @@ export default async function SalePage({
       { label: "Контроль ОСГ", value: lowShelf ? "нужно письмо" : "в норме", note: "по резервам", tone: lowShelf && open ? "warning" : undefined },
     ]}/>
     {sale.status === "cancelled" && <p className="fold-notice fold-notice-danger"><strong>Заказ отменён.</strong> {sale.cancellation_reason || "Причина не указана."}</p>}
+    {canConvert && <p className="fold-notice fold-notice-warning"><strong>Плановая дата отгрузки {formatDate(sale.planned_shipment_date)} прошла.</strong> Если товар уже уехал, проведите заказ задним числом во вкладке «Отгрузка».</p>}
     {open && unpriced > 0 && <p className="fold-notice fold-notice-warning"><strong>Позиций без цены: {unpriced}.</strong> Подтвердить заказ нельзя, пока у каждой позиции нет цены — во вкладке «Товары».</p>}
     {open && lowShelf && <p className="fold-notice fold-notice-warning"><strong>ОСГ ниже требования клиента.</strong> Для отгрузки нужно гарантийное письмо — во вкладке «Документы».</p>}
     <OperationTabs ariaLabel="Разделы заказа покупателя" activeTab={notices.tab} defaultTab="main" tools={mainTab && canDecide ? <FoldControls/> : undefined} tabs={[
@@ -208,6 +214,7 @@ export default async function SalePage({
         {sale.status === "confirmed" && canReturnToPreparation && <form action={returnCustomerOrderToPreparation} className="inline-action"><input type="hidden" name="sale_id" value={id}/><p className="form-help">Если партия заблокирована, просрочена или ОСГ снизился, верните заказ к подготовке. Номер, товары и резервы сохранятся. Действующие гарантийные письма будут отменены с сохранением истории; после проверки потребуется новое подтверждение заказа.</p><input name="reason" required maxLength={500} aria-label="Причина возврата к подготовке" placeholder="Причина возврата к подготовке"/><PendingSubmitButton pendingText="Выполняем…" className="secondary" type="submit">Вернуть к подготовке</PendingSubmitButton></form>}
         {sale.status === "confirmed" && canReplace && <ReservationReplacement saleId={id}/>}
         {sale.status === "confirmed" && canFulfill && <form action={fulfillCustomerOrder}><input type="hidden" name="sale_id" value={id}/><p className="form-help">Будут списаны все зарезервированные партии заказа. Требуются права управления продажами и складского движения.</p><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Отгрузить заказ полностью</PendingSubmitButton></form>}
+        {canConvert && <DraftToHistoricalSale saleId={id} plannedDate={sale.planned_shipment_date} plannedLabel={formatDate(sale.planned_shipment_date)} requestId={crypto.randomUUID()}/>}
         {canCorrectDate === true && sale.status === "draft" && !sale.historical_shipment_date && !activeReservations.length && <AdminOrderDateCorrection saleId={id} currentDate={sale.planned_shipment_date} orderDate={sale.sale_date} today={businessToday} requestId={crypto.randomUUID()}/>}
         {sale.status === "shipped" && <p className="form-help">Отгрузка выполнена {sale.historical_shipment_date ? formatDate(sale.historical_shipment_date) : formatDateTime(sale.shipped_at)}. <Link href="/inventory/movements">Журнал складских движений</Link></p>}
         {sale.status === "shipped" && (items ?? []).flatMap(item => (item.reservations ?? [])

@@ -38,15 +38,14 @@ export const JUSTIFIED: readonly Justification[] = [
     paths: [
       ".>exceljs>archiver>archiver-utils>glob",
       ".>exceljs>archiver>zip-stream>archiver-utils>glob",
-      ".>exceljs>unzipper>fstream>rimraf>glob",
     ],
     reason:
       "Уязвим только абсолютный шаблон в опции ignore, когда root/cwd содержит фигурные скобки. " +
-      "На этих путях glob вызывают archiver-utils (file.expand: его не вызывают ни archiver, ни " +
-      "zip-stream) и rimraf (из fstream при распаковке unzipper на диск, с опциями nosort и silent, без " +
-      "ignore). exceljs подключает archiver и unzipper только в потоковых WorkbookWriter/WorkbookReader; " +
-      "проект читает книги через workbook.xlsx.load (JSZip). Исправление — мажорная 14.0.6, а rimraf@2 " +
-      "вызывает glob с обратным вызовом. Обоснование: docs/security-audit.md, 5 декабря 2026.",
+      "На этих путях glob вызывает только archiver-utils в file.expand, а его не вызывают ни archiver, ни " +
+      "zip-stream. exceljs подключает archiver только в потоковом WorkbookWriter; проект читает книги через " +
+      "workbook.xlsx.load (JSZip), а пишет своим кодом. Исправление — мажорная 14.0.6. Третий путь " +
+      "(unzipper>fstream>rimraf) ушёл 08.12.2026 вместе с переходом на unzipper 0.12. Обоснование: " +
+      "docs/security-audit.md, 5 и 8 декабря 2026.",
   },
 ];
 
