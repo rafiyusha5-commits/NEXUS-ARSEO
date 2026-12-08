@@ -103,6 +103,7 @@ select 'authenticated', unnest(array[
   'public.price_list_batch_margins', 'public.customer_margin_overview', 'public.set_customer_margin_threshold',
   'public.record_expense_payment', 'public.set_expense_due_date', 'public.payables_summary', 'public.payables_payee',
   'public.profitability_report', 'public.profitability_lines',
+  'public.assortment_abc', 'public.idle_stock',
   'public.set_inventory_loss_reason', 'public.add_inventory_loss_line', 'public.loss_report', 'public.loss_report_lines',
   'public.loss_risk', 'public.loss_trend', 'public.unclassified_loss_lines',
   'public.create_inventory_count', 'public.set_inventory_count_scope', 'public.start_inventory_count', 'public.record_inventory_count',

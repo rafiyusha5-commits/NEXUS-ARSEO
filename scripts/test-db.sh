@@ -298,6 +298,9 @@ echo "re-applying document migrations (idempotency check)"
 # Losses (202611280100): the hardening re-applied above resets the grants of its RPCs; the reasons, the posting check and
 # the reports are idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202611280100_loss_report.sql" >/dev/null
+# The assortment analysis (202612071300) grants its RPCs after the hardening and reads the stock like the loss report
+# re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071300_assortment_abc.sql" >/dev/null
 # Inventory counts grant their RPCs after the hardening and use the loss reasons of 202611280100. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202611280300_inventory_counts.sql" >/dev/null
 # Scanning grants its RPCs after the hardening re-applied above. Idempotent.

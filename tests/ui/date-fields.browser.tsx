@@ -10,7 +10,7 @@ const noop = () => {};
 type Kind = { name: string; sources: string[]; body: React.ReactNode; wrap?: string };
 const kinds: Kind[] = [
   { name: "Отчёт за период (вариант B)", sources: ["src/components/period-filter.tsx", "src/app/analytics/losses/page.tsx", "src/app/analytics/profitability/page.tsx",
-    "src/app/trade-spend/page.tsx"],
+    "src/app/trade-spend/page.tsx", "src/app/analytics/assortment/page.tsx"],
     body: <PeriodFilter action="/analytics/losses" from="2026-11-01" to="2026-11-30" today="2026-12-01" keep={{ view: "period", group: "reason" }}/> },
   { name: "Форма в строку: дата и кнопка", sources: ["src/app/sales/prices/page.tsx"],
     body: <form className="inline-action" onSubmit={event => event.preventDefault()}><input type="hidden" name="tab" value="list"/>
