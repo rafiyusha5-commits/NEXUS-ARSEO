@@ -31,9 +31,11 @@ describe("executive dashboard: wording", () => {
       { tile: "shipments", status: "error" },
       { tile: "decisions", status: "ok", month: "2026-11-01", previous_month: "2026-10-01", incomplete: false, link: "/notifications",
         approvals: 0, price_reviews: 0, blocked_orders: 0, tasks_overdue: null, unpriced_orders: null, total: 0 },
+      { tile: "customers", status: "ok", month: "2026-11-01", previous_month: "2026-10-01", incomplete: false, link: "/sales/lapsed-customers",
+        stopped: 2, late: 1, month_kzt: "811733.33", top: [] },
     ];
-    assert.deepEqual(attention(tiles), ["Кассовый разрыв в EUR с 10.12", "Поставки: нет данных"]);
-    assert.equal(DASHBOARD_TILES.length, 7);
+    assert.deepEqual(attention(tiles), ["Кассовый разрыв в EUR с 10.12", "Поставки: нет данных", "Клиентов перестали заказывать: 2"]);
+    assert.equal(DASHBOARD_TILES.length, 8);
   });
 
   it("says the state of a tile in a word; only a deviation is coloured and opens the details", () => {
@@ -54,6 +56,10 @@ describe("executive dashboard: wording", () => {
       { level: "warn", state: "ждут: 1" });
     assert.deepEqual(tileLevel({ ...base, tile: "shipments", active: 3, late: 0, in_transit: 1, vehicles_on_road: 1, stages_late: 0, stages_blocked: 1 }),
       { level: "warn", state: "есть блокировки" });
+    const customers = (stopped: number, late: number): DashboardTile => ({ ...base, tile: "customers", stopped, late, month_kzt: "0", top: [] });
+    assert.deepEqual(tileLevel(customers(2, 1)), { level: "warn", state: "перестали: 2" });
+    assert.deepEqual(tileLevel(customers(0, 1)), { level: "warn", state: "задерживаются: 1" });
+    assert.deepEqual(tileLevel(customers(0, 0)), { level: "ok", state: "в норме" });
     assert.deepEqual(tileLevel({ ...base, tile: "shipments", active: 3, late: 2, in_transit: 1, vehicles_on_road: 1, stages_late: 1, stages_blocked: 1 }),
       { level: "warn", state: "опоздание" });
   });

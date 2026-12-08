@@ -39,14 +39,17 @@ try {
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
     await page.goto(url); await page.getByRole('heading', { name: 'Дашборд', exact: true }).waitFor();
-    assert.equal(await page.locator('.executive-tile').count(), 7);
+    assert.equal(await page.locator('.executive-tile').count(), 8);
     const failed = page.locator('.executive-tile-error');
     assert.equal(await failed.count(), 1);
     assert.match(await failed.innerText(), /Поставки[\s\S]*нет данных/);
     assert.doesNotMatch(await failed.innerText(), /\b0\b/, 'a failed tile shows no zero');
     assert.equal(await failed.getByRole('link', { name: 'Открыть отчёт →' }).getAttribute('href'), '/analytics');
-    assert.equal(await page.locator('.executive-badge').count(), 2, 'incomplete data is marked');
-    assert.match(await page.locator('.executive-attention').innerText(), /Кассовый разрыв в EUR с 10\.12[\s\S]*Поставки: нет данных/);
+    assert.equal(await page.locator('.executive-badge').count(), 3, 'incomplete data is marked');
+    assert.match(await page.locator('.executive-attention').innerText(), /Клиентов перестали заказывать: 2[\s\S]*Кассовый разрыв в EUR с 10\.12[\s\S]*Поставки: нет данных/);
+    const customers = page.locator('.executive-tile', { has: page.getByText('Клиенты перестали заказывать', { exact: true }) });
+    assert.match(await customers.innerText(), /перестали: 2[\s\S]*4\s620\s000 ₸[\s\S]*перестали 2, задерживаются 3[\s\S]*ТОО «Южная сеть»[\s\S]*перестал · 64 дн\. без заказов, обычно раз в 14 дн\./);
+    assert.equal(await customers.getByRole('link', { name: 'Открыть отчёт →' }).getAttribute('href'), '/sales/lapsed-customers');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `no horizontal scroll at ${width}`);
     if (width === 390) {
       const lefts = await page.locator('.executive-tile').evaluateAll(nodes => [...new Set(nodes.map(node => Math.round(node.getBoundingClientRect().left)))]);
@@ -56,7 +59,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('PASS executive dashboard UI: 7 tiles, a failed source without a zero, one column without horizontal scroll on a phone');
+  console.log('PASS executive dashboard UI: 8 tiles, a failed source without a zero, one column without horizontal scroll on a phone');
 } finally {
   await browser?.close(); server?.close(); await rm(output, { recursive: true, force: true });
 }

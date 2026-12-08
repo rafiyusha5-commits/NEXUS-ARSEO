@@ -1,7 +1,7 @@
 // Executive dashboard (202611280400): tile types, the month parameter and wording. Every figure comes from the tile
 // function of the database, which reads the source reports; nothing is calculated here.
 
-export const DASHBOARD_TILES = ["revenue", "receivables", "payables", "cash", "shelf_life", "shipments", "decisions"] as const;
+export const DASHBOARD_TILES = ["revenue", "receivables", "customers", "payables", "cash", "shelf_life", "shipments", "decisions"] as const;
 export type DashboardTileKey = (typeof DASHBOARD_TILES)[number];
 
 type Base = { tile: DashboardTileKey; status: "ok"; month: string; previous_month: string; incomplete: boolean; link: string };
@@ -12,6 +12,8 @@ export type RevenueTile = Base & { tile: "revenue"; revenue_net: string; profit:
 export type ReceivablesTile = Base & { tile: "receivables"; currencies: Array<Amount & { overdue: string; kzt: string | null }>;
   overdue_kzt: string | null; customers: number;
   top: Array<{ customer_id: string; customer: string; kzt: string | null; days: number | null; amounts: Array<Amount & { overdue: string }> }> };
+export type CustomersTile = Base & { tile: "customers"; stopped: number; late: number; month_kzt: string | null;
+  top: Array<{ customer_id: string; customer: string; state: "stopped" | "late"; days_since: number; usual_days: string | null; month_kzt: string | null }> };
 export type PayablesTile = Base & { tile: "payables"; currencies: Array<Amount & { overdue: string; due_14: string; rest: string;
   overdue_kzt: string | null; due_14_kzt: string | null }>; overdue_kzt: string | null; due_14_kzt: string | null; goods: boolean };
 export type CashTile = Base & { tile: "cash"; currencies: Array<Amount & { first_gap: string | null; first_gap_with_plan: string | null;
@@ -27,15 +29,15 @@ export type ShipmentsTile = Base & { tile: "shipments"; active: number; late: nu
 export type DecisionsTile = Base & { tile: "decisions"; approvals: number; price_reviews: number; blocked_orders: number;
   tasks_overdue: number | null; unpriced_orders: number | null; total: number };
 export type ErrorTile = { tile: DashboardTileKey; status: "error"; month?: string };
-export type DashboardTile = RevenueTile | ReceivablesTile | PayablesTile | CashTile | ShelfLifeTile | ShipmentsTile | DecisionsTile | ErrorTile;
+export type DashboardTile = RevenueTile | ReceivablesTile | CustomersTile | PayablesTile | CashTile | ShelfLifeTile | ShipmentsTile | DecisionsTile | ErrorTile;
 
 export const tileTitle: Record<DashboardTileKey, string> = {
-  revenue: "Выручка и маржа", receivables: "Просроченные долги клиентов", payables: "К оплате поставщикам", cash: "Прогноз денег",
+  revenue: "Выручка и маржа", receivables: "Просроченные долги клиентов", customers: "Клиенты перестали заказывать", payables: "К оплате поставщикам", cash: "Прогноз денег",
   shelf_life: "Сроки годности", shipments: "Поставки", decisions: "Требует решения",
 };
 /** Where a tile that failed to load still leads: the source report. */
 export const tileSource: Record<DashboardTileKey, string> = {
-  revenue: "/analytics/profitability", receivables: "/finance/receivables", payables: "/finance/payables", cash: "/finance/cash",
+  revenue: "/analytics/profitability", receivables: "/finance/receivables", customers: "/sales/lapsed-customers", payables: "/finance/payables", cash: "/finance/cash",
   shelf_life: "/analytics/losses", shipments: "/analytics", decisions: "/notifications",
 };
 
@@ -89,6 +91,9 @@ export function tileLevel(tile: DashboardTile): { level: TileLevel; state: strin
   switch (tile.tile) {
     case "cash": return tile.nearest ? { level: "bad", state: "разрыв" } : { level: "ok", state: "в норме" };
     case "receivables": return tile.customers > 0 ? { level: "warn", state: "просрочка" } : { level: "ok", state: "в норме" };
+    case "customers":
+      if (tile.stopped > 0) return { level: "warn", state: `перестали: ${tile.stopped}` };
+      return tile.late > 0 ? { level: "warn", state: `задерживаются: ${tile.late}` } : { level: "ok", state: "в норме" };
     case "payables": return tile.currencies.some(item => Number(item.overdue) > 0) ? { level: "warn", state: "просрочка" } : { level: "ok", state: "в норме" };
     case "shelf_life":
       if (Number(tile.risk.expired_pieces) > 0) return { level: "bad", state: "есть просрочка" };
@@ -107,6 +112,7 @@ export function tileAttention(tile: DashboardTile): string | null {
   if (tile.status !== "ok") return `${tileTitle[tile.tile]}: нет данных`;
   if (tile.tile === "cash" && tile.nearest) return `Кассовый разрыв в ${tile.nearest.currency} с ${day(tile.nearest.date)}`;
   if (tile.tile === "receivables" && tile.customers > 0) return `Просрочка клиентов: ${tile.customers}`;
+  if (tile.tile === "customers" && tile.stopped > 0) return `Клиентов перестали заказывать: ${tile.stopped}`;
   if (tile.tile === "payables" && tile.currencies.some(item => Number(item.overdue) > 0)) return "Есть просроченные оплаты поставщикам";
   if (tile.tile === "shipments" && tile.late > 0) return `Поставок с опозданием: ${tile.late}`;
   if (tile.tile === "decisions" && tile.total > 0) return `Ждут решения: ${tile.total}`;

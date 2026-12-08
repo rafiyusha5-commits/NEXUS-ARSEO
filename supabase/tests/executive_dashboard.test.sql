@@ -1,4 +1,4 @@
--- 202611280400: the executive dashboard. Who sees it, which tiles each one gets, the shipments and decisions tiles against
+-- 202611280400: the executive dashboard (with the tile of customers who stopped ordering of 202612071400). Who sees it, which tiles each one gets, the shipments and decisions tiles against
 -- their sources, the whole dashboard against its tiles, and a failing source that does not take the other tiles down.
 -- The money tiles are checked against their reports on the data of those tests (profitability, loss_report,
 -- cash_calendar). Synthetic data; rolled back.
@@ -16,7 +16,7 @@ insert into public.user_roles(user_id,role_id) select u.id::uuid,r.id from (valu
 -- The director reads reports, tasks and orders whatever the role gives.
 insert into public.user_permission_overrides(user_id,permission_id,effect,reason,granted_by)
  select 'db000000-0000-4000-8000-000000000001',id,'allow','dashboard test','db000000-0000-4000-8000-000000000001'
-   from public.permissions where code in ('reports.view','tasks.view','sales.view','shipments.view','inventory.view');
+   from public.permissions where code in ('reports.view','tasks.view','sales.view','shipments.view','inventory.view','customers.view');
 create function pg_temp.fails(p_sql text,p_pattern text) returns void language plpgsql as $$
 begin
  begin execute p_sql;exception when others then
@@ -69,7 +69,7 @@ select set_config('request.jwt.claim.sub','db000000-0000-4000-8000-000000000001'
 select pg_temp.fails($q$select public.executive_dashboard_tile('salary')$q$,'Неизвестная плитка');
 select pg_temp.fails($q$select public.executive_dashboard((current_date+interval '1 month')::date)$q$,'не позже текущего');
 do $$begin
- assert pg_temp.tiles(public.executive_dashboard())='{cash,decisions,payables,receivables,revenue,shelf_life,shipments}','the director: every tile';
+ assert pg_temp.tiles(public.executive_dashboard())='{cash,customers,decisions,payables,receivables,revenue,shelf_life,shipments}','the director: every tile';
 end $$;
 -- The commercial director: no finance, no shipments -> no payables, cash or shipments tiles, in the answer as on the screen.
 select set_config('request.jwt.claim.sub','db000000-0000-4000-8000-000000000002',true);
@@ -113,7 +113,7 @@ do $$
 declare d jsonb := public.executive_dashboard(); k text;
 begin
  assert (d->>'month')::date=date_trunc('month',current_date)::date;
- foreach k in array array['revenue','receivables','payables','cash','shelf_life','shipments','decisions'] loop
+ foreach k in array array['revenue','receivables','customers','payables','cash','shelf_life','shipments','decisions'] loop
   assert (select x from jsonb_array_elements(d->'tiles') x where x->>'tile'=k)=public.executive_dashboard_tile(k),format('tile %s',k);
  end loop;
 end $$;
@@ -129,7 +129,7 @@ declare d jsonb := public.executive_dashboard(); t jsonb;
 begin
  t := (select x from jsonb_array_elements(d->'tiles') x where x->>'tile'='shipments');
  assert t->>'status'='error' and not (t ? 'active') and not (t ? 'late'),'the failed tile carries no figure';
- assert (select count(*) from jsonb_array_elements(d->'tiles') x where x->>'status'='ok')=6,'the other six tiles are fine';
+ assert (select count(*) from jsonb_array_elements(d->'tiles') x where x->>'status'='ok')=7,'the other seven tiles are fine';
 end $$;
 reset role;
 
