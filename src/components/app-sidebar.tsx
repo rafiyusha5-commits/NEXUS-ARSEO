@@ -68,6 +68,7 @@ const navigationGroups: { label: string; items: NavigationItem[] }[] = [
     { label: "Аналитика", href: "/analytics", key: "analytics" },
     { label: "Прибыльность", href: "/analytics/profitability", key: "profitability" },
     { label: "Потери по срокам", href: "/analytics/losses", key: "losses" },
+    { label: "Ассортимент: ABC", href: "/analytics/assortment", key: "assortment" },
   ] },
   { label: "Администрирование", items: [
     { label: "Состояние системы", href: "/admin/health", key: "health" },
