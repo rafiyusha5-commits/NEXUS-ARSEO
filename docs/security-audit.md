@@ -196,3 +196,31 @@ ExcelJS подключает `archiver` только в потоковом `Work
 проверяет сами основания: где ExcelJS подключает `archiver` и `unzipper`, что проект не использует потоковые режимы и
 эти пакеты напрямую, что `file.expand` не вызывается, что `rimraf` не передаёт `ignore`. Пересмотреть при обновлении
 `exceljs`. Действующих исключений теперь два: `uuid` и `glob`, оба через `exceljs`.
+
+### 8 декабря 2026: GHSA-2756-j7rr-9464 и unzipper 0.12.5
+
+Аудит 08.12.2026 (Э1): `pnpm audit:ci` на `main` `560f5fc` перестал проходить без изменений в зависимостях. Новая
+advisory для `unzipper` `<=0.12.3` (высокая): Zip Slip — запись файла вне каталога при распаковке на диск, если имя
+записи начинается с имени каталога назначения. `unzipper` 0.10.14 приходит одним путём, `.>exceljs>unzipper`:
+`exceljs@4.4.0` объявляет `^0.10.11`.
+
+Риск для Nexus низкий: ExcelJS подключает `unzipper` только в потоковом `WorkbookReader` и вызывает там
+`unzipper.Parse` (разбор потока, не распаковка на диск), а проект читает книги через `workbook.xlsx.load` (JSZip) и
+потоковых режимов не использует. Но исправленная версия совместима, поэтому выбрано исправление, а не исключение:
+`unzipper: ^0.12.4` в `overrides` файла `pnpm-workspace.yaml` (установлена 0.12.5 от 21.06.2026; `Parse` в 0.12 тот же).
+
+У `unzipper` 0.12 больше нет зависимостей `fstream`, `rimraf`, `binary`, `bluebird@3.4` и других — из дерева ушло
+12 пакетов, пришло 5 (`fs-extra`, `jsonfile`, `universalify`, `bluebird@3.7`, `unzipper@0.12.5`). Вместе с `fstream`
+ушёл и третий путь к `glob` (`.>exceljs>unzipper>fstream>rimraf>glob`), поэтому исключение GHSA-c6wh-w8c3-cv3g сужено
+до двух путей через `archiver`; иначе политика сочла бы его устаревшим и заблокировала. Этот путь, если вернётся,
+блокируется (`tests/scripts/audit-policy.test.ts`).
+
+Проверки:
+- `tests/scripts/unzipper-advisory.test.ts` — под ExcelJS стоит `unzipper` не ниже 0.12.4 (на прежнем lockfile тест
+  падает с «unzipper 0.10.14»), override на месте, ExcelJS вызывает только `Parse`, и потоковый `WorkbookReader` с новой
+  версией читает книгу, записанную ExcelJS;
+- `tests/scripts/glob-advisory.test.ts` — основания исключения для двух путей `archiver` и то, что `unzipper` больше не
+  приводит к `glob`;
+- после изменения `pnpm audit --prod` — 2 умеренные находки (`uuid`, `glob`), обе обоснованы; `audit:ci` проходит.
+
+Действующих исключений по-прежнему два: `uuid` и `glob`, оба через `exceljs`.
