@@ -41,6 +41,26 @@ export async function createHistoricalCustomerOrder(data: FormData) {
   redirect(orderUrl(id, "Историческая продажа создана. Добавьте товары и проверьте партии перед проведением."));
 }
 
+// A past ordinary draft becomes a historical sale on its own date; the database checks the role, rights and state.
+export async function convertDraftToHistoricalSale(data: FormData) {
+  const { supabase } = await requireUser();
+  const saleId = uuid(data, "sale_id")!;
+  const date = text(data, "expected_date");
+  const reference = text(data, "reference");
+  const reason = text(data, "reason");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !reference || reference.length > 200 || !reason || reason.length > 500) {
+    redirect(orderUrl(saleId, "Укажите документ-основание (до 200 символов) и причину (до 500 символов).", "error", "shipping"));
+  }
+  const { error } = await supabase.rpc("convert_draft_to_historical_sale", {
+    p_sale_id: saleId, p_request_id: uuid(data, "request_id"), p_expected_date: date,
+    p_reference: reference, p_reason: reason,
+  });
+  if (error) redirect(orderUrl(saleId, ruleViolationMessage(error, "Не удалось провести черновик задним числом."), "error", "shipping"));
+  revalidatePath(`/sales/${saleId}`);
+  revalidatePath("/sales");
+  redirect(orderUrl(saleId, "Черновик переведён в продажу задним числом. Зарезервируйте товар, подтвердите и отгрузите заказ.", "success", "shipping"));
+}
+
 export async function addCustomerOrderItem(data:FormData){
   const {supabase}=await requireUser();const saleId=uuid(data,"sale_id")!;
   const quantity=number(data,"quantity",true);const required=number(data,"required_shelf_life_pct");const price=number(data,"unit_price");
