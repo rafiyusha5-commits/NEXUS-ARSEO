@@ -342,6 +342,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071100_bank_outgoing.sql" >/dev/null
 # The trace parameters of the assistant (202612071200) replace agent_clean_tools of 202611210700 re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612071200_assistant_trade_reports.sql" >/dev/null
+# Files of a customer order (202612090100) replace validate_document_link_target of 202609271001 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612090100_sale_documents.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"

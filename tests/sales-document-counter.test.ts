@@ -7,7 +7,7 @@ import ts from "typescript";
 const require = createRequire(import.meta.url);
 type Element = { type?: unknown; props?: { children?: Element | Element[]; tabs?: { id: string; badge?: number }[] } };
 
-async function documentBadge(tab: string, documents: number, letters: number) {
+async function documentBadge(tab: string, documents: number, letters: number, orderFiles = 0) {
   const tabsComponent = () => null;
   const linkedCalls: string[][] = [];
   const sale = { id: "sale", customer_id: "customer", status: "draft", sale_number: "SYNTH", created_at: "2030-01-01", warehouse_id: "warehouse" };
@@ -35,7 +35,8 @@ async function documentBadge(tab: string, documents: number, letters: number) {
       LinkedDocuments: () => null,
       linkedDocuments: async (client: unknown, type: string, ids: string[]) => {
         assert.equal(client, session, "count uses the employee session, never a privileged client");
-        assert.equal(type, "customer"); linkedCalls.push(ids);
+        assert.ok(type === "customer" || type === "sale", type); linkedCalls.push([type, ...ids]);
+        if (type === "sale") return new Map(ids.includes("sale") ? [["sale", Array.from({ length: orderFiles }, (_, i) => ({ actions: { id: `order-file-${i}` } }))]] : []);
         return new Map(ids.includes("customer") ? [["customer", Array.from({ length: documents }, (_, i) => ({ actions: { id: `document-${i}` } }))]] : []);
       },
     };
@@ -54,7 +55,7 @@ test("sale documents count includes visible client files on both the main and do
   for (const tab of ["main", "documents"]) {
     const result = await documentBadge(tab, 8, 0);
     assert.equal(result.badge, 8);
-    assert.deepEqual(result.linkedCalls, [["customer"]]);
+    assert.deepEqual(result.linkedCalls, [["customer", "customer"], ["sale", "sale"]]);
   }
 });
 
@@ -62,4 +63,9 @@ test("sale documents count includes guarantee letters without counting inaccessi
   assert.equal((await documentBadge("documents", 2, 1)).badge, 3);
   assert.equal((await documentBadge("main", 0, 1)).badge, 1);
   assert.equal((await documentBadge("main", 0, 0)).badge, 0);
+});
+
+test("sale documents count includes the files attached to the order itself (owner decision 09.12.2026)", async () => {
+  assert.equal((await documentBadge("main", 2, 1, 3)).badge, 6);
+  assert.equal((await documentBadge("related", 0, 0, 2)).badge, 2);
 });

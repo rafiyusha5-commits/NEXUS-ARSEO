@@ -17,6 +17,7 @@ import { ShipmentDocumentCheckPanel } from "@/components/documents/shipment-docu
 import { ShipmentDocumentsOverview } from "@/components/documents/shipment-documents-overview";
 import { LogistShipmentPanel } from "@/components/logist/logist-shipment-panel";
 import { OperationTabs } from "@/components/operation-tabs";
+import { ShipmentRelatedDocuments } from "@/components/related/shipment-related-documents";
 import { Fold, KeyFigures } from "@/components/fold";
 import { FoldControls } from "@/components/fold-controls";
 import { foldOpen } from "@/lib/ui/folds";
@@ -40,7 +41,7 @@ const stageStatus:Record<string,string>={pending:"Ожидает",in_progress:"�
 const expenseType:Record<string,string>={goods_cost:"Стоимость товара",transport:"Перевозка",logistics:"Логистика",broker_fee:"Брокер",customs_duty:"Пошлина",tax:"НДС",stickering:"Стикеровка",marking:"Маркировка",bank_fee:"Банк",promo:"Промо",return:"Возврат",other:"Прочее"};
 function name(value:unknown){if(!value||typeof value!=="object")return "—";const v=value as Record<string,unknown>;return String(v.ru??v.en??"—");}
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
-const SHIPMENT_TABS=["main","items","quantities","load","delivery","documents","expenses","stages","history"] as const;
+const SHIPMENT_TABS=["main","items","quantities","load","delivery","documents","expenses","related","stages","history"] as const;
 // Permission codes the panels of a tab ask for; the page asks for them together with its own, so the panels find the
 // answers ready (src/lib/permissions.ts). Each panel still asks, and checks, for itself.
 const PANEL_PERMISSIONS={
@@ -102,7 +103,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   const held=shipment.status==="on_hold";const manageId=held?"shipment.manage.hold":"shipment.manage";
   const loadLinesId=loadSummary.warnings.length?"shipment.load-lines.warn":"shipment.load-lines";
   const canGenerate=!!(permissions["templates.generate"]&&permissions["documents.create"]);
-  const foldTabs=["main","load",...(canGenerate?["documents"]:[])];
+  const foldTabs=["main","load","related",...(canGenerate?["documents"]:[])];
   const expenseDocuments = await loadDocumentActions(supabase, notices.tab === "expenses" && permissions["finance.view"] ? (expenses ?? []).map(row => row.document_id) : []);
   const card=<section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · {shipment.type}</p><h1>{shipment.shipment_number}</h1></div><div className="topbar-actions"><span className={`status shipment-${shipment.status}`}>{shipmentStatus[shipment.status]??shipment.status}</span><Link className="ghost button-link" href={`/shipments/${shipment.id}/batches`}>Партии и наклейки</Link><Link className="ghost button-link" href={`/shipments/${shipment.id}/report`}>Отчёт</Link><Link className="ghost button-link" href={`/tasks?view=all&shipment=${shipment.id}`}>Задачи поставки</Link><Link className="ghost button-link" href="/shipments">К реестру</Link></div></header>
@@ -126,6 +127,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       {id:"delivery",label:"Доставка",badge:transports?.length??0},
       {id:"documents",label:"Документы"},
       {id:"expenses",label:"Расходы",badge:expenses?.length??0},
+      {id:"related",label:"Связанные документы"},
       {id:"stages",label:"Этапы",badge:`${runs?.filter(run=>run.status==="completed").length??0}/${runs?.length??0}`},
       {id:"history",label:"История",badge:stageHistory?.length??0},
     ]}>
@@ -203,6 +205,8 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Финансы поставки</p><h2>Расходы</h2></div><span className="page-count">{expenses?.length??0}</span></div>
       {permissions["finance.view"]?<><div className="compact-list">{expenses?.map(expense=>{const expenseCurrency=one(expense.currency);const payee=one(expense.payee);return <article className="operation-history-row" key={expense.id}><div><strong>{expenseType[expense.expense_type]??expense.expense_type}</strong>{expense.document_id && <DocumentActions document={expenseDocuments[expense.document_id]}/>}<small>{expense.incurred_at} · {expense.is_planned?"план":"факт"} · {expense.status}</small></div><strong>{Number(expense.amount).toLocaleString("ru-RU")} {expenseCurrency?.code}</strong><small>{payee?.short_name||payee?.legal_name||"Получатель не указан"}</small></article>})}{!expenses?.length&&<div className="empty-state">Расходов по этой поставке пока нет.</div>}</div><div className="panel-footer-actions"><Link className="primary button-link" href={`/finance?shipment=${shipment.id}`}>Открыть расходы и себестоимость</Link></div></>:<div className="empty-state">Для просмотра расходов требуется право «Финансы: просмотр».</div>}
     </section>
+    {/* «Связанные документы» (owner decision 09.12.2026): always present, the tab children go by position. */}
+    <ShipmentRelatedDocuments shipmentId={shipment.id} itemIds={visibleItems.map(item=>item.id)} transports={transports??[]} receivedTransportIds={[...receivedTransports]}/>
     <>
     <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Процесс RVI</p><h2>Этапы поставки</h2></div><span className="page-count">{runs?.filter((run)=>run.status==="completed").length??0} из {runs?.length??0} завершено</span></div>
       <div className="stage-list">{runs?.sort((a,b)=>(one(a.stage)?.sequence_order??0)-(one(b.stage)?.sequence_order??0)).map((run)=>{const stage=one(run.stage);const stageTransport=one(run.transport);return <article className={`stage-row stage-${run.status}`} key={run.id} id={`stage-${run.id}`}>

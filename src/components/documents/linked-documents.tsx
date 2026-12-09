@@ -5,7 +5,7 @@ import { DocumentActions } from "./document-actions";
 import type { DocumentActionInfo } from "@/lib/documents/action-index";
 
 type Entry = { title: string; actions: DocumentActionInfo };
-export async function linkedDocuments(session: SupabaseClient, type: "contract" | "warehouse" | "customer" | "customer_return", ids: string[]) {
+export async function linkedDocuments(session: SupabaseClient, type: "contract" | "warehouse" | "customer" | "customer_return" | "sale" | "shipment" | "shipment_transport", ids: string[]) {
   const grouped = new Map<string, Entry[]>();
   const unique = [...new Set(ids)];
   for (let start = 0; start < unique.length; start += 50) {

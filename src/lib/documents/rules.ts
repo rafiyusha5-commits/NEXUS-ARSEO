@@ -101,6 +101,7 @@ export const LINK_ENTITY_TYPES = [
   "warehouse",
   "contract",
   "customer_return",
+  "sale",
 ] as const;
 export const LINK_ROLES = ["primary", "related", "supporting"] as const;
 export const MAX_LINKS_PER_DOCUMENT = 20;

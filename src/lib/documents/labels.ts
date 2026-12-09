@@ -25,6 +25,7 @@ export const linkEntityLabel: Record<string, string> = {
   warehouse: "Склад",
   contract: "Контракт",
   customer_return: "Возврат",
+  sale: "Заказ покупателя",
 };
 
 export const linkRoleLabel: Record<string, string> = {

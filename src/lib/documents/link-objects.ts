@@ -16,13 +16,14 @@ function counterpartyName(row: Row) {
 // Objects a document can be linked to. Every query runs with the user's session, so the
 // lists only contain objects the user may see; the database re-checks on insert.
 export async function loadLinkOptions(supabase: SupabaseClient): Promise<LinkOptionGroup[]> {
-  const [shipments, transports, counterparties, products, warehouses, contracts] = await Promise.all([
+  const [shipments, transports, counterparties, products, warehouses, contracts, sales] = await Promise.all([
     supabase.from("shipments").select("id, shipment_number, project_code").order("created_at", { ascending: false }).limit(200),
     supabase.from("shipment_transports").select("id, sequence_no, shipment:shipments(shipment_number)").order("created_at", { ascending: false }).limit(200),
     supabase.from("counterparties").select("id, legal_name, short_name, roles").eq("status", "active").order("legal_name").limit(500),
     supabase.from("products").select("id, internal_sku, name").order("internal_sku").limit(500),
     supabase.from("warehouses").select("id, code, name").eq("status", "active").order("code"),
     supabase.from("contracts").select("id, number, counterparty:counterparties(legal_name, short_name)").order("created_at", { ascending: false }).limit(200),
+    supabase.from("sales").select("id, sale_number, customer:counterparties(legal_name, short_name)").neq("status", "cancelled").order("created_at", { ascending: false }).limit(200),
   ]);
 
   const parties = (counterparties.data ?? []) as Row[];
@@ -81,6 +82,14 @@ export async function loadLinkOptions(supabase: SupabaseClient): Promise<LinkOpt
         return { value: `contract:${row.id}`, label: `№ ${row.number}${party ? ` · ${counterpartyName(party)}` : ""}` };
       }),
     },
+    {
+      entityType: "sale",
+      label: "Заказы покупателей",
+      options: ((sales.data ?? []) as Row[]).map((row) => {
+        const party = one(row.customer as Row | Row[]) as Row | undefined;
+        return { value: `sale:${row.id}`, label: `${row.sale_number}${party ? ` · ${counterpartyName(party)}` : ""}` };
+      }),
+    },
   ];
   return groups.filter((group) => group.options.length > 0);
 }
@@ -97,7 +106,7 @@ export async function resolveLinkTargets(
   const result = new Map<string, ResolvedLink>();
   const counterpartyIds = [...new Set([...idsOf("supplier"), ...idsOf("customer")])];
 
-  const [shipments, transports, counterparties, products, warehouses, contracts] = await Promise.all([
+  const [shipments, transports, counterparties, products, warehouses, contracts, sales] = await Promise.all([
     idsOf("shipment").length ? supabase.from("shipments").select("id, shipment_number, project_code").in("id", idsOf("shipment")) : { data: [] },
     idsOf("shipment_transport").length
       ? supabase.from("shipment_transports").select("id, sequence_no, shipment_id, shipment:shipments(shipment_number)").in("id", idsOf("shipment_transport"))
@@ -106,6 +115,7 @@ export async function resolveLinkTargets(
     idsOf("product").length ? supabase.from("products").select("id, internal_sku, name").in("id", idsOf("product")) : { data: [] },
     idsOf("warehouse").length ? supabase.from("warehouses").select("id, code, name").in("id", idsOf("warehouse")) : { data: [] },
     idsOf("contract").length ? supabase.from("contracts").select("id, number").in("id", idsOf("contract")) : { data: [] },
+    idsOf("sale").length ? supabase.from("sales").select("id, sale_number").in("id", idsOf("sale")) : { data: [] },
   ]);
 
   for (const row of (shipments.data ?? []) as Row[]) {
@@ -131,6 +141,9 @@ export async function resolveLinkTargets(
   }
   for (const row of (contracts.data ?? []) as Row[]) {
     result.set(`contract:${row.id}`, { label: `Контракт № ${row.number}`, href: "/counterparties" });
+  }
+  for (const row of (sales.data ?? []) as Row[]) {
+    result.set(`sale:${row.id}`, { label: `Заказ ${row.sale_number}`, href: `/sales/${row.id}` });
   }
 
   for (const link of links) {
