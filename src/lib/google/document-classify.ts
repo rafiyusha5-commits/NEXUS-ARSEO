@@ -47,5 +47,46 @@ export function suggestDocumentType(path: string, name: string): TypeSuggestion 
   return null;
 }
 
+/**
+ * The truck of a file from its folders: «1 машина ЗАКУП», «Машина 2», «2-я машина», «Truck 3», «Авто 1» (owner decision of
+ * 09.12.2026: the order folder keeps the documents of each truck in its own subfolder). The innermost such folder wins.
+ */
+export function suggestTransportNumber(path: string): number | null {
+  for (const folder of folders(path)) {
+    const match = folder.match(/(?:^|[\s_(-])(\d{1,2})\s*(?:-?\s*(?:я|ая|ой|th|st|nd|rd))?\s*(?:машин|авто|фур|truck|trailer)\p{L}*/u)
+      ?? folder.match(/(?:машин|авто|фур|truck)\p{L}*\s*(?:№|n|no\.?|#)?\s*(\d{1,2})(?!\d)/u);
+    if (match) { const number = Number(match[1]); if (number >= 1 && number <= 50) return number; }
+  }
+  return null;
+}
+
+// What a page says it is, by its title. Each rule is looked for in the text; the one found nearest to the top wins, since
+// the title of a document stands above any mention of the other documents (an invoice names its CMR further down).
+const CONTENT_RULES: { code: string; reason: string; pattern: RegExp }[] = [
+  { code: "transport_order", reason: "договор-заявка на перевозку", pattern: /договор[\s-]*заявк|заявк\p{L}*\s+на\s+перевоз|transport\s+order/u },
+  { code: "cmr", reason: "международная накладная CMR", pattern: /international\s+consignment\s+note|mi[eę]dzynarodowy\s+samochodowy|lettre\s+de\s+voiture|internationaler\s+frachtbrief|международн\p{L}*\s+товарно[\s-]*транспортн|(?<![\p{L}])cmr(?![\p{L}])/u },
+  { code: "packing_list", reason: "упаковочный лист", pattern: /packing\s*list|упаковочн\p{L}*\s+лист|packliste|lista\s+pakunkowa|specyfikacja\s+wysy/u },
+  { code: "specification", reason: "спецификация", pattern: /спецификац|(?<![\p{L}])specification(?![\p{L}])/u },
+  { code: "invoice", reason: "инвойс", pattern: /(?<![\p{L}])(?:commercial\s+|proforma\s+)?invoice(?![\p{L}])|инвойс|сч[её]т[\s-]*фактур|(?<![\p{L}])faktura(?![\p{L}])|(?<![\p{L}])rechnung(?![\p{L}])|(?<![\p{L}])lasku(?![\p{L}])/u },
+  { code: "customs_declaration", reason: "декларация на товары", pattern: /декларац\p{L}*\s+на\s+товары|customs\s+declaration/u },
+  { code: "certificate", reason: "сертификат или декларация о соответствии", pattern: /сертификат\p{L}*\s+соответстви|декларац\p{L}*\s+о\s+соответстви|certificate\s+of\s+(?:conformity|origin|analysis)|health\s+certificate/u },
+  { code: "snt", reason: "сопроводительная накладная на товары", pattern: /сопроводительн\p{L}*\s+накладн\p{L}*\s+на\s+товар/u },
+  { code: "ttn", reason: "товарно-транспортная накладная", pattern: /товарно[\s-]*транспортн\p{L}*\s+накладн/u },
+  { code: "driver_document", reason: "документ водителя", pattern: /водительск\p{L}*\s+удостоверен|driver'?s?\s+licen[cs]e|паспорт\s+водител/u },
+  { code: "vehicle_document", reason: "документ на автомобиль", pattern: /свидетельств\p{L}*\s+о\s+регистрац\p{L}*\s+(?:транспортн|тс)|vehicle\s+registration|техпаспорт|technical\s+passport/u },
+];
+
+/** The kind of a document by the text of its page (text layer or OCR), or null when the page does not say. */
+export function classifyDocumentText(text: string): TypeSuggestion | null {
+  const page = normalize(text).replace(/\s+/g, " ");
+  let best: { code: string; reason: string; at: number } | null = null;
+  for (const rule of CONTENT_RULES) {
+    const at = page.search(rule.pattern);
+    // A CMR names the attached invoice and packing list; a word in the first lines is a title, later ones are mentions.
+    if (at >= 0 && (!best || at < best.at)) best = { code: rule.code, reason: rule.reason, at };
+  }
+  return best ? { code: best.code, reason: `по содержимому: ${best.reason}` } : null;
+}
+
 /** Files uploaded by one press of «Загрузить выбранные»: each is downloaded and checked in turn. */
 export const DRIVE_BATCH_LIMIT = 25;
