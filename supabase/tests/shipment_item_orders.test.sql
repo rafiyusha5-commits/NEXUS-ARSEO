@@ -30,6 +30,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','eb000000-0000-4000-8000-000000000001',true);
 -- 1. The order of a line: one of the project codes; empty clears it.
 select public.set_shipment_item_order('eb400000-0000-4000-8000-000000000003','AB-50');
+do $$begin assert (select order_code from public.shipment_items where id='eb400000-0000-4000-8000-000000000003')='AB-50','the employee reads the order'; end $$;
 select pg_temp.fails($q$select public.set_shipment_item_order('eb400000-0000-4000-8000-000000000003','ZZ-1')$q$,'нет в коде проекта');
 select pg_temp.fails($q$select public.set_shipment_item_order('eb400000-0000-4000-8000-000000000009','AB-50')$q$,'нет в коде проекта');
 -- 2. The same product in another order is a line of its own; twice in one order without a truck is refused.
@@ -104,6 +105,9 @@ select pg_temp.fails($q$select public.set_shipment_item_order('eb400000-0000-400
 reset role;
 do $$begin
  assert not has_function_privilege('anon','public.set_shipment_item_order(uuid,text)','execute');
+ assert has_column_privilege('authenticated','public.shipment_items','order_code','select'),'employees read the order of a line';
+ assert not has_column_privilege('authenticated','public.shipment_items','unit_price','select'),'the purchase price stays hidden';
+ assert not has_column_privilege('authenticated','public.shipment_items','order_code','update'),'the order changes only through the RPC';
  assert not has_function_privilege('authenticated','private.checked_order_code(uuid,text)','execute');
  assert not has_function_privilege('authenticated','private.shipment_order_codes(text)','execute');
  assert (select count(*) from pg_indexes where indexname='shipment_items_unique_transport_order_product')=1;

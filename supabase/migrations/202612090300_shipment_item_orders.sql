@@ -9,6 +9,8 @@ alter table public.shipment_items add column if not exists order_code text;
 alter table public.shipment_items drop constraint if exists shipment_items_order_code_check;
 alter table public.shipment_items add constraint shipment_items_order_code_check
   check (order_code is null or (order_code = btrim(order_code) and length(order_code) between 1 and 40));
+-- Employees read shipment_items column by column (the purchase price is hidden, 202609274100): the order is readable.
+grant select (order_code) on public.shipment_items to authenticated;
 -- One line per product, truck and order (was: per product and truck).
 drop index if exists public.shipment_items_unique_transport_product;
 create unique index if not exists shipment_items_unique_transport_order_product
