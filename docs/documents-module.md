@@ -154,7 +154,7 @@ pnpm test:db   # все миграции + RLS на локальном PostgreSQ
 
 ## 7. Связи с объектами
 
-`document_links` хранит `entity_type`, `entity_id`, назначение связи (`primary`, `related`, `supporting`). Допустимые типы: `shipment`, `shipment_transport`, `supplier`, `customer`, `product`, `warehouse`, `contract`, `customer_return`.
+`document_links` хранит `entity_type`, `entity_id`, назначение связи (`primary`, `related`, `supporting`). Допустимые типы: `shipment`, `shipment_transport`, `supplier`, `customer`, `product`, `warehouse`, `contract`, `customer_return`, `sale` (заказ покупателя, с `202612090100`, см. [связанные документы](related-documents.md)).
 
 Обычный внешний ключ здесь невозможен: один столбец ссылается на разные таблицы. Поэтому:
 
@@ -162,7 +162,8 @@ pnpm test:db   # все миграции + RLS на локальном PostgreSQ
 2. триггер `private.validate_document_link_target()` сопоставляет каждому типу одну фиксированную таблицу (имя таблицы не берётся из пользовательского ввода) и проверяет, что запись существует;
 3. триггер работает с правами пользователя, поэтому связать документ можно только с объектом, который пользователь видит;
 4. для `supplier` и `customer` проверяется роль контрагента;
-5. `customer_return` принимается только после появления таблицы возвратов (сейчас возвращается понятная ошибка).
+5. `customer_return` принимается только после появления таблицы возвратов (сейчас возвращается понятная ошибка);
+6. `sale` — заказ, который сотрудник видит (право `sales.view`).
 
 Бизнес-объекты не удаляются физически, поэтому «висячих» связей в обычной работе не возникает. Проверка на всякий случай:
 
@@ -174,7 +175,8 @@ where l.removed_at is null and (
   (l.entity_type in ('supplier', 'customer') and not exists (select 1 from public.counterparties c where c.id = l.entity_id)) or
   (l.entity_type = 'product' and not exists (select 1 from public.products p where p.id = l.entity_id)) or
   (l.entity_type = 'warehouse' and not exists (select 1 from public.warehouses w where w.id = l.entity_id)) or
-  (l.entity_type = 'contract' and not exists (select 1 from public.contracts c where c.id = l.entity_id))
+  (l.entity_type = 'contract' and not exists (select 1 from public.contracts c where c.id = l.entity_id)) or
+  (l.entity_type = 'sale' and not exists (select 1 from public.sales s where s.id = l.entity_id))
 );
 ```
 

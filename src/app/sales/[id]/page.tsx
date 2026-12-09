@@ -16,6 +16,7 @@ import { FoldControls } from "@/components/fold-controls";
 import { foldOpen } from "@/lib/ui/folds";
 import { foldState } from "@/lib/ui/folds-server";
 import { SaleCreditPanel, SaleCreditWarning } from "@/components/sales/sale-credit-panel";
+import { SaleOrderFiles, SaleRelatedDocuments } from "@/components/related/sale-related-documents";
 import { requirePageUser } from "@/lib/auth/access";
 import { convertQuantity, piecesPerUnit } from "@/lib/products/packaging";
 import { selectAll } from "@/lib/supabase/select-all";
@@ -162,10 +163,10 @@ export default async function SalePage({
   const unpriced = (items ?? []).length - pricedItems;
   const canDecide = canMutate && open;
   const decisionId = sale.status === "reserved" ? "sale.decision.ready" : "sale.decision";
-  const mainTab = !notices.tab || notices.tab === "main" || !["items", "shipping", "documents", "payment", "stages", "history", "returns"].includes(notices.tab);
+  const mainTab = !notices.tab || notices.tab === "main" || !["items", "shipping", "documents", "payment", "related", "stages", "history", "returns"].includes(notices.tab);
   // Use the same employee-visible files for the tab count and its contents on every tab.
-  const customerDocuments = await linkedDocuments(supabase, "customer", [sale.customer_id]);
-  const documentCount = (letters?.length ?? 0) + (customerDocuments.get(sale.customer_id)?.length ?? 0);
+  const [customerDocuments, orderDocuments] = await Promise.all([linkedDocuments(supabase, "customer", [sale.customer_id]), linkedDocuments(supabase, "sale", [id])]);
+  const documentCount = (letters?.length ?? 0) + (customerDocuments.get(sale.customer_id)?.length ?? 0) + (orderDocuments.get(id)?.length ?? 0);
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="sales"/><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Заказ покупателя</p><h1>{sale.sale_number}</h1></div><div className="topbar-actions"><span className={`status sale-${sale.status}`}>{statuses[sale.status] ?? sale.status}</span><Link className="ghost button-link" href="/sales">К реестру</Link></div></header>
     <WorkflowHelp section="sales"/>
@@ -183,12 +184,13 @@ export default async function SalePage({
     {canConvert && <p className="fold-notice fold-notice-warning"><strong>Плановая дата отгрузки {formatDate(sale.planned_shipment_date)} прошла.</strong> Если товар уже уехал, проведите заказ задним числом во вкладке «Отгрузка».</p>}
     {open && unpriced > 0 && <p className="fold-notice fold-notice-warning"><strong>Позиций без цены: {unpriced}.</strong> Подтвердить заказ нельзя, пока у каждой позиции нет цены — во вкладке «Товары».</p>}
     {open && lowShelf && <p className="fold-notice fold-notice-warning"><strong>ОСГ ниже требования клиента.</strong> Для отгрузки нужно гарантийное письмо — во вкладке «Документы».</p>}
-    <OperationTabs ariaLabel="Разделы заказа покупателя" activeTab={notices.tab} defaultTab="main" tools={mainTab && canDecide ? <FoldControls/> : undefined} tabs={[
+    <OperationTabs ariaLabel="Разделы заказа покупателя" activeTab={notices.tab} defaultTab="main" tools={(mainTab && canDecide) || notices.tab === "related" ? <FoldControls/> : undefined} tabs={[
       { id: "main", label: "Основное" },
       { id: "items", label: "Товары", badge: items?.length ?? 0 },
       { id: "shipping", label: "Отгрузка", badge: activeReservations.length },
       { id: "documents", label: "Документы", badge: documentCount },
       { id: "payment", label: "Оплата" },
+      { id: "related", label: "Связанные документы" },
       { id: "stages", label: "Этапы", badge: `${stageSteps.filter((step) => step.complete).length}/${stageSteps.length}` },
       { id: "history", label: "История", badge: history.length },
       { id: "returns", label: "Возвраты" },
@@ -227,9 +229,12 @@ export default async function SalePage({
       </div></section>
       <>
         <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Документы заказа</p><h2>Гарантийные письма</h2></div><span className="page-count">{letters?.length ?? 0}</span></div>{!activeLetters.length && editable && <form action={createGuaranteeLetter} className="inline-action"><input type="hidden" name="sale_id" value={id}/><input name="notes" placeholder="Комментарий к письму"/><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Проверить ОСГ и подготовить письмо</PendingSubmitButton></form>}{!lowShelf && !activeLetters.length && <p className="empty-state">По последней проверке ОСГ соответствует требованиям клиента. После задержки проверьте его заново перед подтверждением заказа.</p>}{letters?.map((letter) => <article className="reference-row" key={letter.id}><div><strong>{letter.letter_number}</strong><small>{guaranteeStatuses[letter.status] ?? letter.status} · позиций: {letter.items?.length ?? 0}</small></div>{letter.status === "draft" && <div className="inline-action"><form action={createGuaranteeLetter}><input type="hidden" name="sale_id" value={id}/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Обновить состав</PendingSubmitButton></form><form action={changeGuaranteeStatus}><input type="hidden" name="sale_id" value={id}/><input type="hidden" name="letter_id" value={letter.id}/><input type="hidden" name="status" value="approved"/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Утвердить</PendingSubmitButton></form></div>}{letter.status === "approved" && <form action={changeGuaranteeStatus}><input type="hidden" name="sale_id" value={id}/><input type="hidden" name="letter_id" value={letter.id}/><input type="hidden" name="status" value="sent"/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Отметить отправленным</PendingSubmitButton></form>}</article>)}</section>
+        <SaleOrderFiles saleId={id} saleNumber={sale.sale_number}/>
         <section className="panel admin-section"><p className="eyebrow">Архив клиента</p><h2>Счета, договоры и отгрузочные документы</h2><p className="form-help">Документы клиента хранятся в едином журнале и доступны по правам сотрудника.</p><LinkedDocuments entries={customerDocuments.get(sale.customer_id)}/><Link className="primary button-link" href={`/documents?object=customer:${sale.customer_id}&link=customer:${sale.customer_id}`}>Открыть документы клиента</Link></section>
       </>
       <SaleCreditPanel saleId={id} saleStatus={sale.status} currency={currency?.code ?? ""} orderTotal={orderTotal}/>
+      {/* «Связанные документы» (owner decision 09.12.2026): always present, the tab children go by position. */}
+      <SaleRelatedDocuments sale={{ ...sale, currency: currency?.code ?? null }} itemIds={(items ?? []).map(item => item.id)} orderTotal={orderTotal}/>
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Процесс продажи</p><h2>Этапы заказа</h2></div><span className="page-count">{stageSteps.filter((step) => step.complete).length} из {stageSteps.length}</span></div>{sale.status === "cancelled" && <div className="login-error admin-message">Заказ отменён: {sale.cancellation_reason || "причина не указана"}</div>}<div className="order-stage-list">{stageSteps.map((step, index) => <article className={`order-stage ${step.complete ? "complete" : ""} ${step.current ? "current" : ""}`} key={step.label}><span>{step.complete ? "✓" : index + 1}</span><div><strong>{step.label}</strong><small>{step.complete ? "Выполнено" : step.current ? "Текущий этап" : "Ожидает"}</small></div></article>)}</div></section>
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Хронология</p><h2>История заказа</h2></div><span className="page-count">{history.length}</span></div><div className="operation-history-list">{history.map((event, index) => <article className="operation-history-row" key={`${event.at}-${index}`}><time>{formatDateTime(event.at)}</time><div><strong>{event.title}</strong><small>{event.detail}</small></div></article>)}</div></section>
       <CustomerReturnsPanel saleId={id} saleStatus={sale.status} warehouseId={sale.warehouse_id}/>

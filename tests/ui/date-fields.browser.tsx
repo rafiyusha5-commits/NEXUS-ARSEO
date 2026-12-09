@@ -85,6 +85,11 @@ const kinds: Kind[] = [
           <input type="date" name="end_1" defaultValue="2026-02-28" aria-label="Период по"/></td>
         <td><select name="program_1" aria-label="Промо"><option value="">Не относится к промо</option></select></td></tr></tbody>
     </table></div><button className="primary" type="submit">Создать черновики выплат</button></form> },
+  { name: "Файл к заказу покупателя", sources: ["src/components/related/sale-document-upload.tsx"],
+    body: <form className="related-upload" onSubmit={event => event.preventDefault()}><label>Вид документа<select name="document_type_id"><option>Накладная</option></select></label>
+      <label>Номер<input name="document_number" placeholder="необязательно"/></label><label>Дата документа<input name="document_date" type="date" defaultValue="2026-12-01"/></label>
+      <label className="related-upload-file">Файл<input name="file" type="file"/></label><label className="related-upload-note">Примечание<input name="note" placeholder="необязательно"/></label>
+      <button className="primary" type="submit">Прикрепить к заказу</button><p className="form-help">Разрешены PDF и изображения.</p></form> },
   { name: "Склад с телефона: приёмка", sources: ["src/components/mobile-receive-form.tsx"],
     body: <form className="mobile-form" onSubmit={event => event.preventDefault()}><label>Произведён<input name="manufacture_date" type="date"/></label>
       <label>Годен до<input name="expiry_date" type="date" defaultValue="2027-06-15"/></label></form> },

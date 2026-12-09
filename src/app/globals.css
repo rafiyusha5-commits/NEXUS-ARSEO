@@ -890,3 +890,37 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 .trade-actions input[type=date]{flex:0 0 150px}
 .trade-actions input:not([type=date]){flex:1 1 130px;min-width:0}
 .bank-out-options{display:grid;gap:8px;min-width:0}.bank-out-option{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.bank-out-option>span{min-width:0;flex:1 1 260px;font-size:12px;overflow-wrap:anywhere}.bank-out-option small{display:block;margin-top:3px;color:var(--muted)}.bank-out-options .inline-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bank-out-options .inline-form input,.bank-out-options .inline-form select{min-height:36px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}.bank-out-options .inline-form input{flex:1 1 200px;min-width:0}
+
+/* «Связанные документы» of a customer order and a shipment (owner decision 09.12.2026) */
+.related-chain-panel h2{margin:0 0 4px}
+.related-chain{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:0;list-style:none;counter-reset:related}
+.related-chain>li{display:flex;align-items:stretch;flex:1 1 150px;min-width:0;position:relative}
+.related-chain>li+li::before{content:"→";align-self:center;margin-right:8px;color:var(--muted);font-weight:600}
+.related-step{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none}
+a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
+.related-step small{color:var(--muted);font-size:12px}
+.related-step strong{font-size:15px;overflow-wrap:anywhere}
+.related-step em{font-style:normal;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.related-step.current{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.related-step.warning{border-color:var(--warning-line);background:var(--warning-soft)}
+.related-step.warning em{color:var(--warning)}
+.related-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.related-table{width:100%;border-collapse:collapse;font-size:13px}
+.related-table th{padding:8px 10px;text-align:left;font-weight:600;color:var(--muted);background:var(--surface-2);border-bottom:1px solid var(--line);white-space:nowrap}
+.related-table td{padding:8px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top;overflow-wrap:anywhere}
+.related-table tr:last-child td{border-bottom:0}
+.related-table td small{display:block;margin-top:2px;color:var(--muted)}
+.related-table .related-num{text-align:right;white-space:nowrap}
+.related-table .related-total td{font-weight:600;background:var(--surface-2)}
+.related-muted{color:var(--muted)}
+.related-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--neutral-soft);color:var(--ink);font-size:12px;white-space:nowrap}
+.related-tag.ok{background:var(--success-soft);color:var(--success)}
+.related-upload{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;margin-top:14px;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;background:var(--surface-2)}
+.related-upload label{display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700;min-width:0}
+.related-upload input:not([type=date]),.related-upload select{width:100%;min-width:0;height:40px;padding:0 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.related-upload input[type=file]{padding:7px 11px}
+.related-upload input[type=date]{width:100%;height:40px}
+.related-upload>button{grid-column:1/-1;justify-self:start}
+.related-upload-file,.related-upload-note{grid-column:span 2}
+.related-upload .form-help{grid-column:1/-1;margin:0}
+@media (max-width:640px){.related-chain>li+li::before{display:none}.related-upload-file,.related-upload-note{grid-column:1/-1}}
