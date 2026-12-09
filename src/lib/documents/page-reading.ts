@@ -15,6 +15,7 @@ export type PageReading = { pageCount: number; pages: PageText[]; by: "text" | "
 
 const LANGUAGES = ["ru", "kk", "en"];
 const MIN_TEXT_CHARS = 40;
+const OCR_PARALLEL = 3;
 const visible = (text: string) => text.replace(/\s/g, "").length;
 
 async function ocrPage(bytes: Uint8Array, kind: "pdf" | "jpeg" | "png", mimeType: string, signal: AbortSignal) {
@@ -61,10 +62,12 @@ export async function readPages(bytes: Uint8Array, mimeType: string, options: { 
     if (layer) return { pageCount: layer.length, by: "text", pages: layer.slice(first - 1, first - 1 + options.maxPages).map((text, index) => ({ page: first + index, text: visible(text) ? text : null })) };
     const pageCount = await pdfPageCount(bytes);
     if (!options.ocr) return { pageCount, by: "none", pages: [] };
+    // A few pages at a time: a ten-page scan is read in the time of four pages, without flooding the OCR service.
+    const numbers = Array.from({ length: Math.max(0, Math.min(pageCount, first - 1 + options.maxPages) - first + 1) }, (_, index) => first + index);
     const pages: PageText[] = [];
-    for (let page = first; page <= Math.min(pageCount, first - 1 + options.maxPages); page++) {
+    for (let index = 0; index < numbers.length; index += OCR_PARALLEL) {
       options.signal.throwIfAborted();
-      pages.push({ page, text: await ocrPage(await pdfPages(bytes, [page]), "pdf", "application/pdf", options.signal) });
+      pages.push(...await Promise.all(numbers.slice(index, index + OCR_PARALLEL).map(async page => ({ page, text: await ocrPage(await pdfPages(bytes, [page]), "pdf", "application/pdf", options.signal) }))));
     }
     return { pageCount, by: pages.some(page => page.text) ? "ocr" : "none", pages };
   }

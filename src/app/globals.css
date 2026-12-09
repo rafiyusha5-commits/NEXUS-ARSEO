@@ -924,3 +924,6 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .related-upload-file,.related-upload-note{grid-column:span 2}
 .related-upload .form-help{grid-column:1/-1;margin:0}
 @media (max-width:640px){.related-chain>li+li::before{display:none}.related-upload-file,.related-upload-note{grid-column:1/-1}}
+/* «Разделить по страницам»: the start of each page's text, its kind and the start of a new document. */
+.split-table td{vertical-align:top}.split-table select{min-width:200px;height:40px}.split-snippet{max-width:520px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.split-start{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.table-wrap:has(.split-table)+.form-help{margin:12px 0}

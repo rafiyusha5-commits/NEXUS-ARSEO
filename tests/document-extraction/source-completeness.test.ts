@@ -23,6 +23,7 @@ const valid:Record<string,Result>={
   document_links:{data:[{document_id:"d1"}],count:1,error:null},
   documents:{data:[{id:"d1",archived_at:null,status:"approved",current_version:2,versions:[{id:"v1",version_number:1,is_current:true}]}],count:1,error:null},
   document_generations:{data:[],count:0,error:null},
+  document_splits:{data:[],count:0,error:null},
   shipment_source_extractions:{data:[],count:0,error:null},
 };
 function client(replace:Record<string,Result>={}) {
