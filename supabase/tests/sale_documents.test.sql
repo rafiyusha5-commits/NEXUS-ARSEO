@@ -68,7 +68,7 @@ select pg_temp.expect_error($$insert into public.document_links(document_id,enti
  select 'af910000-0000-4000-8000-000000000002','sale',id,'related' from tests.historical_context where k='sale'$$,'не найден');
 reset role;
 delete from public.user_permission_overrides where user_id='af010000-0000-4000-8000-000000000001';
-echo sale_documents: all checks passed
+\echo sale_documents: all checks passed
 rollback;
 -- Applying the migration again changes nothing: scripts/test-db.sh applies it twice (in order and after the re-applied
 -- document migration), and the checks above run after the second time.

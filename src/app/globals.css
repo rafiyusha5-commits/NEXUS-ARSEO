@@ -916,7 +916,11 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .related-tag{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--neutral-soft);color:var(--ink);font-size:12px;white-space:nowrap}
 .related-tag.ok{background:var(--success-soft);color:var(--success)}
 .related-upload{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;margin-top:14px;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;background:var(--surface-2)}
-.related-upload label{display:grid;gap:4px;font-size:13px;min-width:0}
+.related-upload label{display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700;min-width:0}
+.related-upload input:not([type=date]),.related-upload select{width:100%;min-width:0;height:40px;padding:0 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.related-upload input[type=file]{padding:7px 11px}
+.related-upload input[type=date]{width:100%;height:40px}
+.related-upload>button{grid-column:1/-1;justify-self:start}
 .related-upload-file,.related-upload-note{grid-column:span 2}
 .related-upload .form-help{grid-column:1/-1;margin:0}
 @media (max-width:640px){.related-chain>li+li::before{display:none}.related-upload-file,.related-upload-note{grid-column:1/-1}}
