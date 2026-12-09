@@ -33,6 +33,9 @@ export type ShipmentExtractionSummary = {
 type Prepared = { documentId: string; versionId: string; sourceKind: string; result: ReturnType<typeof extractShipmentFields>; error: string | null };
 type Scan = OcrDocument & { code: string };
 
+// Before 202612090200 is applied the table does not exist: nothing is split yet.
+const TABLE_MISSING = new Set(["42P01", "PGRST205"]);
+
 export async function extractShipmentSources(
   supabase: SupabaseClient,
   shipmentId: string,
@@ -58,7 +61,12 @@ export async function extractShipmentSources(
   ]);
   if (documentsError || generatedError || documentCount !== documents?.length || generatedCount !== generated?.length || documents.length !== documentIds.length) throw new Error("Не удалось прочитать полный список исходных документов");
   const generatedIds = new Set((generated ?? []).map(row => row.document_id as string));
-  const sourceDocuments = (documents ?? []).filter(document => !document.archived_at && document.status !== "rejected" && !generatedIds.has(document.id));
+  // A scan split into its documents (202612090200) is read through its parts; a new version of it is read again.
+  const { data: splits, error: splitsError, count: splitsCount } = await supabase.from("document_splits").select("source_document_id,source_version_id", { count: "exact" }).in("source_document_id", documentIds);
+  if (splitsError ? !TABLE_MISSING.has(splitsError.code ?? "") : splitsCount !== splits?.length) throw new Error("Не удалось прочитать полный список разделённых файлов");
+  const splitVersions = new Set((splits ?? []).map(row => row.source_version_id as string));
+  const isSplit = (document: { versions: unknown }) => (document.versions as Array<{ id: string; is_current: boolean }> | null)?.some(item => item.is_current && splitVersions.has(item.id)) ?? false;
+  const sourceDocuments = (documents ?? []).filter(document => !document.archived_at && document.status !== "rejected" && !generatedIds.has(document.id) && !isSplit(document));
   if (!sourceDocuments.length) throw new Error("В поставке нет исходных документов для распознавания");
   const { data: contexts, error: contextError, count: contextCount } = await supabase.from("shipment_source_extractions")
     .select("document_id,document_version_id,shipment_transport_id", { count: "exact" }).eq("shipment_id", shipmentId).neq("status", "superseded").in("document_id", documentIds);

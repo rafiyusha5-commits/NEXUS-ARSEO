@@ -211,12 +211,14 @@ async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: st
     if (chosenType === AUTO_TYPE) {
       // OCR only for employees who may send documents to recognition; the text layer needs no service.
       const may = await loadPermissions(supabase, ["source_documents.extract"] as const);
-      const { suggestion } = await detectFileKind(bytes, check.mimeType, { ocr: may["source_documents.extract"], signal });
+      const { suggestion, reading } = await detectFileKind(bytes, check.mimeType, { ocr: may["source_documents.extract"], signal });
       const { data: types } = await supabase.from("document_types").select("id,code,name_ru").in("code", [suggestion?.code ?? "other", "other"]).eq("is_active", true);
       const found = types?.find(row => row.code === suggestion?.code) ?? types?.find(row => row.code === "other");
       if (!found) throw new Error("Укажите тип документа");
       type = found.id;
       detected = suggestion && found.code === suggestion.code ? ` Вид «${found.name_ru}» определён ${suggestion.reason}.` : " Вид по содержимому не определён: документ загружен как «Прочий документ», поменяйте вид в карточке документа.";
+      // A scan of several pages may hold several documents (CMR, invoice, packing list): it can be split.
+      if (check.mimeType === "application/pdf" && reading.pageCount > 1) detected += ` В файле ${reading.pageCount} стр.: если в нём несколько документов, нажмите «Разделить по страницам» в списке документов поставки.`;
     }
     // The old upload action can also reuse a checksum match. Do not let it
     // bypass byte verification merely because the employee chose "upload".
