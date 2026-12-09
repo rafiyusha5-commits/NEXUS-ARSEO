@@ -15,6 +15,10 @@ import { folderId, FOLDER_MIME, insideFolder, scanFolder } from "@/lib/google/sh
 import { DRIVE_ID } from "@/lib/google/drive-readonly";
 import { DRIVE_BATCH_LIMIT } from "@/lib/google/document-classify";
 import { processingErrorCode, processingErrors, processingDiagnostic, type ProcessingStage } from "@/lib/documents/processing-status";
+import { detectFileKind } from "@/lib/documents/page-reading";
+
+/** «Определить по содержимому» (owner decision 09.12.2026): the kind is read from the first page of the file. */
+const AUTO_TYPE = "auto";
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const required = ["shipments.view", "shipments.update", "documents.view", "documents.drive.view", "prices.purchase.view"] as const;
@@ -179,7 +183,7 @@ export async function linkShipmentDriveDocument(form: FormData) {
   });
 }
 /** Downloads one Drive file of the shipment folder and registers it as a document for review. */
-async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: string, type: string): Promise<string> {
+async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: string, chosenType: string, transportId = ""): Promise<string> {
     const { id, supabase, db, drive, signal, report, operationId } = ctx;
     const [{ data: binding }, { data: source }] = await Promise.all([
       db.from("shipment_drive_folders").select("folder_id").eq("shipment_id", id).single(),
@@ -203,6 +207,19 @@ async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: st
     const bytes = new Uint8Array(await blob.arrayBuffer());
     if (!matchesFileSignature(check.kind, bytes)) throw new Error("Не удалось проверить содержимое файла");
     const checksum = createHash("sha256").update(bytes).digest("hex");
+    let type = chosenType, detected = "";
+    if (chosenType === AUTO_TYPE) {
+      // OCR only for employees who may send documents to recognition; the text layer needs no service.
+      const may = await loadPermissions(supabase, ["source_documents.extract"] as const);
+      const { suggestion, reading } = await detectFileKind(bytes, check.mimeType, { ocr: may["source_documents.extract"], signal });
+      const { data: types } = await supabase.from("document_types").select("id,code,name_ru").in("code", [suggestion?.code ?? "other", "other"]).eq("is_active", true);
+      const found = types?.find(row => row.code === suggestion?.code) ?? types?.find(row => row.code === "other");
+      if (!found) throw new Error("Укажите тип документа");
+      type = found.id;
+      detected = suggestion && found.code === suggestion.code ? ` Вид «${found.name_ru}» определён ${suggestion.reason}.` : " Вид по содержимому не определён: документ загружен как «Прочий документ», поменяйте вид в карточке документа.";
+      // A scan of several pages may hold several documents (CMR, invoice, packing list): it can be split.
+      if (check.mimeType === "application/pdf" && reading.pageCount > 1) detected += ` В файле ${reading.pageCount} стр.: если в нём несколько документов, нажмите «Разделить по страницам» в списке документов поставки.`;
+    }
     // The old upload action can also reuse a checksum match. Do not let it
     // bypass byte verification merely because the employee chose "upload".
     for (const candidate of await storedCandidates(supabase, checksum)) {
@@ -221,8 +238,21 @@ async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: st
     const result = await db.rpc("import_shipment_drive_file", { p_shipment_id: id, p_file_id: source.file_id, p_revision: source.revision, p_checksum: checksum, p_document_id: document, p_type_id: type, p_storage_path: path, p_filename: filename });
     if (result.error || !result.data) throw new Error(result.error?.code === "42501" ? "Недостаточно прав" : "Документ не зарегистрирован");
     if (result.data !== document) await storage.remove([path]); // only our unused Nexus staging object
+    let truck = "";
+    if (isUuid(transportId)) {
+      // The truck of the file's folder (or the one chosen): the document is linked to it, so recognition and the
+      // reconciliation compare it with the other documents of that truck only.
+      const link = await supabase.from("document_links").insert({ document_id: result.data, entity_type: "shipment_transport", entity_id: transportId, link_role: "related" });
+      truck = !link.error || link.error.code === "23505" ? " Привязан к автомобилю." : " К автомобилю не привязан: сделайте это в блоке исходных документов.";
+    }
     revalidatePath("/documents");
-    return result.data === document ? "Документ загружен для проверки. Распознавание и подтверждение выполняются отдельно." : "Этот файл уже есть в Nexus. Добавлена связь с существующим документом, дубль не создан.";
+    return (result.data === document ? "Документ загружен для проверки. Распознавание и подтверждение выполняются отдельно." : "Этот файл уже есть в Nexus. Добавлена связь с существующим документом, дубль не создан.") + detected + truck;
+}
+/** A truck of this shipment, or "" (the database checks the link again). */
+async function shipmentTransport(ctx: Context, transportId: string) {
+  if (!isUuid(transportId)) return "";
+  const { data } = await ctx.supabase.from("shipment_transports").select("id").eq("id", transportId).eq("shipment_id", ctx.id).neq("status", "cancelled").maybeSingle();
+  return data?.id ?? "";
 }
 async function canUpload(supabase: Context["supabase"]) {
   const permissions = await loadPermissions(supabase, ["documents.create", "documents.update"] as const);
@@ -233,8 +263,8 @@ export async function importShipmentDriveFile(form: FormData) {
     if (!await canUpload(ctx.supabase)) throw new Error("Недостаточно прав");
     if (text(form, "confirm") !== "yes") throw new Error("Подтвердите загрузку документа");
     const type = text(form, "document_type_id");
-    if (!isUuid(type)) throw new Error("Укажите тип документа");
-    return importWork(ctx, text(form, "file_id"), text(form, "revision"), type);
+    if (!isUuid(type) && type !== AUTO_TYPE) throw new Error("Укажите тип документа");
+    return importWork(ctx, text(form, "file_id"), text(form, "revision"), type, await shipmentTransport(ctx, text(form, "transport_id")));
   });
 }
 /** «Загрузить все»: the files the employee ticked, each with the type they confirmed, one claimed operation per file. */
@@ -255,8 +285,9 @@ export async function importShipmentDriveFiles(form: FormData) {
       for (const fileId of files) {
         const type = text(form, `type:${fileId}`), revision = text(form, `revision:${fileId}`);
         const operationId = isUuid(text(form, `operation:${fileId}`)) ? text(form, `operation:${fileId}`) : randomUUID();
-        const result = isUuid(type)
-          ? await claimed({ ...ctx, signal: AbortSignal.timeout(90000) }, operationId, "import", fileId, revision, work => importWork(work, fileId, revision, type))
+        const transport = await shipmentTransport(ctx, text(form, `transport:${fileId}`));
+        const result = isUuid(type) || type === AUTO_TYPE
+          ? await claimed({ ...ctx, signal: AbortSignal.timeout(90000) }, operationId, "import", fileId, revision, work => importWork(work, fileId, revision, type, transport))
           : { ok: false, message: "Не выбран тип документа" };
         if (result.ok) done++; else failed.push(result.message);
       }

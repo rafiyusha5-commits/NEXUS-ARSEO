@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { suggestDocumentType } from "../../src/lib/google/document-classify.ts";
+import { classifyDocumentText, suggestDocumentType, suggestTransportNumber } from "../../src/lib/google/document-classify.ts";
 
 const code = (path: string) => suggestDocumentType(path, path.split(" / ").at(-1)!)?.code ?? null;
 
@@ -35,5 +35,39 @@ describe("suggested document type of a Drive file", () => {
   it("does not take a part of a word for a short code", () => {
     assert.equal(code("Закуп / Детские сладости.pdf"), null);
     assert.equal(code("Закуп / Смраморный.pdf"), null);
+  });
+});
+
+describe("truck of a Drive file by its folder (owner decision 09.12.2026)", () => {
+  it("reads the truck number from the folder names", () => {
+    assert.equal(suggestTransportNumber("1 машина ЗАКУП / скан.pdf"), 1);
+    assert.equal(suggestTransportNumber("2 машина ЗАКУП / Перевозка / счёт.pdf"), 2);
+    assert.equal(suggestTransportNumber("Машина 3 / CMR.pdf"), 3);
+    assert.equal(suggestTransportNumber("Закуп / 2-я машина / инвойс.pdf"), 2);
+    assert.equal(suggestTransportNumber("Truck 4 / invoice.pdf"), 4);
+    assert.equal(suggestTransportNumber("Авто №5 / CMR.pdf"), 5);
+  });
+  it("finds no truck where the folders do not name one", () => {
+    assert.equal(suggestTransportNumber("Закуп / Перевозка / счёт.pdf"), null);
+    assert.equal(suggestTransportNumber("AB-50 гендеры 2027 / Продажа / заказ.pdf"), null);
+    assert.equal(suggestTransportNumber("1 машина.pdf"), null, "a file name is not a folder");
+  });
+});
+
+describe("kind of a document by its content (owner decision 09.12.2026)", () => {
+  const kind = (text: string) => classifyDocumentText(text)?.code ?? null;
+  it("takes the title, not the documents a page mentions further down", () => {
+    assert.equal(kind("CMR\nINTERNATIONAL CONSIGNMENT NOTE\n1 Sender ... 5 Documents attached: Invoice 118, Packing list"), "cmr");
+    assert.equal(kind("COMMERCIAL INVOICE No 118\nSeller ... Transport: CMR 445, truck AB 123"), "invoice");
+    assert.equal(kind("PACKING LIST\nInvoice No 118 dated 01.12.2026\nPallets 33"), "packing_list");
+    assert.equal(kind("Договор-заявка на перевозку груза № 12\nСчёт выставляется после выгрузки"), "transport_order");
+    assert.equal(kind("Международная товарно-транспортная накладная"), "cmr");
+    assert.equal(kind("Товарно-транспортная накладная № 5"), "ttn");
+    assert.equal(kind("Декларация на товары"), "customs_declaration");
+    assert.equal(kind("Lasku / Faktura 7781"), "invoice");
+  });
+  it("suggests nothing when the page does not say", () => {
+    assert.equal(kind("Lorem ipsum 12 345"), null);
+    assert.equal(kind(""), null);
   });
 });

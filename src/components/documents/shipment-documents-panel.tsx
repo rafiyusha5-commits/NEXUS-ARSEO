@@ -13,6 +13,8 @@ import {
 import { loadDocumentPermissions } from "@/lib/documents/supabase-gateway.ts";
 import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { documentFolders, typeTag } from "@/lib/documents/overview";
+import { pagesText } from "@/lib/documents/split-plan";
+import { loadPermissions } from "@/lib/permissions";
 
 type LinkedDocument = {
   id: string;
@@ -49,11 +51,16 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
   const { supabase } = await requireUser();
   // The shipment and its vehicles are read together with the permissions (RLS limits both); they are used only with
   // the right to view documents.
-  const [permissions, { data: shipment }, { data: transports }] = await Promise.all([
+  const [permissions, { "source_documents.extract": canSplit }, { data: shipment }, { data: transports }, { data: splitRows }] = await Promise.all([
     loadDocumentPermissions(supabase),
+    loadPermissions(supabase, ["source_documents.extract"] as const),
     supabase.from("shipments").select("type, process_template_id, route_id").eq("id", shipmentId).maybeSingle(),
     supabase.from("shipment_transports").select("id").eq("shipment_id", shipmentId),
+    // Scans split into their documents (202612090200). Before the migration the query fails and nothing is marked.
+    supabase.from("document_splits").select("source_version_id,part_document_id,first_page,last_page").eq("shipment_id", shipmentId).limit(1000),
   ]);
+  const splitVersions = new Set((splitRows ?? []).map(row => row.source_version_id as string));
+  const partPages = new Map((splitRows ?? []).map(row => [row.part_document_id as string, pagesText({ first: row.first_page as number, last: row.last_page as number })]));
 
   const heading = (
     <div className="panel-heading">
@@ -168,6 +175,8 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
                 <span className="doc-type">{review?.isPackingList ? "Упаковочный лист" : one(document.type)?.name_ru ?? "Документ"}{viaTransport ? " · по перевозке" : ""}</span>
                 <Link href={cardUrl}><strong>{document.document_number ? `№ ${document.document_number}` : document.title}</strong></Link>
                 <small>{file ? `${file.original_filename} · версия ${file.version_number}` : document.title}</small>
+                {file && splitVersions.has(file.id) && <small>Разделён на отдельные документы: распознаются они, а не этот файл</small>}
+                {partPages.has(document.id) && <small>Часть общего скана · {partPages.get(document.id)}</small>}
               </div>
               <div><strong>{formatDate(document.document_date)}</strong><small>дата</small></div>
               <span className={`doc-badge doc-status-${document.status}`}>{documentStatusLabel[document.status] ?? document.status}</span>
@@ -183,6 +192,8 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
                 <Link href={cardUrl}>Открыть карточку</Link>
                 {file ? <a href={`${cardUrl}/download?version=${file.id}`}>Скачать оригинал{file.mime_type === "application/pdf" ? " PDF" : ""}</a>
                   : <span className="form-help">Файл для скачивания недоступен</span>}
+                {file?.mime_type === "application/pdf" && canSplit && permissions.create && !splitVersions.has(file.id) && !partPages.has(document.id)
+                  && <Link href={`/shipments/${shipmentId}/split/${document.id}`} title="Если в одном файле несколько документов (CMR, инвойс, упаковочный лист)">Разделить по страницам</Link>}
               </div>
               {review?.preview}
             </article>
