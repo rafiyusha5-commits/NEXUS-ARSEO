@@ -53,7 +53,7 @@ for (const mode of ["ok", "moved", "changed", "denied", "database-refused", "for
       "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db },
       "@/lib/google/shipment-folder": { insideFolder },
       "@/lib/google/shipment-drive": { isShipmentDriveRoot },
-      "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT },
+      "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
       "@/lib/google/drive-server": { shipmentDrive: () => ({
         scopedReference: async () => { reads++; return { ancestors: reads > 1 && mode === "moved" ? [] : [folder], version: reads > 1 && mode === "changed" ? "4" : "3" }; },
         download: async () => { downloads++; return { blob: new Blob([bytes]), filename: "invoice.pdf" }; },

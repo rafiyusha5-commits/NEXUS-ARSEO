@@ -67,7 +67,7 @@ for (const { filename, fault } of cases) {
       "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db },
       "@/lib/google/shipment-folder": { insideFolder },
       "@/lib/google/shipment-drive": { isShipmentDriveRoot },
-      "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT },
+      "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
       "@/lib/google/drive-server": { shipmentDrive: () => ({
         scopedReference: async () => {
           referenceCalls++;
@@ -151,7 +151,7 @@ test("Drive batch upload: one operation per file, untyped files are reported", a
     "@/lib/permissions": { loadPermissions: async (_: unknown, names: string[]) => Object.fromEntries(names.map(n => [n, true])) },
     "@/lib/documents/rules": { isUuid }, "@/lib/documents/files": files, "@/lib/documents/processing-status": processingStatus,
     "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db }, "@/lib/google/shipment-folder": { insideFolder },
-    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT },
+    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
     "@/lib/google/drive-server": { shipmentDrive: () => ({
       scopedReference: async (id: string) => ({ ancestors: ["Drive_folder_123456"], version: sources[id].revision }),
       download: async () => ({ blob: new Blob([bytes]), filename: "Synthetic.pdf" }),
@@ -172,4 +172,62 @@ test("Drive batch upload: one operation per file, untyped files are reported", a
   assert.ok(result.includes("Не выбран тип документа"));
   assert.deepEqual(claims, ["File_a_1234567"]);
   assert.deepEqual(registered, ["File_a_1234567"]);
+});
+
+// «Определить по содержимому» (owner decision 09.12.2026): the kind read from the first page becomes the type, and the
+// truck of the file's folder gets a link to the document.
+test("Drive batch upload: kind by content and the truck of the folder", async () => {
+  const cmrType = randomUUID(), otherType = randomUUID(), truck = randomUUID(), links: Record<string, unknown>[] = [], types: unknown[] = [];
+  const shipment = randomUUID(), registered: unknown[] = [], claims: unknown[] = [];
+  const bytes = new TextEncoder().encode("%PDF-1.4\ntest");
+  const sources: Record<string, { file_id: string; revision: string; present: boolean; imported_document_id: null; imported_revision: null }> = {
+    File_a_1234567: { file_id: "File_a_1234567", revision: "3", present: true, imported_document_id: null, imported_revision: null },
+    File_b_1234567: { file_id: "File_b_1234567", revision: "4", present: true, imported_document_id: null, imported_revision: null },
+  };
+  const query = (pick: (id: string) => unknown) => { let id = ""; const q = { select() { return q; }, eq(column: string, value: string) { if (column === "file_id") id = value; return q; }, is() { return q; }, neq() { return q; },
+    single: async () => ({ data: pick(id) }), maybeSingle: async () => ({ data: pick(id) }), limit: async () => ({ data: [] }) }; return q; };
+  const storage = { upload: async () => ({ error: null }), remove: async () => ({ error: null }), download: async () => ({ data: new Blob([bytes]) }) };
+  const supabase = { from: (table: string) => {
+    if (table === "document_types") { const q = { select: () => q, in: () => q, eq: async () => ({ data: [{ id: cmrType, code: "cmr", name_ru: "CMR" }, { id: otherType, code: "other", name_ru: "Прочий документ" }] }) }; return q; }
+    if (table === "document_links") return { insert: async (row: Record<string, unknown>) => { links.push(row); return { error: null }; } };
+    if (table === "shipment_transports") return query(() => ({ id: truck }));
+    return query(() => ({ id: shipment }));
+  }, storage: { from: () => storage } };
+  const db = {
+    from: (table: string) => query(id => table === "shipment_drive_folders" ? { folder_id: "Drive_folder_123456" } : sources[id]),
+    rpc: async (name: string, params: Record<string, unknown>) => {
+      if (name === "begin_shipment_drive_operation") { claims.push(params.p_file_id); return { data: { action: "run", attempt: 1 }, error: null }; }
+      if (name === "record_shipment_drive_operation") return { data: null, error: null };
+      registered.push(params.p_file_id); types.push(params.p_type_id); return { data: params.p_document_id, error: null };
+    },
+  };
+  const dependencies: Record<string, unknown> = {
+    "@/lib/agent/shipment-workflow": workflow, "node:crypto": { createHash, randomUUID }, "next/cache": { revalidatePath() {} },
+    "next/navigation": { redirect: (url: string) => { throw new Error(url); } },
+    "@/lib/auth/access": { requireUser: async () => ({ supabase }) },
+    "@/lib/permissions": { loadPermissions: async (_: unknown, names: string[]) => Object.fromEntries(names.map(n => [n, true])) },
+    "@/lib/documents/rules": { isUuid }, "@/lib/documents/files": files, "@/lib/documents/processing-status": processingStatus,
+    "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db }, "@/lib/google/shipment-folder": { insideFolder },
+    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: { code: "cmr", reason: "по содержимому: международная накладная CMR" }, reading: { pageCount: 1, pages: [], by: "ocr" } }) },
+    "@/lib/google/drive-server": { shipmentDrive: () => ({
+      scopedReference: async (id: string) => ({ ancestors: ["Drive_folder_123456"], version: sources[id].revision }),
+      download: async () => ({ blob: new Blob([bytes]), filename: "Synthetic.pdf" }),
+    }) },
+  };
+  const exports: { importShipmentDriveFiles?: (form: FormData) => Promise<void> } = {};
+  runInNewContext(action, { exports, require: (name: string) => { assert.ok(name in dependencies, name); return dependencies[name]; }, AbortSignal, Uint8Array, Error });
+  const form = new FormData();
+  form.set("shipment_id", shipment);
+  for (const id of Object.keys(sources)) { form.append("file_id", id); form.set(`revision:${id}`, sources[id].revision); }
+  form.set("type:File_a_1234567", "auto"); form.set("transport:File_a_1234567", truck);
+  const message = async () => { try { await exports.importShipmentDriveFiles!(form); } catch (error) { return decodeURIComponent((error as Error).message); } return ""; };
+  form.set("type:File_b_1234567", "not-a-type");
+  form.set("confirm", "yes");
+  const result = await message();
+  assert.ok(result.includes("Загружено для проверки: 1 из 2"), result);
+  assert.deepEqual(registered, ["File_a_1234567"]);
+  assert.deepEqual(types, [cmrType], "the kind read from the page is the type");
+  assert.equal(links.length, 1);
+  assert.equal(links[0].entity_type, "shipment_transport");
+  assert.equal(links[0].entity_id, truck);
 });

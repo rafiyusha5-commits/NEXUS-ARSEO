@@ -8,9 +8,9 @@ import { DriveSubmit } from "./shipment-drive-submit";
 import { DRIVE_BATCH_LIMIT } from "@/lib/google/document-classify";
 import { isOrderWorkbook } from "@/lib/shipments/order-workbook";
 export type FolderBinding = { folder_id: string; folder_name: string; checked_at: string | null };
-export type FolderFile = { file_id: string; name: string; path: string; mime_type?: string; revision: string; present: boolean; imported_document_id: string | null; imported_revision: string | null; state?: ReconciliationState; candidates?: Candidate[]; verified?: boolean; operation_id?: string; first_seen_at?: string | null; suggested?: { id: string; name: string; reason: string } | null };
+export type FolderFile = { file_id: string; name: string; path: string; mime_type?: string; revision: string; present: boolean; imported_document_id: string | null; imported_revision: string | null; state?: ReconciliationState; candidates?: Candidate[]; verified?: boolean; operation_id?: string; first_seen_at?: string | null; suggested?: { id: string; name: string; reason: string } | null; truck?: { number: number; id: string | null } | null };
 export type FolderActions = { bind: (form: FormData) => Promise<void>; scan: (form: FormData) => Promise<void>; upload: (form: FormData) => Promise<void>; uploadMany?: (form: FormData) => Promise<void>; check?: (form: FormData) => Promise<void>; link?: (form: FormData) => Promise<void> };
-export function ShipmentDriveFolderView({ shipmentId, binding, files, types, canImport, actions, operationId, initialFolder, documentActions = {} }: { documentActions?: DocumentActionIndex;  shipmentId: string; binding: FolderBinding | null; files: FolderFile[]; types: { id: string; name_ru: string }[]; canImport: boolean; actions: FolderActions; operationId?: string; initialFolder?: string }) {
+export function ShipmentDriveFolderView({ shipmentId, binding, files, types, transports = [], canImport, actions, operationId, initialFolder, documentActions = {} }: { documentActions?: DocumentActionIndex;  shipmentId: string; binding: FolderBinding | null; files: FolderFile[]; types: { id: string; name_ru: string }[]; transports?: { id: string; sequence_no: number }[]; canImport: boolean; actions: FolderActions; operationId?: string; initialFolder?: string }) {
   const [search, setSearch] = useState("");
   // The file list folds when there is nothing to do in it; a link to #drive-folder («Загрузить файлы») opens it.
   const listRef = useRef<HTMLDetailsElement>(null);
@@ -23,7 +23,14 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, can
     && `${f.name} ${f.path}`.toLocaleLowerCase("ru").includes(search.toLocaleLowerCase("ru")));
   const uploadable = (file: FolderFile) => file.present && !file.imported_document_id && file.state !== "unsupported" && file.state !== "exact";
   const waiting = files.filter(uploadable);
-  const preselected = new Set(waiting.filter(file => file.suggested).slice(0, DRIVE_BATCH_LIMIT).map(file => file.file_id));
+  // Scans and PDFs without a type from their name are read by content (owner decision 09.12.2026), so they are ticked too.
+  const readable = (file: FolderFile) => /^(application\/pdf|image\/(jpeg|png))$/.test(file.mime_type ?? "");
+  const preselected = new Set(waiting.filter(file => file.suggested || readable(file)).slice(0, DRIVE_BATCH_LIMIT).map(file => file.file_id));
+  const missingTrucks = [...new Set(waiting.flatMap(file => file.truck && !file.truck.id ? [file.truck.number] : []))].sort((a, b) => a - b);
+  const typeOptions = <><option value="auto">Определить по содержимому</option>{types.map(type => <option key={type.id} value={type.id}>{type.name_ru}</option>)}</>;
+  const truckField = (file: FolderFile, name: string) => transports.length > 0 && <label>Автомобиль<select name={name} defaultValue={file.truck?.id ?? ""}>
+    <option value="">Вся поставка</option>{transports.map(item => <option key={item.id} value={item.id}>Автомобиль №{item.sequence_no}</option>)}</select>
+    {file.truck?.id && <small>Предложено: по подпапке «машина {file.truck.number}»</small>}</label>;
   const seen = (file: FolderFile) => file.first_seen_at ? new Date(file.first_seen_at).toLocaleDateString("ru-RU", { timeZone: "Asia/Almaty" }) : null;
   let content;
     if (!binding) {
@@ -54,11 +61,13 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, can
           <summary><strong>Загрузить несколько файлов ({waiting.length} ещё не в Nexus)</strong></summary>
           <form action={actions.uploadMany} className="compact-list">
             <input type="hidden" name="shipment_id" value={shipmentId}/>
-            <p className="form-help">Тип предложен по названию файла и подпапке — проверьте его. Отмечены файлы с предложенным типом. За один раз — не больше {DRIVE_BATCH_LIMIT} файлов. Каждый файл скачивается и проверяется отдельно, как при загрузке по одному.</p>
+            <p className="form-help">Тип предложен по названию файла и подпапке — проверьте его. Если название ничего не говорит, выбрано «Определить по содержимому»: Nexus прочитает первую страницу и сам поставит вид (CMR, инвойс, упаковочный лист…), а если не поймёт — «Прочий документ». Автомобиль предложен по подпапке («1 машина»). За один раз — не больше {DRIVE_BATCH_LIMIT} файлов. Каждый файл скачивается и проверяется отдельно, как при загрузке по одному.</p>
+            {missingTrucks.length > 0 && <p className="fold-notice fold-notice-warning">В папке есть подпапки машин {missingTrucks.map(number => `№${number}`).join(", ")}, а в поставке {transports.length ? "таких автомобилей нет" : "автомобилей ещё нет"}. Добавьте автомобили во вкладке «Доставка», тогда файлы сразу привяжутся к своей машине.</p>}
             {waiting.map(file => <div className="form-grid" key={file.file_id}>
               <label className="check-label" style={{ minWidth: 0, overflowWrap: "anywhere" }}><input type="checkbox" name="file_id" value={file.file_id} defaultChecked={preselected.has(file.file_id)}/> {file.path}{seen(file) && <small> · в папке с {seen(file)}</small>}</label>
               <input type="hidden" name={`revision:${file.file_id}`} value={file.revision}/><input type="hidden" name={`operation:${file.file_id}`} value={file.operation_id ?? ""}/>
-              <label>Тип документа<select name={`type:${file.file_id}`} defaultValue={file.suggested?.id ?? ""}><option value="">Выберите тип</option>{types.map(type => <option key={type.id} value={type.id}>{type.name_ru}</option>)}</select>{file.suggested && <small>Предложено: {file.suggested.reason}</small>}</label>
+              <label>Тип документа<select name={`type:${file.file_id}`} defaultValue={file.suggested?.id ?? "auto"}>{typeOptions}</select>{file.suggested && <small>Предложено: {file.suggested.reason}</small>}</label>
+              {truckField(file, `transport:${file.file_id}`)}
             </div>)}
             <label className="check-label"><input type="checkbox" name="confirm" value="yes" required/> Проверил(а) типы. Загрузить отмеченные файлы в Nexus для проверки</label>
             <DriveSubmit pending="Загружаю файлы по очереди…">Загрузить отмеченные</DriveSubmit>
@@ -89,7 +98,8 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, can
             {file.imported_document_id ? <><DocumentActions document={documentActions[file.imported_document_id]}/>{file.revision !== file.imported_revision && <p>Для замены сначала сравните оригиналы и отдельно согласуйте новую версию. Эта проверка сохраняет ручные подтверждения.</p>}</> : file.present && file.state !== "unsupported" && file.state !== "exact" && canImport && <form action={actions.upload} className="form-grid">
               <input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="file_id" value={file.file_id}/><input type="hidden" name="revision" value={file.revision}/>
               <input type="hidden" name="operation_id" value={file.operation_id ?? ""}/>
-              <label>Тип документа<select name="document_type_id" required defaultValue={file.suggested?.id ?? ""}><option value="" disabled>Выберите тип</option>{types?.map(type => <option key={type.id} value={type.id}>{type.name_ru}</option>)}</select>{file.suggested && <small>Предложено: {file.suggested.reason}</small>}</label>
+              <label>Тип документа<select name="document_type_id" required defaultValue={file.suggested?.id ?? "auto"}>{typeOptions}</select>{file.suggested && <small>Предложено: {file.suggested.reason}</small>}</label>
+              {truckField(file, "transport_id")}
               <label className="check-label"><input type="checkbox" name="confirm" value="yes" required/> Загрузить этот файл в Nexus для проверки или связать уже загруженный</label>
               <DriveSubmit pending="Проверяю файл и загружаю…">Загрузить для проверки</DriveSubmit>
             </form>}
