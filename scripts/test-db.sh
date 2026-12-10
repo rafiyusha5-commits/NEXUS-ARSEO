@@ -346,6 +346,9 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612090100_sale_documents.sql" >/dev/null
 # Split scans (202612090200) grant their RPC after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612090200_document_splits.sql" >/dev/null
+# Goods payments out of bank statements (202612100100) replace the policy and functions of 202612071100 re-applied above
+# and grant their helper after the hardening. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612100100_bank_outgoing_goods_visibility.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
