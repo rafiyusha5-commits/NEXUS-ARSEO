@@ -14,12 +14,13 @@ import { customsIssues, isDistributionSheet, matchCustomer, overDistributed, par
 import { CustomsCheck, DistributionView, StickerCheck, type SaleTarget, type StickerRow } from "./phase2";
 import { PublicError } from "@/lib/errors/public-message";
 import { formatPrice, isOrderWorkbook, matchLine, orderWorkbooks, parseOrderWorkbook, planLines, type LinePlan, type OrderWorkbook, type ProductKeys } from "@/lib/shipments/order-workbook";
+import { shipmentOrderCodes, workbookOrderCode, workbookTransport } from "@/lib/shipments/order-codes";
 import { applyOrderWorkbook, chooseShipmentWorkbook } from "./actions";
 
 const REQUIRED = ["shipments.view", "shipments.update", "documents.view", "documents.drive.view", "prices.purchase.view"] as const;
 const OPTIONAL = ["sales.view", "sales.manage", "stickers.view"] as const;
 const SHEET = "application/vnd.google-apps.spreadsheet";
-type Params = { file?: string; distribution?: string; choose?: string; error?: string; success?: string };
+type Params = { file?: string; distribution?: string; choose?: string; order?: string; error?: string; success?: string };
 const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC" }).format(new Date(value)) : "—";
 const num = (value: number | null | undefined) => value === null || value === undefined ? "—" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(value);
 const kindLabel: Record<LinePlan["kind"], string> = { add: "Новая позиция", update: "Изменится", same: "Совпадает", split: "Распределена по машинам — не меняется", unknown: "Не сопоставлена" };
@@ -38,37 +39,64 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
   if (!shipment) return shell(<div className="setup-notice">Поставка недоступна.</div>);
   const title = `«Вн расчеты» · ${shipment.shipment_number}`;
 
-  let workbooks: { file_id: string; name: string }[] = []; let allWorkbooks: { file_id: string; name: string }[] = []; let savedFile: string | null = null; let distributions: { file_id: string; name: string }[] = []; let folderId = "";
+  // Several orders in one shipment (variant 1А): each order has its own «Вн расчеты»; the page works with one order.
+  const codes = shipmentOrderCodes(shipment.project_code);
+  const multi = codes.length > 1;
+  let workbooks: { file_id: string; name: string; path: string }[] = []; let allWorkbooks: { file_id: string; name: string; path: string }[] = []; let savedFile: string | null = null; let distributions: { file_id: string; name: string }[] = []; let folderId = "";
+  let orderCode: string | null = null;
+  let choices: { file_id: string; order_code: string }[] = [];
   try {
     const db = await shipmentDriveGateway(supabase);
     const [binding, files, saved] = await Promise.all([
       db.from("shipment_drive_folders").select("folder_id").eq("shipment_id", id).maybeSingle(),
-      db.from("shipment_drive_files").select("file_id,name,mime_type,present").eq("shipment_id", id).eq("present", true).limit(1000),
-      supabase.from("shipment_workbook_choices").select("file_id").eq("shipment_id", id).maybeSingle(),
+      db.from("shipment_drive_files").select("file_id,name,mime_type,present,path").eq("shipment_id", id).eq("present", true).limit(1000),
+      supabase.from("shipment_workbook_choices").select("file_id,order_code").eq("shipment_id", id),
     ]);
-    savedFile = saved.data?.file_id ?? null;
     if (binding.error || files.error) throw new Error("unavailable");
     folderId = binding.data?.folder_id ?? "";
-    allWorkbooks = (files.data ?? []).filter(file => isOrderWorkbook(file.name, file.mime_type));
-    workbooks = orderWorkbooks(allWorkbooks, shipment.project_code);
+    allWorkbooks = (files.data ?? []).filter(file => isOrderWorkbook(file.name, file.mime_type)).map(file => ({ file_id: file.file_id, name: file.name, path: String(file.path ?? file.name) }));
+    // The order: from the address, or from the name of the table opened by a link of the page.
+    const opened = allWorkbooks.find(file => file.file_id === query.file);
+    orderCode = !multi ? null : query.order && codes.includes(query.order) ? query.order : opened ? workbookOrderCode(opened.name, codes) : null;
+    choices = (saved.data ?? []) as { file_id: string; order_code: string }[];
+    savedFile = choices.find(choice => choice.order_code === (orderCode ?? ""))?.file_id ?? null;
+    const ofOrder = orderCode ? allWorkbooks.filter(file => workbookOrderCode(file.name, codes) === orderCode) : [];
+    workbooks = orderCode ? (ofOrder.length ? ofOrder : allWorkbooks) : orderWorkbooks(allWorkbooks, shipment.project_code);
     distributions = (files.data ?? []).filter(file => isDistributionSheet(file.name, file.mime_type)).sort((a, b) => a.name.localeCompare(b.name, "ru"));
   } catch { return shell(<div className="setup-notice">Привязка Google Drive сейчас недоступна.</div>, title); }
   if (!folderId) return shell(<div className="setup-notice">К поставке не привязана папка Google Drive.</div>, title);
-  if (!workbooks.length) return shell(<div className="setup-notice">В сохранённом списке папки нет таблицы «Вн расчеты». Нажмите «Обновить из Drive» на вкладке «Документы» и откройте эту страницу снова.</div>, title);
+  if (!allWorkbooks.length) return shell(<div className="setup-notice">В сохранённом списке папки нет таблицы «Вн расчеты». Нажмите «Обновить из Drive» на вкладке «Документы» и откройте эту страницу снова.</div>, title);
+  const orderQuery = orderCode ? `order=${encodeURIComponent(orderCode)}&` : "";
+  if (multi && !orderCode) {
+    const { data: lines } = await supabase.from("shipment_items").select("order_code").eq("shipment_id", id);
+    const count = (code: string | null) => (lines ?? []).filter(line => line.order_code === code).length;
+    return shell(<section className="panel admin-section"><h2>Выберите заказ</h2>
+      <p className="form-help">В поставке несколько заказов ({codes.join(", ")}). У каждого заказа своя таблица «Вн расчеты»: новые строки получат код заказа и попадут в автомобиль из папки таблицы («1 машина …»).</p>
+      <div className="compact-list">{codes.map(code => { const own = allWorkbooks.filter(file => workbookOrderCode(file.name, codes) === code); const chosenFile = allWorkbooks.find(file => file.file_id === choices.find(choice => choice.order_code === code)?.file_id);
+        return <div className="shipment-row" key={code}>
+          <div><strong>{code}</strong><small>{chosenFile ? `таблица: ${chosenFile.name}` : own.length ? `таблиц в папке: ${own.length}` : "таблица с этим кодом не найдена"}</small></div>
+          <div><small>строк в поставке: {count(code)}</small></div>
+          <Link className="primary button-link compact" href={`/shipments/${id}/workbook?order=${encodeURIComponent(code)}`}>Открыть</Link>
+        </div>; })}</div>
+      {count(null) > 0 && <p className="form-help">Строк без заказа: {count(null)}. Укажите заказ у этих строк в карточке поставки, вкладка «Товары».</p>}
+    </section>, title);
+  }
   // The table chosen for this shipment opens directly; «Выбрать другую таблицу» shows the list again.
   const choosing = query.choose === "1";
   const chosen = choosing ? null : allWorkbooks.find(file => file.file_id === query.file) ?? allWorkbooks.find(file => file.file_id === savedFile) ?? (workbooks.length === 1 ? workbooks[0] : null);
+  const orderTitle = orderCode ? ` · заказ ${orderCode}` : "";
   if (!chosen) {
     const offered = choosing && query.file === "all" ? allWorkbooks : workbooks;
-    return shell(<section className="panel admin-section"><h2>Выберите таблицу «Вн расчеты»</h2>
-      <p className="form-help">{offered.length > 1 ? `В папке несколько подходящих таблиц${shipment.project_code && offered !== allWorkbooks ? ` с кодом ${shipment.project_code}` : ""}.` : "Подходящая таблица папки:"} Выберите ту, по которой работаете, — Nexus запомнит её для этой поставки.</p>
+    return shell(<section className="panel admin-section"><h2>Выберите таблицу «Вн расчеты»{orderTitle}</h2>
+      <p className="form-help">{offered.length > 1 ? `В папке несколько подходящих таблиц${(orderCode ?? shipment.project_code) && offered !== allWorkbooks ? ` с кодом ${orderCode ?? shipment.project_code}` : ""}.` : "Подходящая таблица папки:"} Выберите ту, по которой работаете, — Nexus запомнит её для {orderCode ? "этого заказа" : "этой поставки"}.</p>
       <div className="compact-list">{offered.map(file => <form action={chooseShipmentWorkbook} className="shipment-row" key={file.file_id}>
-        <input type="hidden" name="shipment_id" value={id}/><input type="hidden" name="file" value={file.file_id}/>
-        <div><strong>{file.name}</strong><small>{file.file_id === savedFile ? "Выбрана сейчас" : ""}</small></div>
+        <input type="hidden" name="shipment_id" value={id}/><input type="hidden" name="file" value={file.file_id}/>{orderCode && <input type="hidden" name="order" value={orderCode}/>}
+        <div><strong>{file.name}</strong><small>{file.path !== file.name ? file.path : ""}{file.file_id === savedFile ? " · выбрана сейчас" : ""}</small></div>
         <PendingSubmitButton pendingText="Сохраняем…" className={file.file_id === savedFile ? "ghost" : "primary"} type="submit">Работать с этой таблицей</PendingSubmitButton>
       </form>)}</div>
-      {offered !== allWorkbooks && allWorkbooks.length > offered.length && <p className="form-help"><Link href={`/shipments/${id}/workbook?choose=1&file=all`}>Показать все «Вн расчеты» папки ({allWorkbooks.length})</Link></p>}
-      {savedFile && <p className="form-help"><Link href={`/shipments/${id}/workbook`}>Оставить выбранную таблицу</Link></p>}
+      {offered !== allWorkbooks && allWorkbooks.length > offered.length && <p className="form-help"><Link href={`/shipments/${id}/workbook?${orderQuery}choose=1&file=all`}>Показать все «Вн расчеты» папки ({allWorkbooks.length})</Link></p>}
+      {savedFile && <p className="form-help"><Link href={`/shipments/${id}/workbook?${orderQuery}`}>Оставить выбранную таблицу</Link></p>}
+      {multi && <p className="form-help"><Link href={`/shipments/${id}/workbook`}>К списку заказов</Link></p>}
     </section>, title);
   }
 
@@ -85,13 +113,18 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
     return shell(<div className="login-error admin-message">{message}</div>, title);
   }
 
-  const [products, identifiers, items, prices, currencies] = await Promise.all([
+  const itemsOfOrder = supabase.from("shipment_items").select("id,product_id,ordered_quantity,currency_id,shipment_transport_id").eq("shipment_id", id);
+  const [products, identifiers, items, prices, currencies, transportRows] = await Promise.all([
     selectAll((from, to) => supabase.from("products").select("id,internal_sku,name,hs_code,country_of_origin,requires_sticker").order("id").range(from, to)),
     selectAll((from, to) => supabase.from("product_identifiers").select("product_id,identifier_type,value,counterparty_id").order("id").range(from, to)),
-    supabase.from("shipment_items").select("id,product_id,ordered_quantity,currency_id,shipment_transport_id").eq("shipment_id", id),
+    orderCode ? itemsOfOrder.eq("order_code", orderCode) : itemsOfOrder.is("order_code", null),
     supabase.rpc("my_shipment_item_purchase_prices", { p_shipment_id: id }),
     supabase.from("currencies").select("id,code"),
+    supabase.from("shipment_transports").select("id,sequence_no,status").eq("shipment_id", id).order("sequence_no"),
   ]);
+  const trucks = (transportRows.data ?? []).filter(truck => truck.status !== "cancelled");
+  // New lines of the order go to the truck of the table's folder («1 машина ЗАКУП / Вн расчеты …»).
+  const suggestedTruck = workbookTransport(chosen.path, trucks);
   if (products.error || identifiers.error || items.error || prices.error) return shell(<div className="setup-notice">Не удалось загрузить товары поставки. Обновите страницу.</div>, title);
   const keys: ProductKeys[] = (products.data ?? []).map(product => ({ id: product.id, sku: product.internal_sku,
     supplierSkus: (identifiers.data ?? []).filter(row => row.product_id === product.id && row.identifier_type === "supplier_sku" && (!shipment.supplier_id || row.counterparty_id === shipment.supplier_id)).map(row => row.value),
@@ -152,7 +185,7 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
   const defaultDate = shipment.planned_arrival_date && shipment.planned_arrival_date > today ? shipment.planned_arrival_date : today;
 
   return shell(<>
-    <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Источник{chosen.file_id === savedFile ? " · выбрана для поставки" : ""}</p><h2>{chosen.name}</h2></div>{allWorkbooks.length > 1 && <div className="topbar-actions"><Link className="ghost button-link" href={`/shipments/${id}/workbook?choose=1`}>Выбрать другую таблицу</Link></div>}</div>
+    <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Источник{orderTitle}{chosen.file_id === savedFile ? ` · выбрана для ${orderCode ? "заказа" : "поставки"}` : ""}</p><h2>{chosen.name}</h2></div><div className="topbar-actions">{multi && <Link className="ghost button-link" href={`/shipments/${id}/workbook`}>Другой заказ</Link>}{allWorkbooks.length > 1 && <Link className="ghost button-link" href={`/shipments/${id}/workbook?${orderQuery}choose=1`}>Выбрать другую таблицу</Link>}</div></div>
       <p className="form-help">Взяты: строки закупа листа «Расчеты» (артикул ARSEO, артикул завода, штрихкод, «Заказ, шт» и «Цена за ед, евро (INVOICE)»), даты над ними и лист «От клиента». Не взяты: продажные цены, «Экономика», «MasterData».</p>
       <dl className="form-grid">
         <div><dt>Дата погрузки на заводе</dt><dd>{date(workbook.loadingDate)} · в Nexus готовность: {date(shipment.planned_ready_date)}</dd></div>
@@ -163,8 +196,12 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
       {workbook.warnings.length > 0 && <ul className="login-error">{workbook.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
     </section>
     <form action={applyOrderWorkbook} className="panel admin-section">
-      <input type="hidden" name="shipment_id" value={id}/><input type="hidden" name="file" value={chosen.file_id}/>
-      <div className="panel-heading"><div><p className="eyebrow">Сверка с поставкой</p><h2>Строки заказа поставщику ({workbook.lines.length})</h2></div></div>
+      <input type="hidden" name="shipment_id" value={id}/><input type="hidden" name="file" value={chosen.file_id}/>{orderCode && <input type="hidden" name="order" value={orderCode}/>}
+      <div className="panel-heading"><div><p className="eyebrow">Сверка с поставкой{orderTitle}</p><h2>Строки заказа поставщику ({workbook.lines.length})</h2></div></div>
+      {orderCode && <p className="form-help">Сравниваются только строки заказа {orderCode}. Новые строки получат код заказа {orderCode}.</p>}
+      {trucks.length > 0 && plans.some(plan => plan.kind === "add") && <label className="workbook-truck">Новые строки поместить в
+        <select name="transport_id" defaultValue={suggestedTruck?.id ?? ""}><option value="">без автомобиля (распределить потом)</option>{trucks.map(truck => <option key={truck.id} value={truck.id}>Автомобиль №{truck.sequence_no}</option>)}</select>
+        {suggestedTruck && <small>предложено по папке таблицы</small>}</label>}
       {readyChanges && <label className="check-label"><input type="checkbox" name="apply" value="ready_date" defaultChecked={!shipment.planned_ready_date}/> Плановая готовность товара: {date(shipment.planned_ready_date)} → {date(workbook.loadingDate)}<input type="hidden" name="ready_date" value={workbook.loadingDate ?? ""}/></label>}
       <div className="compact-list">{plans.map(plan => {
         const key = plan.kind === "add" ? `add:${plan.productId}` : plan.kind === "update" ? `update:${plan.itemId}` : "";
@@ -180,7 +217,7 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
             {plan.kind === "update" && <><input type="hidden" name={`seen_quantity:${key}`} value={plan.quantity}/><input type="hidden" name={`seen_price:${key}`} value={plan.price ?? ""}/></>}</div>}
         </div>;
       })}</div>
-      {notInWorkbook.length > 0 && <p className="form-help">В поставке есть позиции, которых нет в таблице: {notInWorkbook.map(item => productName(item.product_id)).join("; ")}. Они не удаляются.</p>}
+      {notInWorkbook.length > 0 && <p className="form-help">В {orderCode ? `заказе ${orderCode}` : "поставке"} есть позиции, которых нет в таблице: {notInWorkbook.map(item => productName(item.product_id)).join("; ")}. Они не удаляются.</p>}
       {locked ? <div className="setup-notice">Поставка закрыта для изменений.</div> : changes.length || readyChanges ? <>
         <label className="check-label"><input type="checkbox" name="confirm" value="yes" required/> Проверил(а) изменения. Применить отмеченные к поставке</label>
         <PendingSubmitButton pendingText="Применяем…" className="primary" type="submit">Применить отмеченные</PendingSubmitButton></>
@@ -189,7 +226,7 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
     <CustomsCheck lines={customsLines.length} issues={issues}/>
     <StickerCheck rows={stickerRows} size={stickerSheet.size} marking={stickerSheet.marking} templatesVisible={Boolean(permissions["stickers.view"])}/>
     <div id="distribution">
-      {distributions.length > 1 && <p className="form-help">Таблицы распределения в папке: {distributions.map(file => <Link key={file.file_id} href={`/shipments/${id}/workbook?file=${encodeURIComponent(chosen.file_id)}&distribution=${encodeURIComponent(file.file_id)}#distribution`}>{file.name} </Link>)}</p>}
+      {distributions.length > 1 && <p className="form-help">Таблицы распределения в папке: {distributions.map(file => <Link key={file.file_id} href={`/shipments/${id}/workbook?${orderQuery}file=${encodeURIComponent(chosen.file_id)}&distribution=${encodeURIComponent(file.file_id)}#distribution`}>{file.name} </Link>)}</p>}
       {distributionError && <div className="login-error admin-message">{distributionError}</div>}
       <DistributionView shipmentId={id} file={chosen.file_id} source={distributionSource} sourceName={distributionName} distribution={distribution} over={overDistributed(distribution)}
         productOf={line => { const productId = productOfLine(line); return productId ? productName(productId) : null; }} sales={sales}
