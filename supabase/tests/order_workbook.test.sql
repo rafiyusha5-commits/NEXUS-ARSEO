@@ -66,6 +66,6 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','eb000000-0000-4000-8000-000000000001',true);
 select pg_temp.fails($q$select public.apply_order_workbook('eb300000-0000-4000-8000-000000000002','2026-12-08','[]','[]')$q$,'закрыта');
 reset role;
-do $$begin assert not has_function_privilege('anon','public.apply_order_workbook(uuid,date,jsonb,jsonb)','execute'); end $$;
+do $$begin assert not has_function_privilege('anon','public.apply_order_workbook(uuid,date,jsonb,jsonb,text,uuid)','execute'); end $$;
 \echo order_workbook: all checks passed
 rollback;
