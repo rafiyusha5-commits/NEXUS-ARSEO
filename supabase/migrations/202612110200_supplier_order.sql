@@ -71,8 +71,11 @@ begin
   if p_settings ? 'units' then
     if jsonb_typeof(p_settings -> 'units') <> 'object' then raise exception 'Проверьте кратность товаров'; end if;
     for v_key, v_value in select * from jsonb_each(p_settings -> 'units') loop
-      if v_key !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-         or v_key::uuid not in (select private.supplier_order_products(p_supplier_id)) then
+      -- Two checks: the order of an OR is not defined, a text that is not an id must not reach the cast.
+      if v_key !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+        raise exception 'Кратность задана для товара не этого поставщика';
+      end if;
+      if v_key::uuid not in (select private.supplier_order_products(p_supplier_id)) then
         raise exception 'Кратность задана для товара не этого поставщика';
       end if;
       if v_value #>> '{}' not in ('box', 'pallet') then raise exception 'Кратность — короб или паллета'; end if;
