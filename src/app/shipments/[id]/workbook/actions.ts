@@ -8,14 +8,18 @@ import { ruleViolationMessage } from "@/lib/errors/public-message";
 
 const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const amount = (value: string) => { const number = Number(value); return value !== "" && Number.isFinite(number) ? number : null; };
+// The order of the page (variant 1А): kept in every return address; checked against the project code in the database.
+const orderOf = (form: FormData) => text(form, "order").slice(0, 40);
+const orderQuery = (order: string) => order ? `order=${encodeURIComponent(order)}&` : "";
 
 /** Applies the ticked changes of the reviewed «Вн расчеты»; the values come from the review page, checked again in the database. */
 export async function applyOrderWorkbook(form: FormData) {
   const id = text(form, "shipment_id");
   if (!isUuid(id)) redirect("/shipments");
-  const file = text(form, "file");
-  const back = (kind: "error" | "success", message: string) => `/shipments/${id}/workbook?${file ? `file=${encodeURIComponent(file)}&` : ""}${kind}=${encodeURIComponent(message)}`;
+  const file = text(form, "file"), order = orderOf(form), transport = text(form, "transport_id");
+  const back = (kind: "error" | "success", message: string) => `/shipments/${id}/workbook?${orderQuery(order)}${file ? `file=${encodeURIComponent(file)}&` : ""}${kind}=${encodeURIComponent(message)}`;
   if (text(form, "confirm") !== "yes") redirect(back("error", "Подтвердите, что проверили изменения"));
+  if (transport && !isUuid(transport)) redirect(back("error", "Выберите автомобиль из списка"));
   const { supabase } = await requireUser();
   const ticked = new Set(form.getAll("apply").map(String));
   const add: { product_id: string; quantity: number; price: number | null }[] = [];
@@ -30,19 +34,19 @@ export async function applyOrderWorkbook(form: FormData) {
   }
   const ready = ticked.has("ready_date") && /^\d{4}-\d{2}-\d{2}$/.test(text(form, "ready_date")) ? text(form, "ready_date") : null;
   if (!add.length && !update.length && !ready) redirect(back("error", "Отметьте хотя бы одно изменение"));
-  const { data, error } = await supabase.rpc("apply_order_workbook", { p_shipment_id: id, p_planned_ready_date: ready, p_add: add, p_update: update });
+  const { data, error } = await supabase.rpc("apply_order_workbook", { p_shipment_id: id, p_planned_ready_date: ready, p_add: add, p_update: update, p_order_code: order || null, p_transport_id: transport || null });
   if (error || !data) redirect(back("error", ruleViolationMessage(error, "Не удалось применить изменения")));
   revalidatePath(`/shipments/${id}`);
   const result = data as { added: number; updated: number; ready_date: boolean };
-  redirect(`/shipments/${id}?success=${encodeURIComponent(`Из «Вн расчетов» добавлено позиций: ${result.added}, изменено: ${result.updated}${result.ready_date ? ", дата готовности обновлена" : ""}.`)}`);
+  redirect(`/shipments/${id}?success=${encodeURIComponent(`Из «Вн расчетов»${order ? ` заказа ${order}` : ""} добавлено позиций: ${result.added}, изменено: ${result.updated}${result.ready_date ? ", дата готовности обновлена" : ""}.`)}`);
 }
 
 /** Draft client orders from the reviewed distribution: one per ticked «Продажа в …» column, all in one transaction. */
 export async function createDistributionOrders(form: FormData) {
   const id = text(form, "shipment_id");
   if (!isUuid(id)) redirect("/shipments");
-  const file = text(form, "file");
-  const back = (kind: "error" | "success", message: string) => `/shipments/${id}/workbook?${file ? `file=${encodeURIComponent(file)}&` : ""}${kind}=${encodeURIComponent(message)}#distribution`;
+  const file = text(form, "file"), order = orderOf(form);
+  const back = (kind: "error" | "success", message: string) => `/shipments/${id}/workbook?${orderQuery(order)}${file ? `file=${encodeURIComponent(file)}&` : ""}${kind}=${encodeURIComponent(message)}#distribution`;
   if (text(form, "confirm") !== "yes") redirect(back("error", "Подтвердите, что проверили клиентов и количества"));
   const orders: { customer_id: string; currency_id: string; planned_shipment_date: string; items: { product_id: string; quantity: number }[] }[] = [];
   for (const column of new Set(form.getAll("order").map(String))) {
@@ -70,11 +74,11 @@ export async function createDistributionOrders(form: FormData) {
 export async function chooseShipmentWorkbook(form: FormData) {
   const id = text(form, "shipment_id");
   if (!isUuid(id)) redirect("/shipments");
-  const file = text(form, "file");
-  if (!/^[A-Za-z0-9_-]{10,120}$/.test(file)) redirect(`/shipments/${id}/workbook?choose=1&error=${encodeURIComponent("Выберите таблицу")}`);
+  const file = text(form, "file"), order = orderOf(form);
+  if (!/^[A-Za-z0-9_-]{10,120}$/.test(file)) redirect(`/shipments/${id}/workbook?${orderQuery(order)}choose=1&error=${encodeURIComponent("Выберите таблицу")}`);
   const { supabase } = await requireUser();
-  const { error } = await supabase.rpc("choose_shipment_workbook", { p_shipment_id: id, p_file_id: file });
-  if (error) redirect(`/shipments/${id}/workbook?choose=1&error=${encodeURIComponent(ruleViolationMessage(error, "Не удалось сохранить выбор таблицы"))}`);
+  const { error } = await supabase.rpc("choose_shipment_workbook", { p_shipment_id: id, p_file_id: file, p_order_code: order || null });
+  if (error) redirect(`/shipments/${id}/workbook?${orderQuery(order)}choose=1&error=${encodeURIComponent(ruleViolationMessage(error, "Не удалось сохранить выбор таблицы"))}`);
   revalidatePath(`/shipments/${id}/workbook`);
-  redirect(`/shipments/${id}/workbook?success=${encodeURIComponent("Таблица выбрана для поставки. Дальше эта страница открывает её сразу")}`);
+  redirect(`/shipments/${id}/workbook?${orderQuery(order)}success=${encodeURIComponent(order ? `Таблица выбрана для заказа ${order}. Дальше эта страница открывает её сразу` : "Таблица выбрана для поставки. Дальше эта страница открывает её сразу")}`);
 }
