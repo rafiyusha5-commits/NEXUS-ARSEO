@@ -346,6 +346,10 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612090100_sale_documents.sql" >/dev/null
 # Split scans (202612090200) grant their RPC after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612090200_document_splits.sql" >/dev/null
+# Order codes on shipment lines (202612090300) replace create_shipment_item of 202609274100, allocate_shipment_item of
+# 202609277700, apply_order_workbook of 202611250400 and choose_shipment_workbook of 202611230100 re-applied above and
+# drop their old signatures. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612090300_shipment_item_orders.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
