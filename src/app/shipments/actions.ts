@@ -70,9 +70,17 @@ export async function addShipmentItem(formData:FormData){
   if(!Number.isFinite(quantity)||quantity<=0)redirect(`/shipments/${shipmentId}?error=${encodeURIComponent("Количество должно быть больше нуля")}`);
   const price=priceText?Number(priceText):null;
   if(price!==null&&(!Number.isFinite(price)||price<0))redirect(`/shipments/${shipmentId}?error=${encodeURIComponent("Цена не может быть отрицательной")}`);
-  const {error}=await supabase.rpc("create_shipment_item",{p_shipment_id:shipmentId,p_product_id:uuid(formData,"product_id"),p_uom:text(formData,"uom")||"piece",p_quantity:quantity,p_unit_price:price,p_currency_id:uuid(formData,"currency_id",false)});
+  const {error}=await supabase.rpc("create_shipment_item",{p_shipment_id:shipmentId,p_product_id:uuid(formData,"product_id"),p_uom:text(formData,"uom")||"piece",p_quantity:quantity,p_unit_price:price,p_currency_id:uuid(formData,"currency_id",false),p_order_code:text(formData,"order_code").slice(0,40)||null});
   if(error)redirect(`/shipments/${shipmentId}?error=${encodeURIComponent(publicErrorMessage(error,"Не удалось добавить товар в поставку."))}`);
   revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?success=${encodeURIComponent("Позиция добавлена")}`);
+}
+
+// The order of a line (variant 1А): one of the codes of the shipment's project code, checked in the database.
+export async function setShipmentItemOrder(formData:FormData){
+  const {supabase}=await requireUser(); const shipmentId=uuid(formData,"shipment_id");
+  const {error}=await supabase.rpc("set_shipment_item_order",{p_item_id:uuid(formData,"item_id"),p_order_code:text(formData,"order_code").slice(0,40)||null});
+  if(error)redirect(`/shipments/${shipmentId}?tab=items&error=${encodeURIComponent(publicErrorMessage(error,"Не удалось изменить заказ позиции."))}`);
+  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?tab=items&success=${encodeURIComponent("Заказ позиции изменён")}`);
 }
 
 export async function addShipmentTransport(formData:FormData){
