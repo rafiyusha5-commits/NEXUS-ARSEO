@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { DOCUMENT_BUCKET } from "@/lib/documents/files";
 import { registerDocumentWithFile, type OperationDeps } from "@/lib/documents/operations.ts";
-import { pdfPageCount, pdfPages } from "@/lib/documents/page-reading";
+import { pdfPageCount, pdfPages } from "@/lib/documents/pdf-pages";
 import { isUuid } from "@/lib/documents/rules.ts";
 import { pagesText, splitParts } from "@/lib/documents/split-plan";
 import { createDocumentGateway, randomHex, sha256Hex } from "@/lib/documents/supabase-gateway.ts";
@@ -72,9 +72,11 @@ export async function splitShipmentDocumentAction(form: FormData) {
       ...(transportLinks ?? []).map(link => ({ entity_type: "shipment_transport" as const, entity_id: link.entity_id as string, link_role: "related" as const })),
     ], { name, size: partBytes.byteLength, type: "application/pdf", bytes: async () => partBytes });
     let partId = result.ok ? result.value : null;
-    // A repeated attempt finds the part it registered before (the same pages give the same file).
+    // A repeated attempt finds the part it registered before: the same pages give the same bytes (pdf-pages.ts).
     if (!result.ok && result.code === "duplicate") partId = (await gateway.findDocumentWithChecksum(await sha256Hex(partBytes)).catch(() => null))?.id ?? null;
     if (!partId) go(back, "error", `${type.name_ru} (${pagesText(part)}) не загружен: ${result.ok ? "" : result.error}. Уже загруженные части сохранены — повторите разделение`);
+    // Two parts of identical pages would be one document: say so instead of a database refusal.
+    if (recorded.some(row => row.document_id === partId)) go(back, "error", `${type.name_ru} (${pagesText(part)}) совпадает с другой частью файла. Отметьте эти страницы как одну часть или пропустите повтор`);
     recorded.push({ document_id: partId, first_page: part.first, last_page: part.last });
   }
 
