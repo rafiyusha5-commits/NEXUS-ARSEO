@@ -927,3 +927,6 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 /* «Разделить по страницам»: the start of each page's text, its kind and the start of a new document. */
 .split-table td{vertical-align:top}.split-table select{min-width:200px;height:40px}.split-snippet{max-width:520px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .split-start{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.table-wrap:has(.split-table)+.form-help{margin:12px 0}
+/* «Хватит ли товара»: on a phone the first column (product, warehouse, state, how long) fits the screen; the rest scrolls. */
+.import-table-wrap:has(>.stock-cover-table){container-type:inline-size}
+@media(max-width:700px){.stock-cover-table th:first-child,.stock-cover-table td:first-child{box-sizing:border-box;width:100cqw;min-width:100cqw;max-width:100cqw}}
