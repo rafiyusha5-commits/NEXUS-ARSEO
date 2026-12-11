@@ -40,3 +40,28 @@ export async function saveSupplierOrderSettings(data: FormData) {
   revalidatePath("/replenishment/order");
   redirect(backTo(supplier, "success", "Настройки поставщика сохранены"));
 }
+
+export type PlanState = { error?: string };
+// «В план закупок» (202612110300): the order becomes a draft purchase plan, without a forecast; the database checks
+// the rights, the products, the boxes and pallets, an unfinished plan with the same goods and a repeated request.
+// An error stays on the page with the employee's quantities; the plan opens once it is created.
+export async function createPlanFromOrder(_state: PlanState, data: FormData): Promise<PlanState> {
+  let plan: string;
+  try {
+    const { supabase } = await requireUser();
+    const request = field(data, "request"), supplier = field(data, "supplier");
+    if (!UUID.test(request) || !UUID.test(supplier)) throw new PublicError("Обновите страницу заказа и повторите");
+    let lines: unknown;
+    try { lines = JSON.parse(field(data, "lines")); } catch { throw new PublicError("Обновите страницу заказа и повторите"); }
+    const { data: id, error } = await supabase.rpc("create_purchase_plan_from_order", {
+      p_request_id: request, p_supplier_id: supplier, p_name: field(data, "name"), p_horizon_days: number(data, "horizon"),
+      p_lines: lines, p_reason: field(data, "reason"),
+    });
+    if (error) throw error;
+    plan = String(id);
+  } catch (error) {
+    return { error: ruleViolationMessage(error) };
+  }
+  revalidatePath("/purchase-plans");
+  redirect(`/purchase-plans?${new URLSearchParams({ plan, success: "План закупок создан из заказа: проверьте его и отправьте на логистическую проверку" })}`);
+}

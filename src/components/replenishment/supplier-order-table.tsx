@@ -1,14 +1,21 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { orderTotals, trucksText, unitLabel, type OrderLine } from "@/lib/replenishment/supplier-order";
+import { useActionState, useMemo, useState } from "react";
+import type { PlanState } from "@/app/replenishment/order/actions";
+import { orderTotals, planLines, trucksText, unitLabel, type OrderLine } from "@/lib/replenishment/supplier-order";
 
 // The order of one supplier (202612110200): the recommendation of every product and the quantity the employee orders,
-// in the product's boxes or pallets; the totals in pieces, pallets and trucks follow the edits.
+// in the product's boxes or pallets; the totals in pieces, pallets and trucks follow the edits. «В план закупок»
+// (202612110300) sends the quantities as they are now; an error stays here with them, the plan opens once created.
 const n = (value: number, digits = 1) => value.toLocaleString("ru-RU", { maximumFractionDigits: digits });
 const recommended = (lines: OrderLine[]) => Object.fromEntries(lines.map(l => [l.product.product_id, l.recommendedUnits ? String(l.recommendedUnits) : ""]));
 
-export function SupplierOrderTable({ lines, warehouses }: { lines: OrderLine[]; warehouses: { id: string; name: string }[] }) {
+export type PlanForm = {
+  action: (state: PlanState, data: FormData) => Promise<PlanState>; requestId: string; supplierId: string; defaultName: string; horizonDays: number;
+};
+const noAction = async (state: PlanState) => state;
+
+export function SupplierOrderTable({ lines, warehouses, plan }: { lines: OrderLine[]; warehouses: { id: string; name: string }[]; plan?: PlanForm }) {
   const [values, setValues] = useState<Record<string, string>>(() => recommended(lines));
   const [onlyOrder, setOnlyOrder] = useState(true);
   const quantities = useMemo(() => Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Math.max(0, Math.floor(Number(v) || 0))])), [values]);
@@ -18,6 +25,8 @@ export function SupplierOrderTable({ lines, warehouses }: { lines: OrderLine[]; 
     .filter(l => !onlyOrder || (l.recommendedUnits ?? 0) > 0 || (quantities[l.product.product_id] ?? 0) > 0 || l.blockers.length > 0)
     .sort((a, b) => Number(b.blockers.length === 0) - Number(a.blockers.length === 0) || b.shortage - a.shortage || a.product.sku.localeCompare(b.product.sku, "ru"));
   const edited = lines.some(l => (quantities[l.product.product_id] ?? 0) !== (l.recommendedUnits ?? 0));
+  const [state, formAction, pending] = useActionState(plan?.action ?? noAction, {});
+  const planned = planLines(lines, quantities);
   return <>
     <div className="summary-card" aria-label="Итог заказа">
       <p>В заказе</p>
@@ -54,5 +63,16 @@ export function SupplierOrderTable({ lines, warehouses }: { lines: OrderLine[]; 
       })}</tbody>
     </table></div>
     {!shown.length && <p className="empty-state">{onlyOrder ? "Заказывать сейчас нечего: запаса и приходов хватает на выбранный период." : "У поставщика нет активных товаров."}</p>}
+    {plan && <form action={formAction} className="catalog-filters order-plan-form" aria-label="В план закупок">
+      <input type="hidden" name="request" value={plan.requestId}/>
+      <input type="hidden" name="supplier" value={plan.supplierId}/>
+      <input type="hidden" name="horizon" value={plan.horizonDays}/>
+      <input type="hidden" name="lines" value={JSON.stringify(planned)}/>
+      <label>Название плана<input name="name" required minLength={2} maxLength={160} defaultValue={plan.defaultName}/></label>
+      <label>Основание<input name="reason" required minLength={3} maxLength={1000} placeholder="Например: заказ на январь по расчёту"/></label>
+      <button className="primary" type="submit" disabled={pending || !planned.length}>{pending ? "Создаём план…" : `В план закупок${planned.length ? ` (${planned.length})` : ""}`}</button>
+      {state.error && <p className="login-error" role="alert">{state.error}</p>}
+      <p className="form-help">Создаётся черновик плана закупок с этими количествами, без прогноза. Дальше — как обычно: логистическая проверка, утверждение директором, поставка из утверждённого плана.</p>
+    </form>}
   </>;
 }

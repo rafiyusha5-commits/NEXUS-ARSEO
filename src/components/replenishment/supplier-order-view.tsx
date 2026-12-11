@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { SupplierOrderTable } from "@/components/replenishment/supplier-order-table";
+import { SupplierOrderTable, type PlanForm } from "@/components/replenishment/supplier-order-table";
 import { day, windowText } from "@/lib/replenishment/stock-cover";
 import type { OrderLine, OrderSettings, SupplierOrderReport } from "@/lib/replenishment/supplier-order";
 
 // «Закупки → Заказ поставщику» (202612110200) for one supplier: the terms of the calculation, the order table. The
 // forms (settings, the history date, the days of one calculation) are rendered by the page and passed in.
-export function SupplierOrderView({ report, settings, lines, settingsForm, historyForm, recalcForm }: {
-  report: SupplierOrderReport; settings: OrderSettings; lines: OrderLine[]; settingsForm?: ReactNode; historyForm?: ReactNode; recalcForm?: ReactNode;
+export function SupplierOrderView({ report, settings, lines, settingsForm, historyForm, recalcForm, plan }: {
+  report: SupplierOrderReport; settings: OrderSettings; lines: OrderLine[]; settingsForm?: ReactNode; historyForm?: ReactNode; recalcForm?: ReactNode; plan?: PlanForm;
 }) {
   const lead = settings.productionDays + settings.transitDays;
   return <>
@@ -28,8 +28,8 @@ export function SupplierOrderView({ report, settings, lines, settingsForm, histo
     <section className="panel admin-section">
       <div className="panel-heading"><div><p className="eyebrow">Рекомендация и правка</p><h2>Заказ</h2></div><span className="page-count">{lines.length}</span></div>
       <p className="form-help">Нужно на период — больше из двух: средние продажи за срок до следующего прихода или открытые заказы, плюс страховой запас.
-        Есть и придёт — свободный и зарезервированный запас без того, что не успеет продаться до конца срока, и приходы до конца периода. Количество можно править: итог в штуках, паллетах и машинах пересчитывается сразу. Передать заказ в план закупок — следующим шагом.</p>
-      <SupplierOrderTable lines={lines} warehouses={report.warehouses}/>
+        Есть и придёт — свободный и зарезервированный запас без того, что не успеет продаться до конца срока, и приходы до конца периода. Количество можно править: итог в штуках, паллетах и машинах пересчитывается сразу.</p>
+      <SupplierOrderTable lines={lines} warehouses={report.warehouses} plan={plan}/>
     </section>
   </>;
 }

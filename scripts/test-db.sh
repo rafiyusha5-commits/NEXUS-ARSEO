@@ -350,6 +350,9 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612110100_stock_cover.sql" >/dev/null
 # «Заказ поставщику» (202612110200) grants its RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612110200_supplier_order.sql" >/dev/null
+# «В план закупок» (202612110300) replaces create_purchase_plan_version, approve_purchase_plan (202609273100) and
+# upsert_purchase_plan_line (202609273900) re-applied above and grants its RPC after the hardening. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612110300_supplier_order_plan.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
