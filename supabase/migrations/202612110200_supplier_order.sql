@@ -34,6 +34,18 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.supplier_order_products(uuid) from public, anon, authenticated, service_role;
 
+-- A JSON value is a number between p_min and p_max (a whole one when p_whole). CASE keeps the cast behind the type check:
+-- the order of the operands of AND/OR is not defined, a text must not reach the cast.
+create or replace function private.order_number(p_value jsonb, p_min numeric, p_max numeric, p_whole boolean default false)
+returns boolean
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(p_value) = 'number'
+              then (p_value #>> '{}')::numeric between p_min and p_max
+                   and (not p_whole or (p_value #>> '{}')::numeric = trunc((p_value #>> '{}')::numeric))
+              else false end
+$$;
+revoke all on function private.order_number(jsonb, numeric, numeric, boolean) from public, anon, authenticated, service_role;
+
 -- Settings of a supplier, checked and written in one canonical form:
 --   productionDays, transitDays — from the order to the arrival in Aktobe; distributionDays — from Aktobe to the other
 --   warehouses; coverDays — how many days of sales the order covers (the page may choose other days for one
@@ -55,16 +67,14 @@ begin
     raise exception 'Неизвестные настройки';
   end if;
   foreach v_key in array array['productionDays', 'transitDays', 'distributionDays', 'coverDays'] loop
-    v_value := p_settings -> v_key;
-    if v_value is null or jsonb_typeof(v_value) <> 'number' or (v_value #>> '{}')::numeric <> trunc((v_value #>> '{}')::numeric)
-       or (v_value #>> '{}')::numeric < (v_key = 'coverDays')::int or (v_value #>> '{}')::numeric > 365 then
+    if not private.order_number(p_settings -> v_key, (v_key = 'coverDays')::int, 365, true) then
       raise exception 'Сроки — целые числа дней от 0 до 365, период заказа — от 1 до 365';
     end if;
   end loop;
-  if jsonb_typeof(p_settings -> 'serviceZ') is distinct from 'number' or (p_settings ->> 'serviceZ')::numeric not between 0 and 3 then
+  if not private.order_number(p_settings -> 'serviceZ', 0, 3) then
     raise exception 'Коэффициент страхового запаса — от 0 до 3';
   end if;
-  if jsonb_typeof(p_settings -> 'minShelfPct') is distinct from 'number' or (p_settings ->> 'minShelfPct')::numeric not between 0 and 100 then
+  if not private.order_number(p_settings -> 'minShelfPct', 0, 100) then
     raise exception 'ОСГ — от 0 до 100 %%';
   end if;
   if p_settings ->> 'defaultUnit' is null or p_settings ->> 'defaultUnit' not in ('box', 'pallet') then raise exception 'Кратность — короб или паллета'; end if;
