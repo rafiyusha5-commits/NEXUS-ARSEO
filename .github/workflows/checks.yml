@@ -278,6 +278,8 @@ jobs:
         run: node scripts/test-assortment-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/assortment
       - name: 'Stock cover: urgent first, article search, product card (synthetic, no external services)'
         run: node scripts/test-stock-cover-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/stock-cover
+      - name: 'Supplier order: recommendation, boxes and pallets, totals follow edits (synthetic, no external services)'
+        run: node scripts/test-supplier-order-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/supplier-order
       - name: 'Drive folder reconciliation: search, filters, explicit link (synthetic HTTP)'
         run: node scripts/test-folder-reconciliation-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/folder-reconciliation
       - name: 'Warehouse from the phone: picking, moves, counts, receiving, labels, regrade (synthetic HTTP)'
