@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
 import { loadDocumentActions } from "@/lib/documents/load-actions";
@@ -26,6 +27,7 @@ import { requirePageUser } from "@/lib/auth/access";
 import { buildShipmentLoadSummary, sumShipmentLoadLines } from "@/lib/shipments/load-summary";
 import { loadGenerationPreview } from "@/lib/templates/generation-service";
 import { selectAll } from "@/lib/supabase/select-all";
+import { linesByTruckAndOrder, shipmentOrderCodes } from "@/lib/shipments/order-codes";
 import {
   addShipmentItem,
   allocateShipmentItem,
@@ -33,6 +35,7 @@ import {
   changeStageStatus,
   deleteShipmentItem,
   reopenShipment,
+  setShipmentItemOrder,
   updateShipmentItem,
 } from "../actions";
 
@@ -67,7 +70,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     supabase.from("shipments").select("id,shipment_number,project_code,type,status,hold_reason,cancel_reason,is_locked,closed_at,closer:profiles!shipments_closed_by_fkey(full_name),planned_ready_date,planned_arrival_date,created_at,supplier_id,customer_id,supplier:counterparties!shipments_supplier_id_fkey(legal_name,short_name),customer:counterparties!shipments_customer_id_fkey(legal_name,short_name),route:routes(name),warehouse:warehouses(name),currency:currencies(id,code),responsible:profiles!shipments_responsible_user_id_fkey(full_name)").eq("id",id).maybeSingle(),
     supabase.from("shipment_stage_runs").select("id,status,is_required,status_reason,started_at,completed_at,performed_by_name,shipment_transport_id,stage:shipment_stages(code,name,sequence_order,requirement,status_category,scope),transport:shipment_transports(sequence_no)").eq("shipment_id",id).order("created_at"),
     tab==="items"?selectAll((from,to)=>supabase.from("products").select("id,internal_sku,name,brand,product_suppliers(supplier_id,status)").eq("status","active").order("internal_sku").order("id").range(from,to)):none,
-    supabase.from("shipment_items").select("id,product_id,shipment_transport_id,uom,ordered_quantity,confirmed_quantity,shipped_quantity,received_quantity,product:products(id,internal_sku,name,brand,packaging:product_packaging(uom,units_per_parent,gross_weight_kg,net_weight_kg)),transport:shipment_transports(sequence_no)").eq("shipment_id",id).order("created_at"),
+    supabase.from("shipment_items").select("id,product_id,shipment_transport_id,order_code,uom,ordered_quantity,confirmed_quantity,shipped_quantity,received_quantity,product:products(id,internal_sku,name,brand,packaging:product_packaging(uom,units_per_parent,gross_weight_kg,net_weight_kg)),transport:shipment_transports(sequence_no)").eq("shipment_id",id).order("created_at"),
     supabase.from("shipment_transports").select("id,sequence_no,status,planned_loading_date,planned_arrival_date,temperature_setpoint,notes,driver_name,driver_phone,driver_document,vehicle_plate,vehicle_make,trailer_plate,trailer_make,carrier_name,purchase_pallet_tare_kg,sale_pallet_tare_kg").eq("shipment_id",id).order("sequence_no"),
     supabase.from("shipment_transport_receipts").select("shipment_transport_id").eq("shipment_id",id),
     supabase.from("expenses").select("id,document_id,expense_type,amount,incurred_at,is_planned,status,currency:currencies(code),payee:counterparties!expenses_payee_counterparty_id_fkey(short_name,legal_name)").eq("shipment_id",id).order("incurred_at",{ascending:false}),
@@ -88,6 +91,9 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   const supplier=one(shipment.supplier); const customer=one(shipment.customer); const route=one(shipment.route);
   const warehouse=one(shipment.warehouse); const currency=one(shipment.currency); const responsible=one(shipment.responsible);
   const canEdit=!shipment.is_locked&&!['on_hold','cancelled','closed'].includes(shipment.status);
+  // Several orders in one shipment (variant 1А): lines by truck and order; the order is chosen among the project codes.
+  const orderCodes=shipmentOrderCodes(shipment.project_code); const multiOrder=orderCodes.length>1;
+  const itemGroups=linesByTruckAndOrder(visibleItems,transports??[],orderCodes);
   const receivedTransports=new Set((receipts??[]).map((receipt)=>receipt.shipment_transport_id));
   const generationTemplates=(templates??[]).filter(template=>{const current=one(template.current)?.mime_type;const partyMatches=!template.counterparty_id||(template.flow_direction==="input"?template.counterparty_id===shipment.supplier_id:template.counterparty_id===shipment.customer_id);return partyMatches&&["application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(String(current));});
   let generationPreview:Awaited<ReturnType<typeof loadGenerationPreview>>|null=null;
@@ -156,10 +162,13 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Заказ поставщику</p><h2>Позиции</h2></div><span className="page-count">{visibleItems.length}</span></div>
         {canEdit&&<form action={addShipmentItem} className="shipment-subform"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="currency_id" value={currency?.id??""}/>
           <label>Товар<select name="product_id" required defaultValue=""><option value="" disabled>Выберите товар поставщика</option>{availableProducts.map((product)=><option value={product.id} key={product.id}>{product.internal_sku} · {name(product.name)}</option>)}</select></label>
-          <label>Количество<input name="ordered_quantity" type="number" min="0.001" step="0.001" required/></label><label>Ед. изм.<select name="uom" defaultValue="piece"><option value="piece">Штуки</option><option value="box">Коробки</option><option value="pallet">Паллеты</option></select></label>{permissions["prices.purchase.view"]&&<label>Закупочная цена за единицу<input name="unit_price" type="number" min="0" step="0.0001"/></label>}<PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Добавить</PendingSubmitButton>
+          {multiOrder&&<label>Заказ<select name="order_code" required defaultValue=""><option value="" disabled>Выберите заказ</option>{orderCodes.map(code=><option value={code} key={code}>{code}</option>)}</select></label>}<label>Количество<input name="ordered_quantity" type="number" min="0.001" step="0.001" required/></label><label>Ед. изм.<select name="uom" defaultValue="piece"><option value="piece">Штуки</option><option value="box">Коробки</option><option value="pallet">Паллеты</option></select></label>{permissions["prices.purchase.view"]&&<label>Закупочная цена за единицу<input name="unit_price" type="number" min="0" step="0.0001"/></label>}<PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Добавить</PendingSubmitButton>
         </form>}{canEdit&&shipment.type==="import"&&!availableProducts.length&&<p className="form-help">У этого поставщика нет активных товаров. Сначала привяжите товары в карточке поставщика или товара.</p>}
-        <div className="shipment-item-list">{visibleItems.map((item)=>{const product=one(item.product);const transport=one(item.transport);const received=item.received_quantity!=null;return <article className="shipment-item-card" key={item.id}>
-          <div className="shipment-item-heading"><div><strong>{name(product?.name)}</strong><small>{product?.internal_sku} · {product?.brand||"Без бренда"}</small></div><span className={transport?"allocation-badge allocated":"allocation-badge"}>{transport?`Автомобиль №${transport.sequence_no}`:"Не распределено"}{received?` · принято ${Number(item.received_quantity).toLocaleString("ru-RU")}`:""}</span></div>
+        <div className="shipment-item-list">{itemGroups.map(group=>{const truck=(transports??[]).find(t=>t.id===group.transportId);const pieces=group.lines.reduce((sum,line)=>sum+Number(line.ordered_quantity),0);return <Fragment key={`${group.transportId}|${group.orderCode}`}>
+          {(multiOrder||(transports??[]).length>0)&&<h3 className="shipment-item-group">{truck?`Автомобиль №${truck.sequence_no}`:"Не распределено"}{multiOrder?` · ${group.orderCode?`заказ ${group.orderCode}`:"без заказа"}`:""}<small>{group.lines.length} поз. · {pieces.toLocaleString("ru-RU")} ед.</small></h3>}
+          {group.lines.map((item)=>{const product=one(item.product);const transport=one(item.transport);const received=item.received_quantity!=null;return <article className="shipment-item-card" key={item.id}>
+          <div className="shipment-item-heading"><div><strong>{name(product?.name)}</strong><small>{product?.internal_sku} · {product?.brand||"Без бренда"}{item.order_code?` · заказ ${item.order_code}`:""}</small></div><span className={transport?"allocation-badge allocated":"allocation-badge"}>{transport?`Автомобиль №${transport.sequence_no}`:"Не распределено"}{received?` · принято ${Number(item.received_quantity).toLocaleString("ru-RU")}`:""}</span></div>
+          {canEdit&&(multiOrder||item.order_code)&&<form action={setShipmentItemOrder} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Заказ<select name="order_code" defaultValue={item.order_code??""}><option value="">без заказа</option>{[...new Set([...orderCodes,...(item.order_code?[item.order_code]:[])])].map(code=><option value={code} key={code} disabled={!orderCodes.includes(code)}>{code}</option>)}</select></label><PendingSubmitButton pendingText="Сохраняем…" className="ghost compact" type="submit">Сохранить заказ</PendingSubmitButton></form>}
           {canEdit&&received&&<div className="shipment-item-actions">
             {permissions["prices.purchase.view"]&&<form action={updateShipmentItem} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><input type="hidden" name="quantity" value={Number(item.ordered_quantity)}/><label>Закупочная цена<input name="unit_price" type="number" min="0" step="0.0001" defaultValue={item.unit_price??""}/></label><PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Обновить цену</PendingSubmitButton></form>}
             <p className="form-help">Позиция принята на склад: количество, автомобиль и удаление больше не меняются.</p>
@@ -169,7 +178,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
             {!!transports?.length&&<form action={allocateShipmentItem} className="inline-item-form allocation-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Распределить<select name="transport_id" required defaultValue=""><option value="" disabled>Выберите автомобиль</option>{transports.filter((option)=>option.id!==item.shipment_transport_id&&option.status!=="cancelled"&&option.status!=="unloaded").map((option)=><option value={option.id} key={option.id}>Автомобиль №{option.sequence_no}</option>)}</select></label><label>Количество<input name="quantity" type="number" min="0.001" max={Number(item.ordered_quantity)} step="0.001" defaultValue={Number(item.ordered_quantity)} required/></label><PendingSubmitButton pendingText="Выполняем…" className="primary compact" type="submit">Распределить</PendingSubmitButton></form>}
             <form action={deleteShipmentItem}><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><PendingSubmitButton pendingText="Выполняем…" className="text-danger" type="submit">Удалить</PendingSubmitButton></form>
           </div>}
-        </article>;})}{!visibleItems.length&&<div className="empty-state">Позиции ещё не добавлены.</div>}</div>
+        </article>;})}</Fragment>;})}{!visibleItems.length&&<div className="empty-state">Позиции ещё не добавлены.</div>}</div>
       </section>
       <QuantityProvenancePanel shipmentId={shipment.id}/>
       <>

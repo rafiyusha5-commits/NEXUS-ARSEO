@@ -42,7 +42,7 @@ select pg_temp.fails($q$select public.choose_shipment_workbook('eb300000-0000-40
 reset role;
 do $$begin
  assert not has_table_privilege('anon','public.shipment_workbook_choices','select');
- assert not has_function_privilege('anon','public.choose_shipment_workbook(uuid,text)','execute');
+ assert not has_function_privilege('anon','public.choose_shipment_workbook(uuid,text,text)','execute');
 end $$;
 \echo shipment_workbook_choice: all checks passed
 rollback;
