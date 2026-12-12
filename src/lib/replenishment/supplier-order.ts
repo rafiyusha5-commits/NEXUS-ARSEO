@@ -36,11 +36,11 @@ export type SupplierList = CoverWindow & { suppliers: { id: string; name: string
 
 export type WarehouseNeed = {
   warehouseId: string; horizon: number; daily: number | null; sigma: number; demand: number; safety: number; need: number;
-  stock: number; spoiled: number; inbound: number; available: number; shortage: number;
+  stock: number; reserved: number; spoiled: number; inbound: number; available: number; shortage: number;
 };
 export type OrderLine = {
   product: OrderProduct; unit: OrderUnit; unitPieces: number | null; palletPieces: number | null; truckPieces: number | null;
-  warehouses: WarehouseNeed[]; daily: number | null; need: number; safety: number; stock: number; spoiled: number; inbound: number;
+  warehouses: WarehouseNeed[]; daily: number | null; need: number; safety: number; stock: number; reserved: number; spoiled: number; inbound: number;
   available: number; shortage: number; recommendedUnits: number | null; blockers: string[]; notes: string[];
 };
 
@@ -110,7 +110,7 @@ export function orderLines(report: SupplierOrderReport, settings: OrderSettings)
       const available = stock - spoiled + inbound;
       const need = demand + safety;
       return { warehouseId: w.id, horizon, daily, sigma: round(sigma), demand: round(demand), safety: round(safety), need: round(need),
-        stock, spoiled, inbound, available: round(available), shortage: round(Math.max(0, need - available)) };
+        stock, reserved: num(row?.reserved), spoiled, inbound, available: round(available), shortage: round(Math.max(0, need - available)) };
     });
     const sum = (key: keyof WarehouseNeed) => round(warehouses.reduce((s, x) => s + (x[key] as number), 0));
     const need = sum("need"), available = sum("available");
@@ -131,7 +131,7 @@ export function orderLines(report: SupplierOrderReport, settings: OrderSettings)
     const recommendedUnits = blockers.length ? null : shortage <= 0 ? 0 : Math.ceil(shortage / unitPieces! - 1e-9);
     const dailyTotal = report.days > 0 ? round(warehouses.reduce((s, x) => s + (x.daily ?? 0), 0)) : null;
     return { product, unit, unitPieces, palletPieces: positive(product.pallet_pieces), truckPieces: positive(product.truck_pieces), warehouses,
-      daily: dailyTotal, need, safety: sum("safety"), stock: sum("stock"), spoiled, inbound: sum("inbound"), available, shortage,
+      daily: dailyTotal, need, safety: sum("safety"), stock: sum("stock"), reserved: sum("reserved"), spoiled, inbound: sum("inbound"), available, shortage,
       recommendedUnits, blockers, notes };
   });
 }
@@ -169,4 +169,23 @@ export function parseOrderParams(params: { supplier?: string; weeks?: string; co
   const weeks = [4, 8, 13, 26].includes(Number(params.weeks)) ? Number(params.weeks) : 8;
   const cover = Number(params.cover);
   return { supplier, weeks, cover: Number.isInteger(cover) && cover >= 1 && cover <= 365 ? cover : null };
+}
+
+/** The longest horizon of the calculation: the period a plan made from this order covers from today. */
+export function planHorizonDays(settings: OrderSettings) {
+  return settings.productionDays + settings.transitDays + settings.distributionDays + settings.coverDays;
+}
+export type PlanLine = {
+  productId: string; unit: OrderUnit; units: number; recommendedUnits: number;
+  need: number; stock: number; reserved: number; inbound: number; safety: number; spoiled: number;
+};
+/** What «В план закупок» sends (202612110300): the lines ordered (more than zero) with what the order showed. */
+export function planLines(lines: OrderLine[], quantities: Record<string, number>): PlanLine[] {
+  return lines
+    .filter(line => !line.blockers.length && line.unitPieces && (quantities[line.product.product_id] ?? 0) > 0)
+    .map(line => ({
+      productId: line.product.product_id, unit: line.unit, units: Math.floor(quantities[line.product.product_id]),
+      recommendedUnits: line.recommendedUnits ?? 0, need: line.need, stock: line.stock, reserved: Math.min(line.reserved, line.stock),
+      inbound: line.inbound, safety: line.safety, spoiled: line.spoiled,
+    }));
 }

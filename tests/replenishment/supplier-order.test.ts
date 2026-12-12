@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { effectiveSettings, orderLines, orderTotals, parseOrderParams, spoilage, trucksText, unitLabel,
+import { effectiveSettings, orderLines, orderTotals, parseOrderParams, planHorizonDays, planLines, spoilage, trucksText, unitLabel,
   type OrderSettings, type SupplierOrderReport } from "../../src/lib/replenishment/supplier-order.ts";
 import type { CoverData } from "../../src/lib/replenishment/stock-cover.ts";
 
@@ -114,5 +114,18 @@ describe("supplier order: totals and words", () => {
     assert.equal(effectiveSettings({ settings }, 45).coverDays, 45);
     assert.equal(effectiveSettings({ settings }, null).coverDays, 30);
     assert.equal(effectiveSettings({ settings: null }).productionDays, 14, "the Автозаказ suggestion");
+  });
+});
+
+describe("supplier order: what goes to the purchase plan", () => {
+  it("the ordered lines with what the order showed", () => {
+    const rows = [data("akt", { on_hand: "100", reserved: "30", sold: "40", sold_sq: "160" }), report().rows[1]];
+    const lines = orderLines(report({ rows }), settings);
+    // 7 boxes instead of the recommended 5; need 185, stock 130, reserve 30 (Aktobe), nothing on the way.
+    assert.deepEqual(planLines(lines, { p1: 7 }), [{ productId: "p1", unit: "box", units: 7, recommendedUnits: 5, need: 185, stock: 130, reserved: 30, inbound: 0, safety: 0, spoiled: 0 }]);
+    assert.deepEqual(planLines(lines, { p1: 0 }), [], "a line of zero is not sent");
+    assert.deepEqual(planLines(orderLines(report({ settings: null }), settings), { p1: 5 }), [], "no line without a recommendation");
+    // The horizon of the plan: 10 + 20 + 5 + 30 = 65 days.
+    assert.equal(planHorizonDays(settings), 65);
   });
 });

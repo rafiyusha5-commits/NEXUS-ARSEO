@@ -55,6 +55,20 @@ try {
         await page.getByLabel('Заказать, коробов').fill('30');
         assert.match(await total(), /1\s560 шт\.[\s\S]*паллет 2,6 · машина на 8 %/);
         assert.match(await page.locator('tbody tr').nth(1).innerText(), /= 360 шт\., 1,8 % машины/);
+        // «В план закупок» sends the quantities as they are now: P3 2 pallets, P1 30 boxes; an error stays with them.
+        const send = page.getByRole('button', { name: 'В план закупок (2)' });
+        await page.getByLabel('Основание').fill('Заказ на январь');
+        await send.click();
+        await page.getByRole('alert').waitFor();
+        assert.match(await page.getByRole('alert').innerText(), /уже в незавершённом плане закупок/);
+        const sent = await page.evaluate(() => window.planSent);
+        assert.equal(sent.length, 1);
+        assert.equal(sent[0].name, 'Заказ Order supplier Oy от 11.12.2026');
+        assert.equal(sent[0].horizon, '65');
+        assert.equal(sent[0].reason, 'Заказ на январь');
+        assert.equal(sent[0].request, 'cd900000-0000-4000-8000-000000000001');
+        assert.deepEqual(JSON.parse(sent[0].lines).map(l => [l.productId.slice(-1), l.unit, l.units, l.recommendedUnits]), [['1', 'box', 30, 5], ['3', 'pallet', 2, 2]]);
+        assert.equal(await page.getByLabel('Заказать, коробов').inputValue(), '30', 'the edits stay after an error');
         await page.getByRole('button', { name: 'Вернуть рекомендации' }).click();
         assert.match(await total(), /1\s260 шт\./);
         await page.getByRole('button', { name: 'Все товары поставщика' }).click();
@@ -74,6 +88,7 @@ try {
         assert.equal(rows.length, 3, 'every product with its blocker');
         assert.match(rows[0], /Сохраните настройки поставщика/);
         assert.equal(await page.getByLabel('Заказать, коробов').count(), 0, 'no quantity without saved settings');
+        assert.ok(await page.getByRole('button', { name: 'В план закупок' }).isDisabled(), 'nothing to send without saved settings');
         assert.match(await total(), /пусто/);
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `no horizontal scroll at ${width} ${variant}`);
@@ -85,7 +100,7 @@ try {
       await page.close();
     }
   }
-  console.log('PASS supplier order UI: what to order first, boxes and pallets, edits move the totals, no recommendation without settings, phone');
+  console.log('PASS supplier order UI: what to order first, boxes and pallets, edits move the totals, «В план закупок» sends them and keeps them on an error, no recommendation without settings, phone');
 } finally {
   await browser?.close(); server?.close(); await rm(output, { recursive: true, force: true });
 }

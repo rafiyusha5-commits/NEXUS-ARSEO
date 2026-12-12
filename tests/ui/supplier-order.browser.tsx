@@ -32,9 +32,16 @@ const report: SupplierOrderReport = {
   batches: [],
 };
 const params = new URLSearchParams(location.search);
+// «В план закупок»: the action records what the form sent and answers like the database refusing a busy product.
+declare global { interface Window { planSent?: Record<string, string>[] } }
+const plan = { requestId: "cd900000-0000-4000-8000-000000000001", supplierId: report.supplier.id, defaultName: "Заказ Order supplier Oy от 11.12.2026", horizonDays: 65,
+  action: async (_state: { error?: string }, data: FormData) => {
+    (window.planSent ??= []).push(Object.fromEntries([...data.entries()].map(([k, v]) => [k, String(v)])));
+    return { error: "Эти товары уже в незавершённом плане закупок: Заказ январь (черновик)." };
+  } };
 const shown = params.get("nosettings") === "1" ? { ...report, settings: null, settings_reason: null, settings_by: null, settings_at: null } : report;
 const effective = effectiveSettings(shown);
 createRoot(document.getElementById("root")!).render(<main className="workspace admin-workspace" style={{ margin: 0, width: "100%" }}>
   <header className="topbar"><div><p className="eyebrow">Закупки</p><h1>Заказ поставщику</h1></div></header>
-  <SupplierOrderView report={shown} settings={effective} lines={orderLines(shown, effective)} settingsForm={<p className="form-help">[форма настроек]</p>}/>
+  <SupplierOrderView report={shown} settings={effective} lines={orderLines(shown, effective)} settingsForm={<p className="form-help">[форма настроек]</p>} plan={plan}/>
 </main>);

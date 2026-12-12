@@ -936,3 +936,5 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 /* «Заказ поставщику»: the quantity to order beside its caption. */
 .order-quantity{display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-size:12px}.order-quantity input{width:110px;height:36px}
 .operation-tab-button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary)}
+.order-plan-form{grid-template-columns:minmax(220px,1fr) minmax(260px,2fr) auto}.order-plan-form .login-error,.order-plan-form .form-help{grid-column:1/-1;margin:0}
+@media(max-width:700px){.order-plan-form{grid-template-columns:1fr}}
