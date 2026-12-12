@@ -22,6 +22,7 @@ const navigationGroups: { label: string; items: NavigationItem[] }[] = [
     { label: "Поступления и поставки", href: "/shipments", key: "shipments" },
     { label: "План закупок", href: "/purchase-plans", key: "purchase-plans" },
     { label: "Хватит ли товара", href: "/replenishment/stock", key: "stock-cover" },
+    { label: "Заказ поставщику", href: "/replenishment/order", key: "supplier-order" },
     { label: "Автозаказ Казахстан", href: "/replenishment", key: "replenishment" },
   ] },
   { label: "Продажи", items: [

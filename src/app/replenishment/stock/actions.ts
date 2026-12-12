@@ -10,7 +10,7 @@ const field = (data: FormData, key: string) => String(data.get(key) ?? "").trim(
 // Back to the page the form was sent from: only an address of this section.
 function backTo(data: FormData) {
   const back = field(data, "back");
-  return /^\/replenishment\/stock(\/[0-9a-f-]{36})?(\?[^#]*)?$/i.test(back) ? back : "/replenishment/stock";
+  return /^\/replenishment\/(stock(\/[0-9a-f-]{36})?|order)(\?[^#]*)?$/i.test(back) ? back : "/replenishment/stock";
 }
 function withMessage(address: string, key: "error" | "success", message: string) {
   const [path, query = ""] = address.split("?");

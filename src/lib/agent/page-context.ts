@@ -62,6 +62,7 @@ const RULES: Array<[RegExp, string, string?]> = [
   page("/purchase-plans", "Планы закупок"),
   page("/replenishment", "Пополнение запасов"),
   page("/replenishment/stock", "Хватит ли товара: запас по товарам и складам"),
+  page("/replenishment/order", "Заказ поставщику: рекомендуемое количество"),
   page("/commercial-programs", "Коммерческие программы"),
   page("/listing-cards", "Карты ввода и вывода товара"),
   page("/templates", "Шаблоны документов"),

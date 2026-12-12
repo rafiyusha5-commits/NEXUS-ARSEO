@@ -128,6 +128,7 @@ select 'authenticated', unnest(array[
   'public.shelf_life_risks',
   'public.customer_order_rhythm',
   'public.stock_cover', 'public.stock_cover_product', 'public.set_sales_history_start',
+  'public.supplier_order', 'public.set_supplier_order_settings',
   'public.create_trade_term', 'public.approve_trade_term', 'public.end_trade_term', 'public.cancel_trade_term',
   'public.create_trade_payment', 'public.approve_trade_payment', 'public.mark_trade_payment_paid', 'public.cancel_trade_payment',
   'public.trade_accruals', 'public.customer_trade_profitability',
