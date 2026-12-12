@@ -1,4 +1,5 @@
--- 202612071100: payments out of a bank statement into payables. Synthetic data only; everything is rolled back.
+-- 202612071100: payments out of a bank statement into payables; 202612100100: goods payments only with purchase prices.
+-- Synthetic data only; everything is rolled back.
 \set ON_ERROR_STOP 1
 begin;
 insert into auth.users(id,email,raw_user_meta_data) values
@@ -49,6 +50,7 @@ create function pg_temp.expense(p_key text) returns public.expenses language sql
 create function pg_temp.bank_payments() returns bigint language sql stable security definer as $$ select count(*) from public.payments where note like 'Выписка%' $$;
 create function pg_temp.applications(p_key text) returns bigint language sql stable security definer as $$ select count(*) from public.payment_applications where expense_id=(select id from bc1 where k=p_key) $$;
 create function pg_temp.review() returns jsonb language sql stable as $$ select public.bank_outgoing_review(200) $$;
+create function pg_temp.line_id(p_doc text) returns uuid language sql stable security definer as $$ select id from public.bank_outgoing_lines where doc_number=p_doc $$;
 create function pg_temp.line(p_doc text) returns jsonb language sql stable as $$
  select x from jsonb_array_elements(pg_temp.review()) x where x->>'doc_number'=p_doc $$;
 grant execute on all functions in schema pg_temp to authenticated;
@@ -153,12 +155,47 @@ do $$declare v_payment uuid;begin
  perform pg_temp.fails(format('select public.reset_bank_outgoing_line(%L)',(select id from public.bank_outgoing_lines where doc_number='2041')),'не отменить');
 end $$;
 
--- 4. Without purchase prices: goods are neither proposed nor paid; without finance rights nothing is seen or done.
+-- 4. Without purchase prices (a personal deny over the accountant's role, 202612100100): a payment to a goods supplier
+-- is not seen — neither in the table nor in the review — and cannot be decided; the other lines are seen as before.
 select set_config('request.jwt.claim.sub','bc100000-0000-4000-8000-000000000002',true);
 do $$begin
- assert jsonb_array_length(pg_temp.line('2043')->'candidates')=0,'goods hidden';
- perform pg_temp.fails(format('select public.pay_expense_from_bank_line(%L,%L)',(pg_temp.line('2043')->>'id'),pg_temp.id('goods')),'стоимости товара');
- perform pg_temp.fails(format('select public.advance_from_bank_line(%L,%L)',(pg_temp.line('2043')->>'id'),'goods'),'стоимости товара');
+ assert pg_temp.line('2043') is null,'the payment to the supplier is not in the review';
+ assert jsonb_array_length(pg_temp.review())=2,'the review shows the other two open lines (2045, 2046)';
+ assert not exists(select 1 from public.bank_outgoing_lines where doc_number='2043'),'nor in the table';
+ assert (select count(*)=6 from public.bank_outgoing_lines),'paid transport, the advance for services, own and open lines are seen';
+ assert not private.bank_outgoing_line_visible(null,'880000000077') and private.bank_outgoing_line_visible(null,'880000000035'),'by recipient';
+ perform pg_temp.fails(format('select public.pay_expense_from_bank_line(%L,%L)',pg_temp.line_id('2043'),pg_temp.id('goods')),'не найдено');
+ perform pg_temp.fails(format('select public.advance_from_bank_line(%L,%L)',pg_temp.line_id('2043'),'goods'),'не найдено');
+ perform pg_temp.fails(format('select public.advance_from_bank_line(%L,%L)',pg_temp.line_id('2043'),'services'),'не найдено');
+ perform pg_temp.fails(format('select public.ignore_bank_outgoing_line(%L,%L,null)',pg_temp.line_id('2043'),'tax'),'не найдено');
+end $$;
+
+-- 5. Decided lines: a payment for goods is hidden by the payment itself, whoever the recipient; a payment to the supplier
+-- for services stays seen; a mark on a supplier's line is hidden and cannot be undone without purchase prices.
+select set_config('request.jwt.claim.sub','bc100000-0000-4000-8000-000000000001',true);
+do $$declare r jsonb;begin
+ assert pg_temp.line('2043')->'candidates'->0->>'expense_id'=pg_temp.id('goods')::text,'with purchase prices the goods are proposed';
+ r:=public.import_bank_outgoing(pg_temp.statement('supplier',jsonb_build_array(
+  pg_temp.op('2061',120000,'880000000077','Оплата услуг поставщика по акту №3','10:00'),
+  pg_temp.op('2062',200000,'880000000077','Предоплата за товар по инвойсу №8','10:10'),
+  pg_temp.op('2063',5000,'880000000077','Ошибочный платёж','10:20'),
+  pg_temp.op('2064',70000,'880000000035','Предоплата за товар через перевозчика','10:30'))));
+ assert r=jsonb_build_object('new',4,'duplicates',0,'own',0),r::text;
+ perform public.pay_expense_from_bank_line(pg_temp.line_id('2043'),pg_temp.id('goods'));
+ perform public.advance_from_bank_line(pg_temp.line_id('2061'),'services');
+ perform public.advance_from_bank_line(pg_temp.line_id('2062'),'goods');
+ perform public.ignore_bank_outgoing_line(pg_temp.line_id('2063'),'other','Вернут, ошибка в реквизитах');
+ perform public.advance_from_bank_line(pg_temp.line_id('2064'),'goods');
+ assert (select count(*)=11 from public.bank_outgoing_lines),'the accountant with purchase prices sees every line';
+end $$;
+select set_config('request.jwt.claim.sub','bc100000-0000-4000-8000-000000000002',true);
+do $$begin
+ assert exists(select 1 from public.bank_outgoing_lines where doc_number='2061' and status='paid'),'services of the supplier are seen';
+ assert not exists(select 1 from public.bank_outgoing_lines where doc_number in ('2043','2062','2063','2064')),
+   'paid for goods (an expense or an advance, even to a carrier) and the supplier''s marked line are not seen';
+ assert (select count(*)=7 from public.bank_outgoing_lines),'six seen before and the payment for services';
+ perform pg_temp.fails(format('select public.reset_bank_outgoing_line(%L)',pg_temp.line_id('2063')),'не найдено');
+ assert (select status='ignored' from public.bank_outgoing_lines l where l.id=pg_temp.line_id('2063')) is null,'still hidden';
 end $$;
 select set_config('request.jwt.claim.sub','bc100000-0000-4000-8000-000000000003',true);
 do $$begin
