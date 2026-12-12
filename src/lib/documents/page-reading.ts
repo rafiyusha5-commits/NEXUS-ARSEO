@@ -1,10 +1,10 @@
 import "server-only";
-import { PDFDocument } from "pdf-lib";
 import { extractDocumentText } from "@/lib/document-extraction/text";
 import { readPdfText } from "@/lib/document-extraction/pdf-text";
 import { classifyDocumentText, type TypeSuggestion } from "@/lib/google/document-classify";
 import { loadOcrConfig } from "@/lib/ocr/config";
 import { createOcrProvider } from "@/lib/ocr/providers";
+import { pdfPageCount, pdfPages } from "@/lib/documents/pdf-pages";
 
 // The text of each page of a document (owner decision 09.12.2026): the text layer of a PDF when it has one, otherwise
 // each page is sent to the configured OCR service on its own, so a scan of several documents can be told apart page by
@@ -35,18 +35,6 @@ async function ocrPage(bytes: Uint8Array, kind: "pdf" | "jpeg" | "png", mimeType
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);
   }
-}
-
-/** One page of a PDF as a PDF of its own. */
-export async function pdfPages(bytes: Uint8Array, pages: number[]) {
-  const source = await PDFDocument.load(bytes);
-  const target = await PDFDocument.create();
-  for (const page of await target.copyPages(source, pages.map(number => number - 1))) target.addPage(page);
-  return new Uint8Array(await target.save());
-}
-
-export async function pdfPageCount(bytes: Uint8Array) {
-  return (await PDFDocument.load(bytes)).getPageCount();
 }
 
 /** Reads up to `maxPages` pages. `ocr: false` reads only what needs no OCR service. */

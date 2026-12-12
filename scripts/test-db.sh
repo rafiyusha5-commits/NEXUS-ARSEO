@@ -350,6 +350,9 @@ echo "re-applying document migrations (idempotency check)"
 # 202609277700, apply_order_workbook of 202611250400 and choose_shipment_workbook of 202611230100 re-applied above and
 # drop their old signatures. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612090300_shipment_item_orders.sql" >/dev/null
+# Goods payments out of bank statements (202612100100) replace the policy and functions of 202612071100 re-applied above
+# and grant their helper after the hardening. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612100100_bank_outgoing_goods_visibility.sql" >/dev/null
 # «Хватит ли товара» (202612110100) grants its RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612110100_stock_cover.sql" >/dev/null
 # «Заказ поставщику» (202612110200) grants its RPCs after the hardening re-applied above. Idempotent.
