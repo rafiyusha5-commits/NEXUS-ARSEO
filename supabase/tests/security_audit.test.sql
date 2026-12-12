@@ -139,7 +139,7 @@ select 'authenticated', unnest(array[
   'public.record_shipment_document_split',
   'public.set_shipment_item_order',
   'private.drive_gateway_allowed', 'private.barcode_key', 'private.can_access_counterparty', 'private.can_access_counterparty_record',
-  'private.can_write_shipments', 'private.document_is_active', 'private.has_active_deny',
+  'private.can_write_shipments', 'private.document_is_active', 'private.has_active_deny', 'private.bank_outgoing_line_visible',
   'private.has_permission', 'private.is_employee', 'private.is_own_new_document', 'private.is_own_new_template',
   'private.is_registered_document_file', 'private.is_registered_template_file', 'private.can_view_generated_document', 'private.can_read_registered_document_file', 'private.listing_card_is_draft',
   'private.template_is_active', 'private.is_external_client', 'private.external_has_permission',
