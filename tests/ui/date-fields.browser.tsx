@@ -15,7 +15,8 @@ const kinds: Kind[] = [
   { name: "Форма в строку: дата и кнопка", sources: ["src/app/sales/prices/page.tsx"],
     body: <form className="inline-action" onSubmit={event => event.preventDefault()}><input type="hidden" name="tab" value="list"/>
       <label>На дату<input type="date" name="date" defaultValue="2026-12-01"/></label><button className="ghost" type="submit">Показать</button></form> },
-  { name: "Форма в строку: дата, причина и кнопка", sources: ["src/app/sales/[id]/page.tsx", "src/components/sales/admin-order-date-correction.tsx"],
+  { name: "Форма в строку: дата, причина и кнопка", sources: ["src/app/sales/[id]/page.tsx", "src/components/sales/admin-order-date-correction.tsx",
+    "src/components/replenishment/history-start-form.tsx"],
     body: <details className="order-reschedule" open><summary>Перенести отгрузку · сейчас 05.12.2026</summary>
       <form className="inline-action" onSubmit={event => event.preventDefault()}><label>Новая дата<input name="planned_shipment_date" type="date" required/></label>
         <label>Причина<input name="reason" required placeholder="Почему переносится отгрузка"/></label><button className="secondary" type="submit">Перенести</button></form></details> },
