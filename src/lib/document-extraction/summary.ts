@@ -9,6 +9,7 @@ export type ExtractionSummaryCounts = {
   deferred?: number;
   reused?: number;
   autofilled?: number;
+  vehicles?: { created: number; filled: number; bound: number };
 };
 
 export function describeExtractionSummary(summary: ExtractionSummaryCounts) {
@@ -20,6 +21,10 @@ export function describeExtractionSummary(summary: ExtractionSummaryCounts) {
   if (summary.processing) parts.push(`обрабатывается: ${summary.processing}`);
   if (summary.deferred) parts.push(`ожидает следующего запуска: ${summary.deferred}`);
   if (summary.reused) parts.push(`уже распознано ранее: ${summary.reused}`);
+  const v = summary.vehicles;
+  const vehicles = v && (v.created || v.filled || v.bound)
+    ? ` Автомобили по документам перевозчика: ${[v.created && `добавлено ${v.created}`, v.filled && `госномер вписан ${v.filled}`, v.bound && `документов привязано ${v.bound}`].filter(Boolean).join(", ")} — проверьте во вкладке «Доставка».`
+    : "";
   const cards = summary.autofilled ? ` В пустые поля карточек документов вписано: ${summary.autofilled} — они отмечены «проверьте».` : "";
-  return `${parts.join("; ")}. Данные попадут в поставку только после вашего подтверждения.${cards}`;
+  return `${parts.join("; ")}. Данные попадут в поставку только после вашего подтверждения.${vehicles}${cards}`;
 }
