@@ -69,6 +69,8 @@ export async function runDocumentFaults({chromium,base,email,password,refs,sql,o
   }
   async function importForm(p,file){
     await docs(p);const f=p.locator('form').filter({has:p.locator(`input[name="file_id"][value="${file.id}"]`)}).filter({has:p.locator('select[name="document_type_id"]')});
+    // The single-file form sits in «Подробнее» of the file line (13.12.2026).
+    const more=p.locator('#drive-folder details.drive-file-more').filter({has:f});if(await more.getAttribute('open')===null)await more.locator('summary').click();
     await fill(f,{document_type_id:q("select to_jsonb(id) from public.document_types where code='invoice';")});await f.locator('[name="confirm"]').check();return f;
   }
   const count=()=>q(`select count(*) from public.shipment_drive_files where shipment_id='${shipment}' and imported_document_id is not null;`);
