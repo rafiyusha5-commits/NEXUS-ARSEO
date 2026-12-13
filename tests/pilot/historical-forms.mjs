@@ -36,7 +36,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
       const message=u.searchParams.get(key);
       // Existing UI uses source_error for a successful OCR batch that needs human review.
       // Only the explicit zero-unread summary is allowed; actual extraction rows are asserted next.
-      if(key==='source_error'&&label==='Распознать и сверить'&&/^Готово к проверке: \d+; нужна проверка: \d+; не прочитано: 0(?:;|\.)/.test(message))continue;
+      if(key==='source_error'&&(label==='Распознать и сверить'||label?.startsWith('Загрузить отмеченные'))&&/^Готово к проверке: \d+; нужна проверка: \d+; не прочитано: 0(?:;|\.)/.test(message))continue;
       throw new Error(`${key}: ${message}`);
     }
   }
@@ -134,7 +134,9 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await f.locator('input[name="confirm"]').check();await submit(f,`Загрузить отмеченные (${fixtures.files.length})`);
     // The tab reads the uploaded files at once (202612130100) and reports it in the recognition notice.
     await page.waitForURL(url=>/[?&]source_(success|error)=/.test(url.search),{timeout:120000});
-    assert.ok(new URL(page.url()).searchParams.has('source_success'),page.url());
+    const auto=new URL(page.url()).searchParams;
+    // As after the button: source_error also carries a finished run whose results wait for review.
+    assert.ok(auto.has('source_success')||/^Готово к проверке: \d+; нужна проверка: \d+; не прочитано: 0(?:;|\.)/.test(auto.get('source_error')??''),page.url());
     assert.equal(q(`select count(*) from public.shipment_drive_files where shipment_id='${shipment}' and imported_document_id is not null;`),5);
     step('five files imported via read-only folder form');
     await go(`/shipments/${shipment}?tab=documents`);
