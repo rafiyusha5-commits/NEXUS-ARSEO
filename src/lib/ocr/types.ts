@@ -14,6 +14,8 @@ export type OcrInput = {
   kindHint?: string;
   /** Pages counted when the file was validated. */
   pageCount?: number;
+  /** The text layer of a PDF whose text the rules found nothing in: a reader may read this text instead of the file. */
+  text?: string;
 };
 
 export type OcrWord = { text: string; confidence: number };

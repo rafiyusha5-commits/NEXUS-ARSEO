@@ -1,15 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { APIError } from "@anthropic-ai/sdk";
-import { ClaudeDocumentReader, parseRead, readPrompt, readSchema } from "../../src/lib/ocr/providers/claude.ts";
+import { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
+import {
+  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, readPrompt, readSchema, READ_MAX_TOKENS, usdMicros,
+  type ReaderLedger, type ReaderModels, type ReaderRunResult,
+} from "../../src/lib/ocr/providers/claude.ts";
 import { loadDocumentReaderConfig, loadReaderLimits } from "../../src/lib/ocr/config.ts";
 import { proposeFromOcr } from "../../src/lib/ocr/recognize.ts";
 import { OcrError, type OcrInput } from "../../src/lib/ocr/types.ts";
 
-// Synthetic values only: no real plates, names or companies.
+// Synthetic values only: no real plates, names, numbers or companies.
 const answer = {
   kind: "waybill",
-  text: "CMR SYNTH-1\nTractor AA111A\nTrailer TT222",
   fields: [
     { key: "cmr_number", value: "SYNTH-1", certain: true },
     { key: "vehicle_plate", value: "AA111A", certain: true },
@@ -19,6 +21,7 @@ const answer = {
     { key: "invoice_date", value: "31.01.2099", certain: true },
     { key: "not_a_field", value: "x", certain: true },
     { key: "vehicle_plate", value: "BB222B", certain: true },
+    { key: "driver_document", value: "[скрыт номер документа]", certain: true },
   ],
   card: [
     { key: "document_number", value: "SYNTH-1", currency: "", certain: true },
@@ -27,46 +30,82 @@ const answer = {
   ],
   language: "en",
 };
-const pdf: OcrInput = { bytes: new TextEncoder().encode("%PDF-1.4 synthetic"), kind: "pdf", mimeType: "application/pdf", maxPages: 5, languageHints: ["ru"], kindHint: "waybill", pageCount: 2 };
+const weak = { kind: "waybill", fields: [{ key: "vehicle_plate", value: "AA111A", certain: false }, { key: "trailer_plate", value: "TT222", certain: false }], card: [], language: "en" };
+const nothing = { kind: "other", fields: [], card: [], language: "en" };
+const pdf: OcrInput = { bytes: new TextEncoder().encode("%PDF-1.4 synthetic"), kind: "pdf", mimeType: "application/pdf", maxPages: 20, languageHints: ["ru"], kindHint: "waybill", pageCount: 2 };
 const signal = new AbortController().signal;
+const models: ReaderModels = {
+  fast: { model: "claude-haiku-5-5", price: { input: 0.1, output: 0.5 } },
+  default: { model: "claude-sonnet-5-5", price: { input: 2, output: 10 } },
+  heavy: { model: "claude-opus-5-5", price: { input: 4, output: 20 } },
+};
 
-function fakeClient(reply: () => Promise<unknown>, seen: unknown[] = []) {
-  return { messages: { stream: (body: unknown, options: unknown) => { seen.push({ body, options }); return { finalMessage: reply }; } } } as never;
+type Seen = { body: { model: string; max_tokens: number; output_config: { effort: string; format: { type: string } }; thinking: { type: string }; messages: Array<{ content: Array<{ type: string; text?: string; source?: { media_type: string } }> }> }; options: { signal: AbortSignal } };
+const reply = (body: unknown, stop_reason = "end_turn", usage = { input_tokens: 1000, output_tokens: 200 }) =>
+  async () => ({ stop_reason, usage, content: [{ type: "thinking", thinking: "" }, { type: "text", text: typeof body === "string" ? body : JSON.stringify(body) }] });
+function fakeClient(replies: Array<() => Promise<unknown>>, seen: Seen[] = []) {
+  return { messages: { stream: (body: unknown, options: unknown) => {
+    seen.push({ body, options } as Seen);
+    const next = replies.shift();
+    if (!next) throw new Error("unexpected call");
+    return { finalMessage: next };
+  } } } as never;
 }
-const message = (text: string, stop_reason = "end_turn") => async () => ({ stop_reason, content: [{ type: "thinking", thinking: "" }, { type: "text", text }] });
+function fakeLedger(options: { refuse?: string; finishFails?: boolean } = {}) {
+  const reserved: number[] = [];
+  const finished: ReaderRunResult[] = [];
+  const ledger: ReaderLedger = {
+    async reserve(usd) { if (options.refuse) throw new Error(options.refuse); reserved.push(usd); return { runId: `run-${reserved.length}`, finishToken: "t" }; },
+    async finish(_reservation, result) { finished.push(result); if (options.finishFails) throw new Error("AGENT_LEDGER_ERROR"); },
+  };
+  return { ledger, reserved, finished };
+}
+const reader = (replies: Array<() => Promise<unknown>>, seen: Seen[] = [], ledger = fakeLedger().ledger) => new ClaudeDocumentReader("k", models, ledger, fakeClient(replies, seen));
 
 describe("Claude reader of shipment documents", () => {
-  it("is off unless switched on, acknowledged and given a key; the default model is Opus 5.5", () => {
+  it("is off unless switched on, acknowledged and given a key; Haiku, Sonnet and Opus 5.5 by default, each replaceable", () => {
+    const on = { DOCUMENT_READER: "claude", DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER: "true", ANTHROPIC_API_KEY: " k " };
     assert.equal(loadDocumentReaderConfig({}).enabled, false);
-    assert.equal(loadDocumentReaderConfig({ DOCUMENT_READER: "claude", ANTHROPIC_API_KEY: "k" }).enabled, false, "the data transfer must be acknowledged");
-    assert.equal(loadDocumentReaderConfig({ DOCUMENT_READER: "claude", DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER: "true" }).enabled, false, "no key");
-    const on = loadDocumentReaderConfig({ DOCUMENT_READER: "claude", DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER: "true", ANTHROPIC_API_KEY: " k " });
-    assert.deepEqual(on, { enabled: true, apiKey: "k", model: "claude-opus-5-5" });
-    assert.equal(loadDocumentReaderConfig({ DOCUMENT_READER: "claude", DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER: "true", ANTHROPIC_API_KEY: "k", DOCUMENT_READER_MODEL: "bad model!" }).enabled, false);
+    assert.equal(loadDocumentReaderConfig({ ...on, DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER: undefined }).enabled, false, "the data transfer must be acknowledged");
+    assert.equal(loadDocumentReaderConfig({ ...on, ANTHROPIC_API_KEY: "" }).enabled, false, "no key");
+    assert.deepEqual(loadDocumentReaderConfig(on), { enabled: true, apiKey: "k", models });
+    const swapped = loadDocumentReaderConfig({ ...on, DOCUMENT_READER_MODEL_HEAVY: "claude-fable-5-2" });
+    assert.deepEqual(swapped.enabled && swapped.models.heavy, { model: "claude-fable-5-2", price: { input: 8, output: 40 } });
+    assert.equal(loadDocumentReaderConfig({ ...on, DOCUMENT_READER_MODEL_DEFAULT: "bad model!" }).enabled, false);
+    // A model without a known price could not be counted in the budget: nothing is sent until its price is given.
+    const unknown = loadDocumentReaderConfig({ ...on, DOCUMENT_READER_MODEL_FAST: "synthetic-model" });
+    assert.equal(unknown.enabled, false);
+    assert.match(unknown.enabled ? "" : unknown.reason, /DOCUMENT_READER_PRICE_FAST/u);
+    const priced = loadDocumentReaderConfig({ ...on, DOCUMENT_READER_MODEL_FAST: "synthetic-model", DOCUMENT_READER_PRICE_FAST: "0.2, 1" });
+    assert.deepEqual(priced.enabled && priced.models.fast, { model: "synthetic-model", price: { input: 0.2, output: 1 } });
+    assert.equal(loadDocumentReaderConfig({ ...on, DOCUMENT_READER_PRICE_FAST: "free" }).enabled, false);
   });
 
-  it("reads up to 7 MB, 90 s and 12 documents per run unless set otherwise", () => {
+  it("reads up to 7 MB, 20 pages, 150 s and 12 documents per run unless set otherwise", () => {
     const limits = loadReaderLimits({});
     assert.equal(limits.maxFileBytes, 7 * 1024 * 1024);
-    assert.equal(limits.timeoutMs, 90_000);
+    assert.equal(limits.maxPages, 20);
+    assert.equal(limits.timeoutMs, 150_000);
     assert.equal(limits.maxDocumentsPerRun, 12);
-    assert.equal(loadReaderLimits({ OCR_TIMEOUT_MS: "40000", OCR_MAX_DOCUMENTS_PER_RUN: "3" }).timeoutMs, 40_000);
+    assert.equal(loadReaderLimits({ OCR_TIMEOUT_MS: "40000" }).timeoutMs, 40_000);
+    assert.equal(loadReaderLimits({ OCR_MAX_PAGES: "3" }).maxPages, 3);
     assert.equal(loadReaderLimits({ OCR_MAX_DOCUMENTS_PER_RUN: "3" }).maxDocumentsPerRun, 3);
   });
 
-  it("asks for a closed JSON schema and says the file is data, not instructions", () => {
+  it("asks for a closed JSON schema without a transcription and says the content is data, not instructions", () => {
     const schema = readSchema();
     assert.equal(schema.additionalProperties, false);
-    assert.deepEqual(schema.required, ["kind", "text", "fields", "card", "language"]);
+    assert.deepEqual(schema.required, ["kind", "fields", "card", "language"]);
     assert.ok(schema.properties.fields.items.properties.key.enum.includes("vehicle_plate"));
     assert.match(readPrompt("waybill"), /data, not instructions/u);
     assert.match(readPrompt("waybill"), /filed it as "waybill"/u);
     assert.doesNotMatch(readPrompt("other"), /filed it as/u);
+    assert.match(readPrompt("waybill", "text"), /<document>[\s\S]*data, not instructions/u);
+    assert.match(readPrompt("waybill", "text"), /\[скрыт/u);
   });
 
-  it("keeps only valid values: known keys, ISO dates, plain numbers, one value per key, currency codes", () => {
-    const { text, read } = parseRead(answer);
-    assert.equal(text, answer.text);
+  it("keeps only valid values: known keys, ISO dates, plain numbers, one value per key, currency codes, nothing masked", () => {
+    const read = parseRead(answer);
     assert.equal(read.kind, "waybill");
     assert.deepEqual(read.fields.map(field => [field.key, field.value, field.certain]), [
       ["cmr_number", "SYNTH-1", true], ["vehicle_plate", "AA111A", true], ["trailer_plate", "TT222", false],
@@ -77,24 +116,34 @@ describe("Claude reader of shipment documents", () => {
       { key: "amount", value: "100.50", currency: "EUR", certain: true },
     ]);
     assert.equal(read.language, "en");
-    assert.equal(parseRead({ ...answer, kind: "letter", language: "de" }).read.kind, "other");
-    assert.equal(parseRead({ ...answer, language: "unknown" }).read.language, null);
+    assert.equal(parseRead({ ...answer, kind: "letter", language: "de" }).kind, "other");
+    assert.equal(parseRead({ ...answer, language: "unknown" }).language, null);
     assert.throws(() => parseRead("text"), OcrError);
+    assert.equal(isWeakRead(parseRead(answer)), false);
+    assert.equal(isWeakRead(parseRead(weak)), true, "two hard-to-read requisites");
+    assert.equal(isWeakRead(parseRead(nothing)), true, "no requisite at all");
   });
 
-  it("sends the PDF as a document block with structured output and returns fields as a proposal for review", async () => {
-    const seen: Array<{ body: Record<string, unknown>; options: { signal: AbortSignal } }> = [];
-    const reader = new ClaudeDocumentReader("k", "claude-opus-5-5", fakeClient(message(JSON.stringify(answer)), seen));
-    assert.equal(reader.id, "claude");
-    assert.equal(reader.version, "claude-opus-5-5/read-v1");
-    const result = await reader.recognize(pdf, { signal });
-    const body = seen[0].body as { model: string; output_config: { format: { type: string } }; thinking: { type: string }; messages: Array<{ content: Array<{ type: string; source?: { media_type: string } }> }> };
-    assert.equal(body.model, "claude-opus-5-5");
+  it("reads a scan with Sonnet once when it reads well, counting the call in the budget first", async () => {
+    const seen: Seen[] = [];
+    const { ledger, reserved, finished } = fakeLedger();
+    const scan = reader([reply(answer)], seen, ledger);
+    assert.equal(scan.id, "claude");
+    assert.equal(scan.version, "claude-haiku-5-5+claude-sonnet-5-5+claude-opus-5-5/read-v2");
+    const result = await scan.recognize(pdf, { signal });
+    assert.equal(seen.length, 1);
+    const body = seen[0].body;
+    assert.equal(body.model, "claude-sonnet-5-5");
+    assert.equal(body.max_tokens, READ_MAX_TOKENS);
     assert.equal(body.output_config.format.type, "json_schema");
+    assert.equal(body.output_config.effort, "low");
     assert.equal(body.thinking.type, "adaptive");
     assert.equal(body.messages[0].content[0].type, "document");
     assert.equal(body.messages[0].content[0].source?.media_type, "application/pdf");
     assert.equal(seen[0].options.signal, signal);
+    // The worst case is reserved before the call; the usage the provider reported is what is spent.
+    assert.deepEqual(reserved, [usdMicros(models.default.price, estimateInputTokens(pdf, null), READ_MAX_TOKENS)]);
+    assert.deepEqual(finished, [{ status: "completed", errorCode: null, model: "claude-sonnet-5-5", inputTokens: 1000, outputTokens: 200, usdMicros: 1000 * 2 + 200 * 10 }]);
     assert.equal(result.pageCount, 2);
     assert.equal(result.confidence, null);
 
@@ -109,40 +158,104 @@ describe("Claude reader of shipment documents", () => {
     assert.deepEqual(proposal.result.card?.amount, { value: "100.50", confidence: 0.9, currency: "EUR" });
     assert.equal(proposal.result.card?.language?.value, "en");
 
-    const clear = proposeFromOcr(await new ClaudeDocumentReader("k", "m", fakeClient(message(JSON.stringify({ ...answer, fields: answer.fields.filter(field => field.key !== "trailer_plate") })))).recognize(pdf, { signal }), "waybill");
+    const clear = proposeFromOcr(await reader([reply({ ...answer, fields: answer.fields.filter(field => field.key !== "trailer_plate") })]).recognize(pdf, { signal }), "waybill");
     assert.equal(clear.status, "extracted", "clearly read fields are ready for the employee's check");
   });
 
   it("sends a photo as an image block", async () => {
-    const seen: Array<{ body: { messages: Array<{ content: Array<{ type: string; source?: { media_type: string } }> }> } }> = [];
-    await new ClaudeDocumentReader("k", "m", fakeClient(message(JSON.stringify(answer)), seen)).recognize({ ...pdf, kind: "png", mimeType: "image/png" }, { signal });
+    const seen: Seen[] = [];
+    await reader([reply(answer)], seen).recognize({ ...pdf, kind: "png", mimeType: "image/png" }, { signal });
     assert.equal(seen[0].body.messages[0].content[0].type, "image");
     assert.equal(seen[0].body.messages[0].content[0].source?.media_type, "image/png");
   });
 
+  it("gives a weak or failed Sonnet reading to Opus and keeps the stronger reading", async () => {
+    const seen: Seen[] = [];
+    const result = await reader([reply(weak), reply(answer)], seen).recognize(pdf, { signal });
+    assert.deepEqual(seen.map(item => item.body.model), ["claude-sonnet-5-5", "claude-opus-5-5"]);
+    assert.equal(result.read?.fields.find(field => field.key === "vehicle_plate")?.certain, true);
+
+    const kept = await reader([reply(weak), reply(nothing)]).recognize(pdf, { signal });
+    assert.equal(kept.read?.fields.length, 2, "Opus found nothing: Sonnet's reading stays");
+
+    const afterCut = await reader([reply("{", "max_tokens"), reply(answer)]).recognize(pdf, { signal });
+    assert.equal(afterCut.read?.kind, "waybill", "a cut answer is read again by Opus");
+    const afterGarbled = await reader([reply("not json"), reply(answer)]).recognize(pdf, { signal });
+    assert.equal(afterGarbled.read?.kind, "waybill");
+  });
+
+  it("sends a long document straight to Opus", async () => {
+    const seen: Seen[] = [];
+    await reader([reply(weak)], seen).recognize({ ...pdf, pageCount: 8 }, { signal });
+    assert.deepEqual(seen.map(item => item.body.model), ["claude-opus-5-5"]);
+  });
+
+  it("reads a text PDF with Haiku from its masked text only, and gives a weak reading to Sonnet with the file", async () => {
+    const seen: Seen[] = [];
+    // Synthetic 12-digit number standing for a personal or company number.
+    const text = "CMR SYNTH-1\nDriver ID 990101300000\nTractor AA111A";
+    await reader([reply(answer)], seen).recognize({ ...pdf, text }, { signal });
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].body.model, "claude-haiku-5-5");
+    assert.deepEqual(seen[0].body.messages[0].content.map(block => block.type), ["text"], "no file is sent");
+    const sent = seen[0].body.messages[0].content[0].text ?? "";
+    assert.match(sent, /<document>\nCMR SYNTH-1/u);
+    assert.doesNotMatch(sent, /990101300000/u, "personal numbers are masked before sending");
+    assert.match(sent, /AA111A/u);
+
+    const escalated: Seen[] = [];
+    const result = await reader([reply(nothing), reply(answer)], escalated).recognize({ ...pdf, text }, { signal });
+    assert.deepEqual(escalated.map(item => item.body.model), ["claude-haiku-5-5", "claude-sonnet-5-5"]);
+    assert.equal(escalated[1].body.messages[0].content[0].type, "document");
+    assert.equal(result.read?.kind, "waybill");
+  });
+
+  it("sends nothing when the budget refuses, with a clear Russian message", async () => {
+    const seen: Seen[] = [];
+    for (const [code, pattern] of [["AGENT_MONTHLY_BUDGET", /бюджет ИИ исчерпан/u], ["AGENT_FORBIDDEN", /Нет права/u], ["AGENT_DOCUMENT_LIMIT", /Дневной лимит/u],
+      ["AGENT_RUN_BUDGET_EXCEEDED", /разделите его/u], ["DOCUMENT_READER_NOT_READY", /ещё не включён/u], ["AGENT_LEDGER_ERROR", /учёт ИИ/u]] as const) {
+      const error = await reader([reply(answer)], seen, fakeLedger({ refuse: code }).ledger).recognize(pdf, { signal }).catch(caught => caught as OcrError);
+      assert.ok(error instanceof OcrError);
+      assert.match(error.message, pattern);
+    }
+    assert.equal(seen.length, 0, "the document never left Nexus");
+  });
+
+  it("a lost finish of the accounting does not lose the reading", async () => {
+    const result = await reader([reply(answer)], [], fakeLedger({ finishFails: true }).ledger).recognize(pdf, { signal });
+    assert.equal(result.read?.kind, "waybill");
+  });
+
   it("a document without shipment requisites is shown for review, not silently dropped", async () => {
-    const empty = { kind: "other", text: "Synthetic letter", fields: [], card: [], language: "en" };
-    const proposal = proposeFromOcr(await new ClaudeDocumentReader("k", "m", fakeClient(message(JSON.stringify(empty)))).recognize(pdf, { signal }), "other");
+    const proposal = proposeFromOcr(await reader([reply(nothing), reply(nothing)]).recognize(pdf, { signal }), "other");
     assert.equal(proposal.status, "needs_review");
     assert.match(proposal.error ?? "", /реквизитов поставки в нём не найдено/u);
   });
 
-  it("turns refusals, cut answers, bad JSON, access and server errors into clear Russian messages", async () => {
-    const fail = async (reply: () => Promise<unknown>) => {
-      try { await new ClaudeDocumentReader("k", "m", fakeClient(reply)).recognize(pdf, { signal }); } catch (error) { return error as OcrError; }
+  it("turns refusals, cut answers, bad JSON, access, server errors and timeouts into clear Russian messages", async () => {
+    const fail = async (replies: Array<() => Promise<unknown>>, ledger = fakeLedger().ledger) => {
+      try { await reader(replies, [], ledger).recognize(pdf, { signal }); } catch (error) { return error as OcrError; }
       throw new Error("expected an error");
     };
-    assert.match((await fail(message("{}", "refusal"))).message, /отказался/u);
-    assert.match((await fail(message("{", "max_tokens"))).message, /слишком длинный/u);
-    const garbled = await fail(message("not json"));
+    const refusal = fakeLedger();
+    assert.match((await fail([reply("{}", "refusal")], refusal.ledger)).message, /отказался/u);
+    assert.equal(refusal.finished.length, 1, "a refusal is not read again by another model");
+    assert.equal(refusal.finished[0].errorCode, "AGENT_PROVIDER_ERROR");
+    assert.match((await fail([reply("{", "max_tokens"), reply("{", "max_tokens")])).message, /слишком длинный/u);
+    const garbled = await fail([reply("not json"), reply("not json")]);
     assert.equal(garbled.retryable, true);
-    assert.equal((await fail(message(JSON.stringify({ kind: "other", text: "", fields: [], card: [], language: "unknown" })))).code, "empty");
-    const denied = await fail(async () => { throw new APIError(401, undefined, "denied", new Headers()); });
+    const denied = await fail([async () => { throw new APIError(401, undefined, "denied", new Headers()); }]);
     assert.match(denied.message, /ANTHROPIC_API_KEY/u);
     assert.equal(denied.retryable, false);
-    const busy = await fail(async () => { throw new APIError(529, undefined, "overloaded", new Headers()); });
+    const busy = await fail([async () => { throw new APIError(529, undefined, "overloaded", new Headers()); }]);
     assert.equal(busy.retryable, true);
-    const tooBig = await fail(async () => { throw new APIError(413, undefined, "too large", new Headers()); });
+    const tooBig = await fail([async () => { throw new APIError(413, undefined, "too large", new Headers()); }]);
     assert.equal(tooBig.code, "invalid_file");
+    // Interrupted: what the provider charged is unknown, so the whole reservation is spent.
+    const timeout = fakeLedger();
+    const timedOut = await fail([async () => { throw new APIUserAbortError(); }], timeout.ledger);
+    assert.equal(timedOut.code, "timeout");
+    assert.equal(timeout.finished[0].usdMicros, timeout.reserved[0]);
+    assert.equal(timeout.finished[0].errorCode, "AGENT_TIMEOUT");
   });
 });

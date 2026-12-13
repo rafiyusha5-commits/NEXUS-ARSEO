@@ -4,7 +4,7 @@ export type TraceRun = {
   id: string; status: string; channel: string; question_excerpt: string | null; error_code: string | null;
   tools: Array<{ name?: string; params?: Record<string, unknown>; rows?: number; truncated?: boolean; ms?: number; error?: string }> | null;
   steps: number; tool_calls: number; input_tokens: number; output_tokens: number; actual_usd_micros: number;
-  request_refunded: boolean; cost_status?: string; created_at: string; finished_at: string | null; user?: { full_name: string | null } | Array<{ full_name: string | null }> | null;
+  request_refunded: boolean; cost_status?: string; kind?: string; model?: string | null; created_at: string; finished_at: string | null; user?: { full_name: string | null } | Array<{ full_name: string | null }> | null;
 };
 
 const STATUS: Record<string, string> = { running: "Выполняется", completed: "Ответ получен (не подтверждение операции)", failed: "Ошибка", rejected: "Отклонён" };
@@ -15,6 +15,8 @@ const COST: Record<string, string> = {
 // A recognition of the web assistant's voice question (agent_runs.kind = 'speech', 202612050600), told by its trace so
 // that the page works before the migration too: money only, no question of the day.
 const isSpeech = (run: TraceRun) => run.channel === "web" && (run.tools ?? []).some((tool) => tool.name === "speech_to_text");
+// Claude reading a shipment document (agent_runs.kind = 'document', 202612130300): money only, no question of the day.
+const isDocument = (run: TraceRun) => run.kind === "document";
 
 function userName(value: TraceRun["user"]): string {
   const user = Array.isArray(value) ? value[0] : value;
@@ -37,10 +39,10 @@ export function TraceTable({ runs, showUser }: { runs: TraceRun[]; showUser: boo
             <tr key={run.id}>
               <td>{formatDateTime(run.created_at)}</td>
               {showUser && <td>{userName(run.user)}</td>}
-              <td>{isSpeech(run) ? "Распознавание голосового вопроса" : run.question_excerpt ?? "—"}</td>
+              <td>{isSpeech(run) ? "Распознавание голосового вопроса" : isDocument(run) ? `Чтение документа поставки${run.model ? ` (${run.model})` : ""}` : run.question_excerpt ?? "—"}</td>
               <td>
-                {isSpeech(run) && run.status === "completed" ? "Голос распознан" : STATUS[run.status] ?? run.status}
-                {isSpeech(run) && <><br /><small>вопрос дня не тратит</small></>}
+                {isSpeech(run) && run.status === "completed" ? "Голос распознан" : isDocument(run) && run.status === "completed" ? "Документ прочитан" : STATUS[run.status] ?? run.status}
+                {(isSpeech(run) || isDocument(run)) && <><br /><small>вопрос дня не тратит</small></>}
                 {run.error_code && <><br /><small>{run.error_code}</small></>}
                 {run.request_refunded && <><br /><small>запрос возвращён</small></>}
               </td>

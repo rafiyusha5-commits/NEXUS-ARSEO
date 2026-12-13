@@ -1,11 +1,13 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { createSupabaseDocumentLedger } from "@/lib/agent/server/supabase-ledger";
 import { DOCUMENT_BUCKET } from "@/lib/documents/files";
-import { loadDocumentReaderConfig, loadOcrConfig, loadReaderLimits } from "@/lib/ocr/config";
+import { loadDocumentReaderConfig, loadOcrConfig, loadReaderLimits, type DocumentReaderConfig } from "@/lib/ocr/config";
 import { OcrPermissionError, permissionMessage, persistOcrOutcome, recognizeDocument, type OcrDocument, type PipelineDeps, type PreparedOcr } from "@/lib/ocr/pipeline";
 import { createDocumentReader, createOcrProvider } from "@/lib/ocr/providers";
 import { NeedsOcrError } from "@/lib/ocr/types";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { conflictsAcrossDocuments, detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, EXTRACTION_VERSION, recognizedFieldCount, storedExtractionData } from "./rules";
 import { extractDocumentText } from "./text";
 import { comparisonTransport } from "./comparison-scope";
@@ -85,9 +87,9 @@ export async function extractShipmentSources(
   ) ?? placedTruck.get(documentId) ?? null;
 
   // Claude reads the documents of a shipment when it is switched on (owner decision 13.12.2026); otherwise the OCR
-  // service reads the scans. With Claude a PDF whose text the rules could not use is read by Claude too.
+  // service reads the scans. With Claude a PDF whose text the rules could not use is read by Claude too (its text only).
   const readerConfig = loadDocumentReaderConfig();
-  const reader = readerConfig.enabled ? createDocumentReader(readerConfig) : null;
+  const reader = readerConfig.enabled ? await documentReader(supabase, readerConfig) : null;
 
   // Phase 1: read every document. Text documents are recognised here; scans and photos are queued for OCR.
   const prepared: Prepared[] = [];
@@ -108,7 +110,7 @@ export async function extractShipmentSources(
         const rawText = await extractDocumentText(bytes, version.mime_type);
         const result = extractShipmentFields(rawText, { hintedKind: sourceKind(code) });
         if (reader && version.mime_type === "application/pdf" && !recognizedFieldCount(result.data)) {
-          scans.push({ shipmentId, documentId: document.id, versionId: version.id, hintedKind: sourceKind(code), bytes, code });
+          scans.push({ shipmentId, documentId: document.id, versionId: version.id, hintedKind: sourceKind(code), bytes, code, text: rawText });
           continue;
         }
         prepared.push({ documentId: document.id, versionId: version.id, sourceKind: detectShipmentSourceKind(rawText, sourceKind(code)), result, error: recognizedFieldCount(result.data) ? null : "Реквизиты не распознаны автоматически" });
@@ -239,6 +241,15 @@ export async function extractShipmentSources(
   }
   summary.autofilled = await autofillCards(supabase, shipmentId, sourceDocuments).catch(() => 0);
   return summary;
+}
+
+/** The reader with the employee's accounting in the assistant's budget; without the server key or a signed-in employee
+ *  the spending could not be counted, so nothing is sent to Claude and the configured OCR service reads the scans. */
+async function documentReader(supabase: SupabaseClient, config: DocumentReaderConfig) {
+  const serverClient = createAdminClient();
+  const { data } = await supabase.auth.getUser();
+  if (!serverClient || !data.user) return null;
+  return createDocumentReader(config, createSupabaseDocumentLedger(serverClient, data.user.id));
 }
 
 const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;

@@ -2,6 +2,7 @@
 // unless OCR_PROVIDER names one *and* its credentials are present; the default is "disabled".
 // Values are never logged or returned; callers get booleans and ids only.
 
+import type { ReaderModels, ReaderPrice, ReaderTier } from "./providers/claude.ts";
 import type { OcrLimits } from "./types.ts";
 
 export type OcrProviderId = "disabled" | "google_vision" | "http";
@@ -41,26 +42,55 @@ export function loadOcrLimits(env: Env): OcrLimits {
 
 // Documents of a shipment read by Claude (owner decision 13.12.2026). Separate from OCR_PROVIDER on purpose: the Drive
 // catalog and the reading of a first page on import keep the configured OCR service, so the whole archive is not sent.
-export const DOCUMENT_READER_DEFAULT_MODEL = "claude-opus-5-5";
-export type DocumentReaderConfig = { enabled: false; reason: string } | { enabled: true; apiKey: string; model: string };
+// The model is chosen by how hard a document is (providers/claude.ts): each tier's model can be replaced by environment.
+export const DOCUMENT_READER_DEFAULT_MODELS: Record<ReaderTier, string> = { fast: "claude-haiku-5-5", default: "claude-sonnet-5-5", heavy: "claude-opus-5-5" };
+// Dollars per million tokens (platform.claude.com, 13.12.2026). Haiku 5.5 costs more above 100 000 prompt tokens; the
+// text sent to it is cut well below that (MAX_SENT_TEXT_CHARS). A model missing here needs DOCUMENT_READER_PRICE_<TIER>.
+export const READER_PRICES: Record<string, ReaderPrice> = {
+  "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
+  "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-fable-5-2": { input: 8, output: 40 },
+};
+export type DocumentReaderConfig = { enabled: false; reason: string } | { enabled: true; apiKey: string; models: ReaderModels };
 
-export function loadDocumentReaderConfig(env: Env = process.env): DocumentReaderConfig {
-  if ((env.DOCUMENT_READER ?? "").trim().toLowerCase() !== "claude") return { enabled: false, reason: "Чтение документов через Claude не включено: переменная DOCUMENT_READER не задана" };
-  if (env.DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER !== "true") return { enabled: false, reason: "Чтение документов через Claude не включено: не подтверждена передача документов (DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER)" };
-  const apiKey = (env.ANTHROPIC_API_KEY ?? "").trim();
-  const model = (env.DOCUMENT_READER_MODEL ?? "").trim() || DOCUMENT_READER_DEFAULT_MODEL;
-  if (!apiKey) return { enabled: false, reason: "Чтение документов через Claude не включено: не задан ключ ANTHROPIC_API_KEY" };
-  if (!/^[\w.:-]{1,60}$/.test(model)) return { enabled: false, reason: "Чтение документов через Claude не включено: некорректное имя модели" };
-  return { enabled: true, apiKey, model };
+const TIER_ENV: Record<ReaderTier, string> = { fast: "FAST", default: "DEFAULT", heavy: "HEAVY" };
+
+function readerPrice(value: string | undefined): ReaderPrice | null {
+  const match = /^\s*(\d{1,4}(?:\.\d{1,4})?)\s*[,/]\s*(\d{1,4}(?:\.\d{1,4})?)\s*$/u.exec(value ?? "");
+  if (!match) return null;
+  const input = Number(match[1]), output = Number(match[2]);
+  return input > 0 && output > 0 ? { input, output } : null;
 }
 
-/** Limits of the Claude reader: up to 7 MB (an image of 7 MB is under 10 MB in base64); unless set explicitly, 90 s per
- *  document (a model reads a page slower than an OCR engine) and 12 documents per run (it reads 4 at once). */
+export function loadDocumentReaderConfig(env: Env = process.env): DocumentReaderConfig {
+  const off = (reason: string): DocumentReaderConfig => ({ enabled: false, reason: `Чтение документов через Claude не включено: ${reason}` });
+  if ((env.DOCUMENT_READER ?? "").trim().toLowerCase() !== "claude") return off("переменная DOCUMENT_READER не задана");
+  if (env.DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER !== "true") return off("не подтверждена передача документов (DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER)");
+  const apiKey = (env.ANTHROPIC_API_KEY ?? "").trim();
+  if (!apiKey) return off("не задан ключ ANTHROPIC_API_KEY");
+  const models = {} as ReaderModels;
+  for (const tier of ["fast", "default", "heavy"] as const) {
+    const model = (env[`DOCUMENT_READER_MODEL_${TIER_ENV[tier]}`] ?? "").trim() || DOCUMENT_READER_DEFAULT_MODELS[tier];
+    if (!/^[A-Za-z0-9][\w.:-]{0,59}$/u.test(model)) return off(`некорректное имя модели (DOCUMENT_READER_MODEL_${TIER_ENV[tier]})`);
+    const configured = env[`DOCUMENT_READER_PRICE_${TIER_ENV[tier]}`];
+    const price = configured ? readerPrice(configured) : READER_PRICES[model] ?? null;
+    // Without a price the spending could not be counted in the budget: nothing is sent.
+    if (!price) return off(`нет цены модели ${model} (DOCUMENT_READER_PRICE_${TIER_ENV[tier]}, «вход,выход» в долларах за миллион токенов)`);
+    models[tier] = { model, price };
+  }
+  return { enabled: true, apiKey, models };
+}
+
+/** Limits of the Claude reader: up to 7 MB (an image of 7 MB is under 10 MB in base64); unless set explicitly, 20 pages,
+ *  150 s per document (a model reads a page slower than an OCR engine, and a weak reading is read again by a stronger
+ *  model) and 12 documents per run (it reads 4 at once). */
 export function loadReaderLimits(env: Env = process.env): OcrLimits {
   const limits = loadOcrLimits(env);
   return {
     ...limits,
-    timeoutMs: env.OCR_TIMEOUT_MS ? limits.timeoutMs : 90_000,
+    maxPages: env.OCR_MAX_PAGES ? limits.maxPages : 20,
+    timeoutMs: env.OCR_TIMEOUT_MS ? limits.timeoutMs : 150_000,
     maxDocumentsPerRun: env.OCR_MAX_DOCUMENTS_PER_RUN ? limits.maxDocumentsPerRun : 12,
   };
 }
