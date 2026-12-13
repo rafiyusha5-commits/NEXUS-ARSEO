@@ -121,13 +121,17 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await go(`/shipments/${shipment}?tab=documents`);
     await submit(page.locator('#drive-folder form').filter({has:page.getByRole('button',{name:SCAN_FOLDER,exact:true})}),SCAN_FOLDER);
     const typeIds=q("select jsonb_object_agg(code,id) from public.document_types;");
+    // The files of the folder are one line each (13.12.2026): the type of every file, its mark, then one upload.
+    await go(`/shipments/${shipment}?tab=documents`);
     for(const file of fixtures.files){
-      await go(`/shipments/${shipment}?tab=documents`);
-      f=formWith('file_id',file.id).filter({has:page.locator('select[name="document_type_id"]')});
       const code=file.key.startsWith('cmr')?'cmr':file.key==='packing'?'packing_list':file.key==='customs'?'customs_declaration':'invoice';
-      assert.ok(typeIds[code],code);await fill(f,{document_type_id:typeIds[code]});
-      await f.locator('input[name="confirm"]').check();await submit(f);
+      assert.ok(typeIds[code],code);
+      await page.locator(`#drive-folder select[name="type:${file.id}"]`).selectOption(typeIds[code]);
+      const mark=page.locator(`#drive-folder input[type="checkbox"][name="file_id"][value="${file.id}"]`);
+      if(!await mark.isChecked())await mark.check();
     }
+    f=page.locator('#drive-folder .drive-batch-bar');
+    await f.locator('input[name="confirm"]').check();await submit(f,`Загрузить отмеченные (${fixtures.files.length})`);
     assert.equal(q(`select count(*) from public.shipment_drive_files where shipment_id='${shipment}' and imported_document_id is not null;`),5);
     step('five files imported via read-only folder form');
     await go(`/shipments/${shipment}?tab=documents`);
