@@ -6,9 +6,10 @@ import { loadOcrConfig } from "@/lib/ocr/config";
 import { OcrPermissionError, permissionMessage, persistOcrOutcome, recognizeDocument, type OcrDocument, type PipelineDeps, type PreparedOcr } from "@/lib/ocr/pipeline";
 import { createOcrProvider } from "@/lib/ocr/providers";
 import { NeedsOcrError } from "@/lib/ocr/types";
-import { conflictsAcrossDocuments, detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, EXTRACTION_VERSION } from "./rules";
+import { conflictsAcrossDocuments, detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, EXTRACTION_VERSION, recognizedFieldCount, storedExtractionData } from "./rules";
 import { extractDocumentText } from "./text";
 import { comparisonTransport } from "./comparison-scope";
+import { cardValues } from "./card-fields";
 
 const one = <T,>(value: T | T[] | null | undefined) => Array.isArray(value) ? value[0] : value ?? undefined;
 
@@ -28,6 +29,8 @@ export type ShipmentExtractionSummary = {
   deferred: number;
   /** Scans whose stored OCR result was reused without calling the provider. */
   reused: number;
+  /** Fields written into empty document cards (autofill_document_card). */
+  autofilled?: number;
 };
 
 type Prepared = { documentId: string; versionId: string; sourceKind: string; result: ReturnType<typeof extractShipmentFields>; error: string | null };
@@ -94,7 +97,7 @@ export async function extractShipmentSources(
       try {
         const rawText = await extractDocumentText(bytes, version.mime_type);
         const result = extractShipmentFields(rawText, { hintedKind: sourceKind(code) });
-        prepared.push({ documentId: document.id, versionId: version.id, sourceKind: detectShipmentSourceKind(rawText, sourceKind(code)), result, error: Object.keys(result.data).length ? null : "Реквизиты не распознаны автоматически" });
+        prepared.push({ documentId: document.id, versionId: version.id, sourceKind: detectShipmentSourceKind(rawText, sourceKind(code)), result, error: recognizedFieldCount(result.data) ? null : "Реквизиты не распознаны автоматически" });
       } catch (error) {
         if (!(error instanceof NeedsOcrError)) throw error;
         scans.push({ shipmentId, documentId: document.id, versionId: version.id, hintedKind: sourceKind(code), bytes, code });
@@ -154,7 +157,7 @@ export async function extractShipmentSources(
     const status = item.error ? "failed" : conflicts.length || extractionNeedsReview(item.result.data) ? "needs_review" : "extracted";
     const { data: extractionId, error } = await supabase.rpc("upsert_shipment_source_extraction", {
       p_shipment_id: shipmentId, p_document_id: item.documentId, p_document_version_id: item.versionId,
-      p_source_kind: item.sourceKind, p_status: status, p_extracted_data: item.result.data,
+      p_source_kind: item.sourceKind, p_status: status, p_extracted_data: storedExtractionData(item.result),
       p_field_evidence: item.result.evidence, p_conflicts: conflicts, p_error_message: item.error,
       p_extractor_version: EXTRACTION_VERSION,
     });
@@ -192,5 +195,25 @@ export async function extractShipmentSources(
     else if (stored.status === "needs_review") summary.review++;
     else summary.failed++;
   }
+  summary.autofilled = await autofillCards(supabase, shipmentId, sourceDocuments);
   return summary;
+}
+
+// The card of each read document gets its number, date, validity, amount and language — only into empty fields, with
+// a «проверьте» mark (202612130100). A failure here never fails the reading: the employee fills the card by hand.
+async function autofillCards(supabase: SupabaseClient, shipmentId: string, documents: Array<{ id: string; type: unknown }>) {
+  const codes = new Map(documents.map(document => [document.id, one(document.type as { code: string } | Array<{ code: string }> | null)?.code ?? "other"]));
+  const { data: rows, error } = await supabase.from("shipment_source_extractions")
+    .select("document_id,document_version_id,extracted_data,confirmed_data").eq("shipment_id", shipmentId)
+    .not("status", "in", "(superseded,pending)").in("document_id", [...codes.keys()]);
+  if (error) return 0;
+  let filled = 0;
+  for (const row of rows ?? []) {
+    const data = { ...(row.extracted_data as Record<string, unknown> | null ?? {}), ...(row.confirmed_data as Record<string, unknown> | null ?? {}) };
+    const values = cardValues(data, codes.get(row.document_id as string) ?? "other");
+    if (!Object.keys(values).length) continue;
+    const { data: fields, error: fillError } = await supabase.rpc("autofill_document_card", { p_document_id: row.document_id, p_version_id: row.document_version_id, p_values: values });
+    if (!fillError && Array.isArray(fields)) filled += fields.length;
+  }
+  return filled;
 }

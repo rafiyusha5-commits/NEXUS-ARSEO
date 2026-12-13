@@ -8,6 +8,7 @@ export type ExtractionSummaryCounts = {
   processing?: number;
   deferred?: number;
   reused?: number;
+  autofilled?: number;
 };
 
 export function describeExtractionSummary(summary: ExtractionSummaryCounts) {
@@ -19,5 +20,6 @@ export function describeExtractionSummary(summary: ExtractionSummaryCounts) {
   if (summary.processing) parts.push(`обрабатывается: ${summary.processing}`);
   if (summary.deferred) parts.push(`ожидает следующего запуска: ${summary.deferred}`);
   if (summary.reused) parts.push(`уже распознано ранее: ${summary.reused}`);
-  return `${parts.join("; ")}. Данные попадут в поставку только после вашего подтверждения.`;
+  const cards = summary.autofilled ? ` В пустые поля карточек документов вписано: ${summary.autofilled} — они отмечены «проверьте».` : "";
+  return `${parts.join("; ")}. Данные попадут в поставку только после вашего подтверждения.${cards}`;
 }

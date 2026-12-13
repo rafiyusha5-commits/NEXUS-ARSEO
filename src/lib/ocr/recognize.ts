@@ -2,7 +2,7 @@
 // per-field confidence that combines the rule confidence and the OCR confidence of the words the
 // value was read from. Nothing here writes anywhere; the proposal always goes to employee review.
 
-import { detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, type ExtractionResult } from "../document-extraction/rules.ts";
+import { detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, recognizedFieldCount, type ExtractionResult } from "../document-extraction/rules.ts";
 import type { OcrResult, OcrWord } from "./types.ts";
 
 /** Fields below this confidence are flagged for a closer look; the whole document needs review if any is. */
@@ -50,7 +50,9 @@ export function proposeFromOcr(ocr: OcrResult, hintedKind: string): OcrProposal 
     evidence.confidence = round(Math.min(evidence.confidence, base));
     if (evidence.confidence < LOW_CONFIDENCE) lowConfidence.push(field);
   }
-  if (!Object.keys(result.data).length) {
+  // The card read from a picture is never more certain than the picture itself.
+  for (const value of Object.values(result.card ?? {})) if (value) value.confidence = round(Math.min(value.confidence, documentConfidence ?? 0.6));
+  if (!recognizedFieldCount(result.data)) {
     const knownType = ["invoice", "specification", "waybill", "contract", "transport_order", "vehicle_document", "driver_document"].includes(sourceKind);
     if (knownType && ocr.text.trim()) {
       return { sourceKind, result, status: "needs_review", lowConfidence, confidence: documentConfidence, error: "Текст прочитан, но реквизиты не найдены: сверьте оригинал и введите данные вручную" };
