@@ -45,7 +45,7 @@ function load(relative: string): Record<string, unknown> {
     if (id === "@/lib/shipments/document-quantities") return { QUANTITY_SOURCE_KINDS: [] };
     if (id === "@/lib/document-extraction/commodity-evidence") return { currentCommoditySource: () => false, isCommodityInvoice: () => false };
     if (id === "@/lib/document-extraction/packing-evidence") return { isPackingEvidence: () => false };
-    if (id === "@/lib/ocr/config") return { loadOcrConfig: () => ({}), describeOcrConfig: () => ({ enabled: true }) };
+    if (id === "@/lib/ocr/config") return { loadOcrConfig: () => ({}), describeOcrConfig: () => ({ enabled: true }), loadDocumentReaderConfig: () => ({ enabled: false, reason: "off" }) };
     if (id === "@/lib/ocr/recognize") return { LOW_CONFIDENCE: 0.8 };
     if (id === "@/lib/shipments/transport-form") return { describeTransport: () => "Synthetic vehicle" };
     if (id.startsWith("@/") || id.startsWith("./") || id === "next/link") return new Proxy({}, { get: () => () => null });

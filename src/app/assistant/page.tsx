@@ -9,7 +9,8 @@ import { requirePageUser } from "@/lib/auth/access";
 
 export const dynamic = "force-dynamic";
 
-const RUN_COLUMNS = "id,status,channel,question_excerpt,error_code,tools,steps,tool_calls,input_tokens,output_tokens,actual_usd_micros,request_refunded,cost_status,created_at,finished_at";
+// Readings of shipment documents (kind document) are many and only spend money: they are listed on the traces page.
+const RUN_COLUMNS = "id,status,channel,question_excerpt,error_code,tools,steps,tool_calls,input_tokens,output_tokens,actual_usd_micros,request_refunded,cost_status,kind,model,created_at,finished_at";
 
 export default async function AssistantPage({ searchParams }: { searchParams: Promise<{ shipment?: string }> }) {
   const { profile, roles, supabase, user, permissions: can } = await requirePageUser(["agent.use", "agent.view_traces", "documents.drive.view"] as const);
@@ -22,7 +23,7 @@ export default async function AssistantPage({ searchParams }: { searchParams: Pr
   const [usageResult, runsResult] = can["agent.use"]
     ? await Promise.all([
       supabase.rpc("my_agent_usage"),
-      supabase.from("agent_runs").select(RUN_COLUMNS).eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
+      supabase.from("agent_runs").select(RUN_COLUMNS).eq("user_id", user.id).neq("kind", "document").order("created_at", { ascending: false }).limit(20),
     ])
     : [{ data: null, error: null }, { data: null, error: null }];
   const usage = (Array.isArray(usageResult.data) ? usageResult.data[0] : usageResult.data) as { requests_used?: number; request_limit?: number; budget_configured?: boolean } | null;
