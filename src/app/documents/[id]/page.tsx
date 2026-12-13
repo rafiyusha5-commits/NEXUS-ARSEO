@@ -13,10 +13,12 @@ import { documentExpiry, isUuid, todayIso } from "@/lib/documents/rules.ts";
 import { canSubmitDocumentForReview } from "@/lib/documents/review-rules.ts";
 import { loadDocumentPermissions } from "@/lib/documents/supabase-gateway.ts";
 import { selectAll } from "@/lib/supabase/select-all";
+import { autofillFieldNames } from "@/lib/documents/autofill";
 import {
   addDocumentLinkAction,
   addDocumentVersionAction,
   archiveDocumentAction,
+  clearDocumentAutofillAction,
   decideDocumentReviewAction,
   removeDocumentLinkAction,
   submitDocumentForReviewAction,
@@ -93,6 +95,9 @@ export default async function DocumentPage({
   const archiver = one(doc.archiver);
   const archived = doc.archived_at !== null;
   const canEdit = permissions.update && !archived;
+  // Fields Nexus filled from the text of the document (202612130100); before the migration the column does not exist.
+  const { data: autofillRow } = await supabase.from("documents").select("autofill").eq("id", doc.id).maybeSingle();
+  const autofilled = autofillFieldNames(autofillRow?.autofill);
   const today = todayIso();
   const expiry = documentExpiry(archived ? null : doc.valid_until, today);
   const activeLinks = (links ?? []) as { id: string; entity_type: string; entity_id: string; link_role: string; created_at: string; creator: Named }[];
@@ -140,6 +145,12 @@ export default async function DocumentPage({
         {expiry.state === "expired" && <div className="login-error admin-message">Срок действия документа истёк {formatDate(doc.valid_until)}.</div>}
         {expiry.state === "expiring" && <div className="setup-notice">Срок действия истекает {formatDate(doc.valid_until)} — осталось {expiry.daysLeft} дн.</div>}
 
+        {autofilled.length > 0 && !archived && (
+          <div className="setup-notice doc-autofill-notice">
+            <span><strong>Заполнено по тексту документа — проверьте:</strong> {autofilled.join(", ")}. Сверьте с оригиналом; неверное исправьте в «Изменить данные документа».</span>
+            {permissions.update && <form action={clearDocumentAutofillAction}><input type="hidden" name="document_id" value={doc.id} /><PendingSubmitButton className="secondary" type="submit" pendingText="Сохраняем…">Проверено</PendingSubmitButton></form>}
+          </div>
+        )}
         <section className="shipment-summary-grid">
           <article className="summary-card"><p>Дата документа</p><strong>{formatDate(doc.document_date)}</strong><small>{languageLabel[doc.language ?? ""] ?? "Язык не указан"}</small></article>
           <article className="summary-card"><p>Срок действия</p><strong>{doc.valid_until ? formatDate(doc.valid_until) : "Бессрочно"}</strong><small>{type?.has_validity_period ? "для этого типа обычно указывается" : "не обязателен для типа"}</small></article>

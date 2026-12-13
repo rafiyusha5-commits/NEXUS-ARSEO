@@ -13,6 +13,7 @@ import { ShipmentTransportsPanel } from "@/components/shipments/shipment-transpo
 import { ShipmentActualDatesPanel } from "@/components/shipments/shipment-actual-dates-panel";
 import { ShipmentDriveFolderPanel } from "@/components/documents/shipment-drive-folder-panel";
 import { DocumentSearchBox } from "@/components/documents/document-search";
+import { AutoExtractAfterImport } from "@/components/documents/auto-extract-after-import";
 import { ShipmentSourceDocumentsPanel } from "@/components/documents/shipment-source-documents-panel";
 import { ShipmentDocumentReadiness } from "@/components/documents/shipment-document-readiness";
 import { ShipmentDocumentCheckPanel } from "@/components/documents/shipment-document-check-panel";
@@ -56,7 +57,7 @@ const PANEL_PERMISSIONS={
 const loadNumber=(value:number|null,maximumFractionDigits=3)=>value===null?"—":value.toLocaleString("ru-RU",{maximumFractionDigits});
 const uomLabel:Record<string,string>={piece:"шт.",box:"кор.",layer:"слой",pallet:"пал.",truck:"маш."};
 
-export type ShipmentPageProps={params:Promise<{id:string}>;searchParams:Promise<{error?:string;success?:string;source_error?:string;source_success?:string;check_error?:string;check_success?:string;tab?:string}>};
+export type ShipmentPageProps={params:Promise<{id:string}>;searchParams:Promise<{error?:string;success?:string;source_error?:string;source_success?:string;check_error?:string;check_success?:string;tab?:string;extract?:string}>};
 
 // The shipment card. It is the page /shipments/[id] (./page.tsx) and, opened from the list of shipments, the panel on the
 // right over the list (../@panel/(.)[id]/page.tsx, owner decision of 05.12.2026): `embedded` leaves out the menu, and
@@ -204,6 +205,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       </>
       <ShipmentTransportsPanel shipmentId={shipment.id} transports={transports??[]} receivedIds={[...receivedTransports]} canEdit={canEdit} canReceive={!!permissions["inventory.receive"]&&shipment.type==="import"} loadLines={loadSummary.lines} operation={cargoOperation(shipment.type)}/>
     <>
+    {notices.extract==="1"&&permissions["source_documents.extract"]&&<AutoExtractAfterImport shipmentId={shipment.id}/>}
     <DocumentSearchBox/>
     <ShipmentDocumentsOverview shipmentId={shipment.id}/>
     <ShipmentDocumentCheckPanel shipmentId={shipment.id} notice={notices.check_error?{kind:"error",message:notices.check_error}:notices.check_success?{kind:"success",message:notices.check_success}:undefined}/>

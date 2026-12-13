@@ -195,7 +195,7 @@ export async function extractShipmentSources(
     else if (stored.status === "needs_review") summary.review++;
     else summary.failed++;
   }
-  summary.autofilled = await autofillCards(supabase, shipmentId, sourceDocuments);
+  summary.autofilled = await autofillCards(supabase, shipmentId, sourceDocuments).catch(() => 0);
   return summary;
 }
 

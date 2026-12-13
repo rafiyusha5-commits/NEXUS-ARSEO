@@ -15,6 +15,7 @@ import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { documentFolders, typeTag } from "@/lib/documents/overview";
 import { pagesText } from "@/lib/documents/split-plan";
 import { loadPermissions } from "@/lib/permissions";
+import { autofillFieldNames } from "@/lib/documents/autofill";
 import { SearchableDocumentGroups } from "./document-search";
 
 type LinkedDocument = {
@@ -119,6 +120,12 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
     documentsById.set(document.id, { document, viaTransport: (existing?.viaTransport ?? true) && row.entity_type === "shipment_transport" });
   }
   const documents = [...documentsById.values()];
+  // Fields Nexus filled from the document itself (202612130100), until an employee checks them. Before the migration
+  // the column does not exist: no marks, the list works as before.
+  const { data: autofillRows } = documents.length
+    ? await supabase.from("documents").select("id,autofill").in("id", documents.map(({ document }) => document.id))
+    : { data: [] };
+  const autofilled = new Map((autofillRows ?? []).map(row => [row.id as string, autofillFieldNames(row.autofill)]));
 
   const requirements = shipment
     ? applicableRequirements((requirementsResult.data ?? []) as unknown as RequirementRow[], {
@@ -179,6 +186,7 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
                   <span className="docs-type-tag" aria-hidden="true">{typeTag(typeName)}</span>
                   <div className="doc-compact-name">
                     <Link href={cardUrl}><strong>{typeName}{document.document_number ? ` № ${document.document_number}` : ""}</strong></Link>
+                    {!!autofilled.get(document.id)?.length && <span className="doc-autofill-mark" title={`Заполнено по тексту документа: ${autofilled.get(document.id)?.join(", ")}. Проверьте и нажмите «Проверено» в карточке.`}>проверьте</span>}
                     <small>{file ? file.original_filename : document.title}{viaTransport ? " · по перевозке" : ""}{file && file.version_number > 1 ? ` · версия ${file.version_number}` : ""}
                       {file && splitVersions.has(file.id) ? " · разделён на отдельные документы" : ""}{partPages.has(document.id) ? ` · часть общего скана, ${partPages.get(document.id)}` : ""}</small>
                   </div>

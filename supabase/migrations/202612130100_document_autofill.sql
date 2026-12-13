@@ -86,7 +86,7 @@ begin
       v_filled := v_filled || v_text;
       v_marks := v_marks || jsonb_build_object(v_text, jsonb_build_object(
         'value', case v_text when 'document_number' then v_number when 'document_date' then v_doc_date::text when 'valid_until' then v_valid::text
-                   when 'amount' then v_amount::text || ' ' || upper(p_values -> 'amount' ->> 'currency') else v_language end,
+                   when 'amount' then round(v_amount, 2)::text || ' ' || upper(p_values -> 'amount' ->> 'currency') else v_language end,
         'confidence', case when jsonb_typeof(p_values -> v_text -> 'confidence') = 'number' then least(1, greatest(0, (p_values -> v_text ->> 'confidence')::numeric)) end,
         'version_id', p_version_id, 'at', now()));
       v_before := v_before || jsonb_build_object(v_text, null);
