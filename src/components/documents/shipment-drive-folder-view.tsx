@@ -62,7 +62,7 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
       const row = (file: FolderFile) => {
         const open = uploadable(file);
         const selectable = batch && open;
-        const details = Boolean(file.candidates?.length || (file.present && !file.imported_document_id && file.state !== "unsupported" && actions.check) || (open && !batch && canImport) || (file.imported_document_id && file.revision !== file.imported_revision));
+        const details = Boolean(file.candidates?.length || (file.present && !file.imported_document_id && file.state !== "unsupported" && actions.check) || (open && canImport) || (file.imported_document_id && file.revision !== file.imported_revision));
         return <article className="shipment-drive-file drive-file-row" key={file.file_id}>
           {selectable ? <input type="checkbox" form={batchForm} name="file_id" value={file.file_id} checked={checked.has(file.file_id)} onChange={event => toggle(file.file_id, event.target.checked)} aria-label={`Загрузить ${file.name}`}/> : <span aria-hidden="true"/>}
           <div className="drive-file-name"><strong>{file.name}</strong>
@@ -92,13 +92,14 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
               </form>}
             </aside>)}
             {file.imported_document_id && file.revision !== file.imported_revision && <p>Для замены сначала сравните оригиналы и отдельно согласуйте новую версию. Эта проверка сохраняет ручные подтверждения.</p>}
-            {open && !batch && canImport && <form action={actions.upload} className="form-grid">
+            {open && canImport && <form action={actions.upload} className="form-grid">
+              {batch && <p className="form-help">Только этот файл, отдельно от отмеченных:</p>}
               <input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="file_id" value={file.file_id}/><input type="hidden" name="revision" value={file.revision}/>
               <input type="hidden" name="operation_id" value={file.operation_id ?? ""}/>
               <label>Тип документа<select name="document_type_id" required defaultValue={file.suggested?.id ?? "auto"}>{typeOptions}</select>{file.suggested && <small>Предложено: {file.suggested.reason}</small>}</label>
               {transports.length > 0 && <label>Автомобиль<select name="transport_id" defaultValue={file.truck?.id ?? ""}>{truckOptions}</select></label>}
               <label className="check-label"><input type="checkbox" name="confirm" value="yes" required/> Загрузить этот файл в Nexus для проверки или связать уже загруженный</label>
-              <DriveSubmit pending="Проверяю файл и загружаю…">Загрузить для проверки</DriveSubmit>
+              <DriveSubmit pending="Проверяю файл и загружаю…">{batch ? "Загрузить только этот файл" : "Загрузить для проверки"}</DriveSubmit>
             </form>}
           </details>}
         </article>;
