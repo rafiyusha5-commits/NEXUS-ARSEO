@@ -10,6 +10,7 @@ import { conflictsAcrossDocuments, detectShipmentSourceKind, extractShipmentFiel
 import { extractDocumentText } from "./text";
 import { comparisonTransport } from "./comparison-scope";
 import { cardValues } from "./card-fields";
+import { planVehicles, plateKey, type ActiveTruck, type PlateDocument } from "./vehicle-plan";
 
 const one = <T,>(value: T | T[] | null | undefined) => Array.isArray(value) ? value[0] : value ?? undefined;
 
@@ -31,6 +32,8 @@ export type ShipmentExtractionSummary = {
   reused: number;
   /** Fields written into empty document cards (autofill_document_card). */
   autofilled?: number;
+  /** Vehicles from the carrier's documents (vehicle-plan.ts). */
+  vehicles?: { created: number; filled: number; bound: number };
 };
 
 type Prepared = { documentId: string; versionId: string; sourceKind: string; result: ReturnType<typeof extractShipmentFields>; error: string | null };
@@ -46,7 +49,7 @@ export async function extractShipmentSources(
 ): Promise<ShipmentExtractionSummary> {
   const { data: transports, error: transportError, count: transportCount } = await supabase.from("shipment_transports").select("id", { count: "exact" }).eq("shipment_id", shipmentId).neq("status", "cancelled");
   if (transportError || transportCount !== transports?.length) throw new Error("Не удалось прочитать полный список автомобилей");
-  const transportIds = (transports ?? []).map(row => row.id as string);
+  let transportIds = (transports ?? []).map(row => row.id as string);
   const linkFilter = transportIds.length
     ? `and(entity_type.eq.shipment,entity_id.eq.${shipmentId}),and(entity_type.eq.shipment_transport,entity_id.in.(${transportIds.join(",")}))`
     : `and(entity_type.eq.shipment,entity_id.eq.${shipmentId})`;
@@ -72,12 +75,14 @@ export async function extractShipmentSources(
   const sourceDocuments = (documents ?? []).filter(document => !document.archived_at && document.status !== "rejected" && !generatedIds.has(document.id) && !isSplit(document));
   if (!sourceDocuments.length) throw new Error("В поставке нет исходных документов для распознавания");
   const { data: contexts, error: contextError, count: contextCount } = await supabase.from("shipment_source_extractions")
-    .select("document_id,document_version_id,shipment_transport_id", { count: "exact" }).eq("shipment_id", shipmentId).neq("status", "superseded").in("document_id", documentIds);
+    .select("document_id,document_version_id,shipment_transport_id,source_kind,status,extracted_data,confirmed_data,field_evidence", { count: "exact" }).eq("shipment_id", shipmentId).neq("status", "superseded").in("document_id", documentIds);
   if (contextError || contextCount !== contexts?.length) throw new Error("Не удалось прочитать полный список контекстов документов");
+  // A document without a vehicle goes to the vehicle of its tractor plate (placeVehicles, before the comparison).
+  let placedTruck = new Map<string, string>();
   const transportFor = (documentId: string, versionId: string) => comparisonTransport(
     contexts.find(row => row.document_id === documentId && row.document_version_id === versionId),
     (links ?? []).filter(link => link.document_id === documentId && link.entity_type === "shipment_transport").map(link => link.entity_id as string), transportIds,
-  );
+  ) ?? placedTruck.get(documentId) ?? null;
 
   // Phase 1: read every document. Text documents are recognised here; scans and photos are queued for OCR.
   const prepared: Prepared[] = [];
@@ -143,6 +148,21 @@ export async function extractShipmentSources(
     }
   }
 
+  // Vehicles from the carrier's documents: what this run read, and what earlier runs stored for the other documents.
+  const read = new Map<string, { kind: string; data: Record<string, unknown>; evidence: Record<string, { confidence?: number }>; transportId: string | null }>();
+  for (const row of contexts) {
+    if (!["extracted", "needs_review", "confirmed"].includes(row.status as string)) continue;
+    read.set(row.document_id as string, { kind: row.source_kind as string, data: { ...(row.extracted_data as Record<string, unknown> ?? {}), ...(row.confirmed_data as Record<string, unknown> ?? {}) }, evidence: (row.field_evidence as Record<string, { confidence?: number }>) ?? {}, transportId: transportFor(row.document_id as string, row.document_version_id as string) });
+  }
+  for (const item of prepared) if (!item.error) read.set(item.documentId, { kind: item.sourceKind, data: item.result.data, evidence: item.result.evidence, transportId: transportFor(item.documentId, item.versionId) });
+  for (const { scan, outcome } of outcomes) if (outcome.state === "recognized" && outcome.proposal.status !== "failed") {
+    read.set(scan.documentId, { kind: outcome.proposal.sourceKind, data: outcome.proposal.result.data, evidence: outcome.proposal.result.evidence, transportId: transportFor(scan.documentId, scan.versionId) });
+  }
+  const vehicles = await placeVehicles(supabase, shipmentId, [...read].map(([documentId, item]) => ({
+    documentId, kind: item.kind, plate: text(item.data.vehicle_plate), trailer: text(item.data.trailer_plate), confidence: item.evidence.vehicle_plate?.confidence ?? null, transportId: item.transportId,
+  }))).catch(() => null);
+  if (vehicles) { transportIds = vehicles.transportIds; placedTruck = vehicles.truckOfDocument; }
+
   // Phase 3: disagreements between documents (text and OCR alike), then write everything.
   const successful = [
     ...prepared.filter(item => !item.error).map(item => ({ documentId: item.documentId, transportId: transportFor(item.documentId, item.versionId), result: item.result })),
@@ -195,8 +215,75 @@ export async function extractShipmentSources(
     else if (stored.status === "needs_review") summary.review++;
     else summary.failed++;
   }
+  if (vehicles) {
+    const bound = await bindDocuments(supabase, shipmentId, vehicles).catch(() => 0);
+    if (vehicles.created || vehicles.filled || bound) summary.vehicles = { created: vehicles.created, filled: vehicles.filled, bound };
+  }
   summary.autofilled = await autofillCards(supabase, shipmentId, sourceDocuments).catch(() => 0);
   return summary;
+}
+
+const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;
+type Placement = { transportIds: string[]; truckOfDocument: Map<string, string>; trucks: Map<string, ActiveTruck>; plates: Map<string, string>; created: number; filled: number };
+
+// One vehicle per tractor of the carrier's documents (vehicle-plan.ts), through the same functions as «Добавить автомобиль»
+// and the card of a vehicle: rights, the status of the shipment and duplicate plates are checked there. Only empty
+// fields of a vehicle are written. Without the right to change shipments nothing happens.
+async function placeVehicles(supabase: SupabaseClient, shipmentId: string, documents: PlateDocument[]): Promise<Placement | null> {
+  if (!documents.some(document => document.plate)) return null;
+  const load = async () => {
+    const { data, error } = await supabase.from("shipment_transports").select("id,sequence_no,vehicle_plate,trailer_plate").eq("shipment_id", shipmentId).neq("status", "cancelled").order("sequence_no");
+    if (error) throw error;
+    return (data ?? []) as ActiveTruck[];
+  };
+  const before = await load();
+  const plan = planVehicles(documents, before);
+  if (!plan.documentKey.size) return null;
+  let created = 0, filled = 0;
+  for (const tractor of plan.tractors) {
+    if (tractor.target.type === "create") {
+      const { error } = await supabase.rpc("create_shipment_transport", { p_shipment_id: shipmentId, p_vehicle_plate: tractor.plate, p_trailer_plate: tractor.trailer });
+      if (error) break; // no right, a closed shipment, or the plate was added meanwhile: the rest waits for the employee
+      created++;
+      continue;
+    }
+    const truck = before.find(item => item.id === (tractor.target as { transportId: string }).transportId);
+    const changes: Record<string, string> = {};
+    if (tractor.target.type === "fill" && !truck?.vehicle_plate) changes.vehicle_plate = tractor.plate;
+    if (tractor.trailer && !truck?.trailer_plate) changes.trailer_plate = tractor.trailer;
+    if (!Object.keys(changes).length) continue;
+    const { error } = await supabase.rpc("update_shipment_transport", { p_transport_id: truck?.id, p_changes: changes });
+    if (!error && changes.vehicle_plate) filled++;
+  }
+  const after = created || filled ? await load() : before;
+  const byPlate = new Map(after.filter(truck => truck.vehicle_plate).map(truck => [plateKey(truck.vehicle_plate), truck]));
+  const trucks = new Map(after.map(truck => [truck.id, truck]));
+  const truckOfDocument = new Map<string, string>(), plates = new Map<string, string>();
+  for (const [documentId, key] of plan.documentKey) {
+    const truck = key.startsWith("truck:") ? trucks.get(key.slice(6)) : byPlate.get(key);
+    if (!truck) continue;
+    truckOfDocument.set(documentId, truck.id);
+    plates.set(documentId, documents.find(document => document.documentId === documentId)?.plate ?? "");
+  }
+  return { transportIds: after.map(truck => truck.id), truckOfDocument, trucks, plates, created, filled };
+}
+
+// Readings without a vehicle are bound to the vehicle of their tractor, with the reason in the context history, as an
+// employee would do it with «Сохранить контекст». A reading bound to another vehicle by hand is never moved.
+async function bindDocuments(supabase: SupabaseClient, shipmentId: string, placement: Placement) {
+  if (!placement.truckOfDocument.size) return 0;
+  const { data: rows, error } = await supabase.from("shipment_source_extractions").select("id,document_id,shipment_transport_id,status")
+    .eq("shipment_id", shipmentId).in("status", ["extracted", "needs_review", "failed"]).is("shipment_transport_id", null).in("document_id", [...placement.truckOfDocument.keys()]);
+  if (error) return 0;
+  let bound = 0;
+  for (const row of rows ?? []) {
+    const truckId = placement.truckOfDocument.get(row.document_id as string), truck = truckId ? placement.trucks.get(truckId) : undefined;
+    if (!truck) continue;
+    const reason = `Nexus: госномер ${placement.plates.get(row.document_id as string) || truck.vehicle_plate} в документе совпадает с автомобилем №${truck.sequence_no}`;
+    const { error: bindError } = await supabase.rpc("assign_source_extraction_transport", { p_extraction_id: row.id, p_transport_id: truck.id, p_reason: reason.slice(0, 500) });
+    if (!bindError) bound++;
+  }
+  return bound;
 }
 
 // The card of each read document gets its number, date, validity, amount and language — only into empty fields, with
