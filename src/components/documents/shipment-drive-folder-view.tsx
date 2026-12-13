@@ -27,13 +27,12 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
   const group = (file: FolderFile) => file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")).trim() : "Корень папки";
   const uploadable = (file: FolderFile) => file.present && !file.imported_document_id && file.state !== "unsupported" && file.state !== "exact";
   const waiting = files.filter(uploadable);
-  // Scans and PDFs without a type from their name are read by content (owner decision 09.12.2026), so they are ticked too.
-  const readable = (file: FolderFile) => /^(application\/pdf|image\/(jpeg|png))$/.test(file.mime_type ?? "");
-  const preselect = () => new Set(waiting.filter(file => file.suggested || readable(file)).slice(0, DRIVE_BATCH_LIMIT).map(file => file.file_id));
+  // Nothing is ticked at first (owner decision 13.12.2026): the employee ticks only the files to upload.
+  const preselect = () => new Set<string>();
   const [checked, setChecked] = useState<Set<string>>(preselect);
   // The batch form sits apart from its rows (a line holds forms of its own), so its buttons show the progress themselves.
   const [sending, setSending] = useState(false);
-  // A new list from the server (after an upload or «Обновить из Drive»): the marks start again from the suggestions.
+  // A new list from the server (after an upload or «Обновить из Drive»): the marks are cleared again.
   // (State adjusted while rendering, as React recommends, not in an effect.)
   const [listed, setListed] = useState(files);
   if (listed !== files) { setListed(files); setSending(false); setChecked(preselect()); }
