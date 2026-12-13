@@ -19,7 +19,12 @@ const clampInt = (value: string | undefined, fallback: number, min: number, max:
   return Math.min(max, Math.max(min, Math.floor(parsed)));
 };
 
-export const HARD_MAX_FILE_BYTES = 4 * 1024 * 1024; // the document module's own upload cap
+// 7 MB (owner decision 13.12.2026: a carrier's scan of 4.4 MB from Drive was not read). Google Vision takes the file
+// inline as base64 in a JSON request of at most 10 MB: 7 MB becomes about 9.3 MB. Documents from a computer are still
+// at most 4 MB; from the Drive folder up to 15 MB, so a larger scan is refused here with a clear message.
+export const HARD_MAX_FILE_BYTES = 7 * 1024 * 1024;
+// The own OCR service (services/ocr) accepts 4 MB by default (OCR_SERVICE_MAX_FILE_BYTES, request cap 6 MB).
+export const HTTP_MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 export function loadOcrLimits(env: Env): OcrLimits {
   return {
@@ -55,7 +60,7 @@ export function loadOcrConfig(env: Env = process.env): OcrConfig {
     try { url = new URL(endpoint); } catch { return disabled("OCR не включён: некорректный адрес сервиса распознавания"); }
     if (url.protocol !== "https:") return disabled("OCR не включён: адрес сервиса распознавания должен быть https");
     if (url.username || url.password) return disabled("OCR не включён: адрес сервиса не должен содержать учётные данные");
-    return { provider: "http", endpoint: url.toString(), token, limits };
+    return { provider: "http", endpoint: url.toString(), token, limits: { ...limits, maxFileBytes: Math.min(limits.maxFileBytes, HTTP_MAX_FILE_BYTES) } };
   }
   return disabled(`OCR не включён: неизвестный провайдер «${requested.slice(0, 40)}»`);
 }

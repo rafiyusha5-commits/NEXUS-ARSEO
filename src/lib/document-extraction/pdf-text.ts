@@ -14,7 +14,7 @@ import { isYilmazCertificate, isYilmazTable, yilmazPage, YILMAZ_MARKER } from ".
 export type PdfText = { text: string; pages: (PdfTextItem[] | null)[] };
 
 // Supplier PDFs are read in a disposable worker thread with its own memory and time limits (audit 03.12.2026, Ж7):
-// a broken or hostile file stops the worker, not the server. Documents are at most 4 MB (MAX_DOCUMENT_FILE_SIZE_BYTES);
+// a broken or hostile file stops the worker, not the server. Documents are at most 4 MB from a computer and 15 MB from Drive;
 // the limit here leaves room for files read from other sources.
 export const PDF_TEXT_LIMITS = { bytes: 16 * 1024 * 1024, timeoutMs: 30_000, memoryMb: 256 };
 

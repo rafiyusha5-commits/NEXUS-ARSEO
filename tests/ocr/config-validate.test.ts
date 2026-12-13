@@ -31,9 +31,16 @@ describe("OCR configuration", () => {
     const config = loadOcrConfig({ OCR_PROVIDER: "google_vision", OCR_ACKNOWLEDGE_DATA_TRANSFER: "true", OCR_GOOGLE_VISION_API_KEY: "secret-key", OCR_MAX_PAGES: "999", OCR_MAX_FILE_BYTES: "999999999", OCR_TIMEOUT_MS: "1", OCR_MAX_ATTEMPTS: "0" });
     assert.equal(config.provider, "google_vision");
     assert.equal(config.limits.maxPages, 10);
-    assert.equal(config.limits.maxFileBytes, 4 * 1024 * 1024, "never above the upload cap");
+    assert.equal(config.limits.maxFileBytes, 7 * 1024 * 1024, "never above the inline request size of Google Vision");
     assert.equal(config.limits.timeoutMs, 2000);
     assert.equal(config.limits.maxAttempts, 1);
+  });
+
+  it("reads scans up to 7 MB with Google Vision and keeps the own OCR service at 4 MB", () => {
+    const ack = { OCR_ACKNOWLEDGE_DATA_TRANSFER: "true" };
+    assert.equal(loadOcrConfig({ ...ack, OCR_PROVIDER: "google_vision", OCR_GOOGLE_VISION_API_KEY: "k" }).limits.maxFileBytes, 7 * 1024 * 1024);
+    assert.equal(loadOcrConfig({ ...ack, OCR_PROVIDER: "google_vision", OCR_GOOGLE_VISION_API_KEY: "k", OCR_MAX_FILE_BYTES: "3000000" }).limits.maxFileBytes, 3_000_000, "a lower setting still applies");
+    assert.equal(loadOcrConfig({ ...ack, OCR_PROVIDER: "http", OCR_HTTP_ENDPOINT: "https://ocr.example/v1", OCR_HTTP_TOKEN: "t" }).limits.maxFileBytes, 4 * 1024 * 1024);
   });
 
   it("never exposes keys, tokens or endpoints to the interface", () => {
