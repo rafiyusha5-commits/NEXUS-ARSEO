@@ -15,6 +15,7 @@ import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { documentFolders, typeTag } from "@/lib/documents/overview";
 import { pagesText } from "@/lib/documents/split-plan";
 import { loadPermissions } from "@/lib/permissions";
+import { SearchableDocumentGroups } from "./document-search";
 
 type LinkedDocument = {
   id: string;
@@ -159,50 +160,43 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
         </div>
       )}
 
+      {/* One compact line per document (owner request 13.12.2026): type, number or title, date, status and actions;
+          the search at the top of the tab filters these lines together with the files of the Drive folder. */}
       <div className="doc-shipment-list" id="shipment-document-list">
-        {groups.map(group => <details className="docs-folder" key={group.name} open={group.open}>
-          <summary><span className="docs-folder-name">{group.name}</span><span className="docs-count">{group.ids.length}</span><span className="docs-folder-summary">{group.summary}</span></summary>
-        {documents.filter(({ document }) => group.ids.includes(document.id)).map(({ document, viaTransport }) => {
-          const requirement = coverage.byType.get(document.document_type_id);
-          const expiry = documentExpiry(document.valid_until, today);
-          const file = document.versions.find(version => version.is_current && version.version_number === document.current_version);
-          const review = file && reviews?.get(file.id);
-          const cardUrl = `/documents/${document.id}`;
-          return (
-            <article className="doc-shipment-row" id={`shipment-document-${document.id}`} key={document.id} aria-label={document.title}>
-              <span className="docs-type-tag" aria-hidden="true">{typeTag(review?.isPackingList ? "Упаковочный лист" : one(document.type)?.name_ru ?? "Документ")}</span>
-              <div>
-                <span className="doc-type">{review?.isPackingList ? "Упаковочный лист" : one(document.type)?.name_ru ?? "Документ"}{viaTransport ? " · по перевозке" : ""}</span>
-                <Link href={cardUrl}><strong>{document.document_number ? `№ ${document.document_number}` : document.title}</strong></Link>
-                <small>{file ? `${file.original_filename} · версия ${file.version_number}` : document.title}</small>
-                {file && splitVersions.has(file.id) && <small>Разделён на отдельные документы: распознаются они, а не этот файл</small>}
-                {partPages.has(document.id) && <small>Часть общего скана · {partPages.get(document.id)}</small>}
-              </div>
-              <div><strong>{formatDate(document.document_date)}</strong><small>дата</small></div>
-              <span className={`doc-badge doc-status-${document.status}`}>{documentStatusLabel[document.status] ?? document.status}</span>
-              <span className={`doc-badge ${requirement?.mandatory ? "doc-required" : "doc-optional"}`}>
-                {requirement ? (requirement.mandatory ? "Обязательный" : "Необязательный") : "Вне перечня"}
-              </span>
-              <div>
-                <strong>{document.valid_until ? `до ${formatDate(document.valid_until)}` : "Бессрочно"}</strong>
-                {expiry.state === "expired" && <span className="doc-badge doc-expired">Истёк</span>}
-                {expiry.state === "expiring" && <span className="doc-badge doc-expiring">{expiry.daysLeft} дн.</span>}
-              </div>
-              <div className="shipment-document-actions">
-                <Link href={cardUrl}>Открыть карточку</Link>
-                {file ? <a href={`${cardUrl}/download?version=${file.id}`}>Скачать оригинал{file.mime_type === "application/pdf" ? " PDF" : ""}</a>
-                  : <span className="form-help">Файл для скачивания недоступен</span>}
-                {file?.mime_type === "application/pdf" && canSplit && permissions.create && !splitVersions.has(file.id) && !partPages.has(document.id)
-                  && <Link href={`/shipments/${shipmentId}/split/${document.id}`} title="Если в одном файле несколько документов (CMR, инвойс, упаковочный лист)">Разделить по страницам</Link>}
-              </div>
-              {review?.preview}
-            </article>
-          );
-        })}
-        </details>)}
-        {!documents.length && (
-          <div className="empty-state">К поставке ещё не привязан ни один документ.</div>
-        )}
+        <SearchableDocumentGroups empty={<div className="empty-state">К поставке ещё не привязан ни один документ.</div>} groups={groups.map(group => ({
+          name: group.name, summary: group.summary, open: group.open,
+          rows: documents.filter(({ document }) => group.ids.includes(document.id)).map(({ document, viaTransport }) => {
+            const expiry = documentExpiry(document.valid_until, today);
+            const file = document.versions.find(version => version.is_current && version.version_number === document.current_version);
+            const review = file && reviews?.get(file.id);
+            const cardUrl = `/documents/${document.id}`;
+            const typeName = review?.isPackingList ? "Упаковочный лист" : one(document.type)?.name_ru ?? "Документ";
+            return {
+              key: document.id,
+              text: [typeName, document.title, document.document_number, file?.original_filename].filter(Boolean).join(" "),
+              node: (
+                <article className="doc-shipment-row doc-compact-row" id={`shipment-document-${document.id}`} aria-label={document.title}>
+                  <span className="docs-type-tag" aria-hidden="true">{typeTag(typeName)}</span>
+                  <div className="doc-compact-name">
+                    <Link href={cardUrl}><strong>{typeName}{document.document_number ? ` № ${document.document_number}` : ""}</strong></Link>
+                    <small>{file ? file.original_filename : document.title}{viaTransport ? " · по перевозке" : ""}{file && file.version_number > 1 ? ` · версия ${file.version_number}` : ""}
+                      {file && splitVersions.has(file.id) ? " · разделён на отдельные документы" : ""}{partPages.has(document.id) ? ` · часть общего скана, ${partPages.get(document.id)}` : ""}</small>
+                  </div>
+                  <span className="doc-compact-date" title="Дата документа">{document.document_date ? formatDate(document.document_date) : "без даты"}
+                    {document.valid_until && <small>до {formatDate(document.valid_until)}{expiry.state === "expired" ? " · истёк" : expiry.state === "expiring" ? ` · ${expiry.daysLeft} дн.` : ""}</small>}</span>
+                  <span className={`doc-badge doc-status-${document.status}`}>{documentStatusLabel[document.status] ?? document.status}</span>
+                  <span className="shipment-document-actions doc-compact-actions">
+                    <Link href={cardUrl}>Открыть</Link>
+                    {file ? <a href={`${cardUrl}/download?version=${file.id}`}>Скачать</a> : <span className="form-help">Нет файла</span>}
+                    {file?.mime_type === "application/pdf" && canSplit && permissions.create && !splitVersions.has(file.id) && !partPages.has(document.id)
+                      && <Link href={`/shipments/${shipmentId}/split/${document.id}`} title="Если в одном файле несколько документов (CMR, инвойс, упаковочный лист)">Разделить</Link>}
+                  </span>
+                  {review?.preview}
+                </article>
+              ),
+            };
+          }),
+        }))}/>
       </div>
     </section>
   );
