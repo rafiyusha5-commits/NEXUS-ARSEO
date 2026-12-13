@@ -34,3 +34,22 @@ test("linked, changed, missing and unsupported are distinct", () => {
   assert.equal(reconcile({ ...linked, present: false }, [doc], new Set([doc.id])).state, "missing");
   assert.equal(reconcile({ ...source, name: "archive.zip" }).state, "unsupported");
 });
+test("files that cannot be uploaded say why before anyone ticks them", () => {
+  const mb = 1024 * 1024;
+  assert.equal(reconcile({ ...source, name: "scan.pdf", size: 4.4 * mb }, []).state, "new", "4–15 MB from Drive is uploadable");
+  assert.equal(reconcile({ ...source, name: "scan.pdf", size: String(15 * mb) }, []).state, "new", "the limit itself is allowed");
+  assert.equal(reconcile({ ...source, name: "scan.pdf", size: 15 * mb + 1 }, []).state, "too_large");
+  assert.equal(reconcile({ ...source, name: "codes.zip", size: 16 * mb }, []).state, "unsupported", "the format is named first");
+  assert.equal(reconcile({ ...source, name: "Вн расчеты KF-11", mime_type: "application/vnd.google-apps.spreadsheet", size: 40 * mb }, []).state, "workbook");
+  assert.equal(reconcile({ ...source, name: "Preorder 1st truck", mime_type: "application/vnd.google-apps.spreadsheet", size: mb }, []).state, "new");
+  assert.equal(reconcile({ ...source, name: "scan.pdf", size: null }, []).state, "new", "an unknown size is checked on download");
+  const linked = reconcile({ ...source, name: "scan.pdf", size: 20 * mb, imported_document_id: "doc", imported_revision: "2" }, [doc], new Set(["doc"]));
+  assert.equal(linked.state, "linked", "a file already in Nexus keeps its link");
+});
+test("a Drive file may be up to 15 MB, a file from a computer up to 4 MB", async () => {
+  const { checkDocumentFile, DRIVE_SIZE_LIMIT } = await import("../src/lib/documents/files.ts");
+  const file = { name: "scan.pdf", size: 4.4 * 1024 * 1024, type: "" };
+  assert.equal(checkDocumentFile(file).ok, false);
+  assert.equal(checkDocumentFile(file, DRIVE_SIZE_LIMIT).ok, true);
+  assert.equal(checkDocumentFile({ ...file, size: 15 * 1024 * 1024 + 1 }, DRIVE_SIZE_LIMIT).ok, false);
+});

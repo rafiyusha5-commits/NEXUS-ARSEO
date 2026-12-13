@@ -4,10 +4,16 @@
 export const DOCUMENT_BUCKET = "nexus-documents";
 
 // Vercel rejects serverless request bodies above ~4.5 MB, so uploads that go through
-// server code are capped at 4 MB. The same limit is set on the Storage bucket and in the
-// document_versions.file_size_bytes CHECK constraint.
+// server code are capped at 4 MB.
 export const MAX_DOCUMENT_FILE_SIZE_BYTES = 4 * 1024 * 1024;
 export const MAX_DOCUMENT_FILE_SIZE_LABEL = "4 МБ";
+// Files taken from the shipment's Google Drive folder never pass through a request body: the server downloads them
+// itself (DriveReadonly caps a download at 15 MB), so they may be larger (owner decision 13.12.2026). The bucket and
+// the document_versions CHECK constraint allow this size since migration 202612130200.
+export const MAX_DRIVE_DOCUMENT_FILE_SIZE_BYTES = 15 * 1024 * 1024;
+export const MAX_DRIVE_DOCUMENT_FILE_SIZE_LABEL = "15 МБ";
+export type SizeLimit = { bytes: number; label: string };
+export const DRIVE_SIZE_LIMIT: SizeLimit = { bytes: MAX_DRIVE_DOCUMENT_FILE_SIZE_BYTES, label: MAX_DRIVE_DOCUMENT_FILE_SIZE_LABEL };
 
 type FileKind = {
   label: string;
@@ -101,15 +107,16 @@ function kindForExtension(extension: string) {
 
 // Checks what the browser reported. The server must also call matchesFileSignature()
 // on the actual bytes: the name and the reported type are controlled by the user.
-export function checkDocumentFile(file: { name: string; size: number; type: string }): FileCheck {
+export function checkDocumentFile(file: { name: string; size: number; type: string },
+  limit: SizeLimit = { bytes: MAX_DOCUMENT_FILE_SIZE_BYTES, label: MAX_DOCUMENT_FILE_SIZE_LABEL }): FileCheck {
   if (!file.name) return { ok: false, error: "Выберите файл" };
   if (!Number.isFinite(file.size) || file.size <= 0) {
     return { ok: false, error: "Файл пустой" };
   }
-  if (file.size > MAX_DOCUMENT_FILE_SIZE_BYTES) {
+  if (file.size > limit.bytes) {
     return {
       ok: false,
-      error: `Файл больше ${MAX_DOCUMENT_FILE_SIZE_LABEL}. Уменьшите файл или разделите его на части`,
+      error: `Файл больше ${limit.label}. Уменьшите файл или разделите его на части`,
     };
   }
 

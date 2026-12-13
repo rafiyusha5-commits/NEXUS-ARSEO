@@ -7,7 +7,8 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { loadPermissions } from "@/lib/permissions";
 import { isUuid } from "@/lib/documents/rules";
-import { buildDocumentStoragePath, checkDocumentFile, matchesFileSignature, normalizeFileName, DOCUMENT_BUCKET } from "@/lib/documents/files";
+import { buildDocumentStoragePath, checkDocumentFile, matchesFileSignature, normalizeFileName, DOCUMENT_BUCKET, DRIVE_SIZE_LIMIT, MAX_DRIVE_DOCUMENT_FILE_SIZE_BYTES } from "@/lib/documents/files";
+import { tooLarge } from "@/lib/google/folder-reconciliation";
 import { shipmentDrive } from "@/lib/google/drive-server";
 import { isShipmentDriveRoot } from "@/lib/google/shipment-drive";
 import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
@@ -124,7 +125,7 @@ async function checkedContent(form: FormData, ctx: Awaited<ReturnType<typeof con
   if (!binding || !source?.present || source.revision !== text(form, "revision")) throw new Error("Файл изменён. Повторите проверку папки");
   insideFolder(await drive.scopedReference(source.file_id, signal), binding.folder_id, source.revision);
   const { blob, filename } = await drive.download(source.file_id, signal);
-  const check = checkDocumentFile({ name: filename, size: blob.size, type: "" });
+  const check = checkDocumentFile({ name: filename, size: blob.size, type: "" }, DRIVE_SIZE_LIMIT);
   if (!check.ok) throw new Error("Не удалось проверить файл: " + check.error);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (!matchesFileSignature(check.kind, bytes)) throw new Error("Не удалось проверить содержимое файла");
@@ -143,12 +144,12 @@ async function verifyStoredBytes(ctx: Awaited<ReturnType<typeof context>>, versi
   ctx.signal.throwIfAborted();
   const visible = await ctx.supabase.from("documents").select("id,current_version").eq("id", version.document_id).is("archived_at", null).neq("status", "rejected").maybeSingle();
   if (visible.error || !visible.data || visible.data.current_version !== version.version_number ||
-    version.storage_bucket !== DOCUMENT_BUCKET || version.file_size_bytes <= 0 || version.file_size_bytes > 4 * 1024 * 1024)
+    version.storage_bucket !== DOCUMENT_BUCKET || version.file_size_bytes <= 0 || version.file_size_bytes > MAX_DRIVE_DOCUMENT_FILE_SIZE_BYTES)
     throw new Error("Не удалось проверить выбранный документ");
   // Session-scoped download, never service_role. Metadata hashes are only candidate hints.
   const stored = await ctx.supabase.storage.from(DOCUMENT_BUCKET).download(version.storage_path);
   ctx.signal.throwIfAborted();
-  if (stored.error || !stored.data || stored.data.size > 4 * 1024 * 1024 || stored.data.size !== version.file_size_bytes)
+  if (stored.error || !stored.data || stored.data.size > MAX_DRIVE_DOCUMENT_FILE_SIZE_BYTES || stored.data.size !== version.file_size_bytes)
     throw new Error("Не удалось проверить содержимое выбранного документа");
   return createHash("sha256").update(new Uint8Array(await stored.data.arrayBuffer())).digest("hex") === checksum;
 }
@@ -193,9 +194,11 @@ async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: st
     const { id, supabase, db, drive, signal, report, operationId } = ctx;
     const [{ data: binding }, { data: source }] = await Promise.all([
       db.from("shipment_drive_folders").select("folder_id").eq("shipment_id", id).single(),
-      db.from("shipment_drive_files").select("file_id,revision,present,imported_document_id,imported_revision").eq("shipment_id", id).eq("file_id", fileId).single(),
+      db.from("shipment_drive_files").select("file_id,revision,present,imported_document_id,imported_revision,size").eq("shipment_id", id).eq("file_id", fileId).single(),
     ]);
     if (!binding || !source || !source.present || source.revision !== revision) throw new Error("Файл изменён. Сначала повторите проверку папки");
+    // Said before the download: Drive refuses to hand over a larger file and the reason would read as «недоступен».
+    if (!source.imported_document_id && tooLarge(source)) throw new Error(`Не удалось проверить файл: Файл больше ${DRIVE_SIZE_LIMIT.label}. Уменьшите файл или разделите его на части`);
     if (source.imported_document_id) {
       // A saved receipt avoids a second upload, not the live-source boundary.
       // Recheck membership/revision before reporting a successful retry.
@@ -208,7 +211,7 @@ async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: st
     insideFolder(await drive.scopedReference(source.file_id, signal), binding.folder_id, source.revision);
     const { blob, filename } = await drive.download(source.file_id, signal);
     insideFolder(await drive.scopedReference(source.file_id, signal), binding.folder_id, source.revision);
-    const check = checkDocumentFile({ name: filename, size: blob.size, type: "" });
+    const check = checkDocumentFile({ name: filename, size: blob.size, type: "" }, DRIVE_SIZE_LIMIT);
     if (!check.ok) throw new Error("Не удалось проверить файл: " + check.error);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     if (!matchesFileSignature(check.kind, bytes)) throw new Error("Не удалось проверить содержимое файла");

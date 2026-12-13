@@ -109,7 +109,12 @@ begin
   assert not has_function_privilege('anon', 'public.register_document(uuid, uuid, text, text, text, text, text, date, date, text, uuid, numeric, text, jsonb)', 'execute'), 'anon must not register';
   assert not has_function_privilege('anon', 'public.archive_document(uuid, text)', 'execute'), 'anon must not archive';
   assert (select public from storage.buckets where id = 'nexus-documents') = false, 'bucket must be private';
-  assert (select file_size_limit from storage.buckets where id = 'nexus-documents') = 4194304, 'bucket size limit';
+  -- 15 MB since 202612130200: files from the Drive folder; uploads from a computer stay at 4 MB in the application.
+  assert (select file_size_limit from storage.buckets where id = 'nexus-documents') = 15728640, 'bucket size limit';
+  assert pg_get_constraintdef((select oid from pg_constraint where conname = 'document_versions_file_size_bytes_check'))
+    like '%15728640%', 'document version size limit';
+  assert pg_get_constraintdef((select oid from pg_constraint where conname = 'document_template_versions_file_size_bytes_check'))
+    like '%4194304%', 'template size limit unchanged';
 end;
 $$;
 
