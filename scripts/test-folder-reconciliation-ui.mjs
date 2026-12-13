@@ -36,9 +36,11 @@ try {
     assert.equal(await page.locator("#result").textContent(), "");
     await page.getByLabel("Состояние", { exact: true }).selectOption("exact");
     await page.getByText("Показано 1 из 250", { exact: true }).waitFor();
-    await page.getByLabel("Подпапка", { exact: true }).selectOption("Закупка");
-    await page.getByText("Показано 0 из 250", { exact: true }).waitFor();
-    await page.getByLabel("Подпапка", { exact: true }).selectOption("");
+    // Files are folded by their Drive subfolder: only the subfolder with a shown file is listed.
+    assert.equal(await page.locator(".drive-folder").count(), 1);
+    await page.getByLabel("Состояние", { exact: true }).selectOption("");
+    assert.equal(await page.locator(".drive-folder").count(), 2);
+    await page.getByLabel("Состояние", { exact: true }).selectOption("exact");
     await page.getByLabel("Поиск файлов").fill("инвойс");
     await page.getByText("Показано 1 из 250", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "mobile page overflow");

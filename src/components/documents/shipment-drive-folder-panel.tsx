@@ -13,7 +13,7 @@ import { suggestDocumentType, suggestTransportNumber } from "@/lib/google/docume
 import { reconcileSource, type VisibleDocument } from "@/lib/google/folder-reconciliation";
 import { ShipmentDriveFolderView, type FolderBinding, type FolderFile } from "./shipment-drive-folder-view";
 
-export async function ShipmentDriveFolderPanel({ shipmentId, initialFolder }: { shipmentId: string; initialFolder?: string }) {
+export async function ShipmentDriveFolderPanel({ shipmentId, initialFolder, ownSearch = true }: { shipmentId: string; initialFolder?: string; ownSearch?: boolean }) {
   // The render's own client (requireUser is memoized per render): permissions the page already asked for are
   // answered without another round trip (src/lib/permissions.ts).
   const { supabase: session } = await requireUser();
@@ -70,5 +70,5 @@ export async function ShipmentDriveFolderPanel({ shipmentId, initialFolder }: { 
   } catch { failed = true; }
   if (failed) return <section className="panel admin-section" id="drive-folder"><h2>Папка Google Drive</h2><p role="status">Привязка Drive сейчас недоступна. Проверьте настройку подключения и доступ к папке. Сохранённые документы Nexus доступны в обычном списке.</p></section>;
   const documentActions = await loadDocumentActions(session, files.flatMap(file => [file.imported_document_id, ...(file.candidates ?? []).map(candidate => candidate.id)]));
-  return <>{binding && initialFolder && initialFolder !== `https://drive.google.com/drive/folders/${binding.folder_id}` && <p role="alert" className="login-error">У этой поставки уже другая папка. Привязка не заменена; ниже показана сохранённая папка. Проверьте выбор поставки до загрузки файлов.</p>}<ProcessingStatus receipts={receipts} serverNow={serverNow}/><ShipmentDriveFolderView documentActions={documentActions} initialFolder={initialFolder} operationId={randomUUID()} shipmentId={shipmentId} binding={binding} files={files} types={types} transports={transports} canImport={permissions["documents.create"] && permissions["documents.update"]} actions={{ bind: bindShipmentDriveFolder, scan: checkShipmentDriveFolder, upload: importShipmentDriveFile, uploadMany: importShipmentDriveFiles, check: checkShipmentDriveContent, link: linkShipmentDriveDocument }}/></>;
+  return <>{binding && initialFolder && initialFolder !== `https://drive.google.com/drive/folders/${binding.folder_id}` && <p role="alert" className="login-error">У этой поставки уже другая папка. Привязка не заменена; ниже показана сохранённая папка. Проверьте выбор поставки до загрузки файлов.</p>}<ProcessingStatus receipts={receipts} serverNow={serverNow}/><ShipmentDriveFolderView ownSearch={ownSearch} documentActions={documentActions} initialFolder={initialFolder} operationId={randomUUID()} shipmentId={shipmentId} binding={binding} files={files} types={types} transports={transports} canImport={permissions["documents.create"] && permissions["documents.update"]} actions={{ bind: bindShipmentDriveFolder, scan: checkShipmentDriveFolder, upload: importShipmentDriveFile, uploadMany: importShipmentDriveFiles, check: checkShipmentDriveContent, link: linkShipmentDriveDocument }}/></>;
 }
