@@ -2,8 +2,9 @@
 // per-field confidence that combines the rule confidence and the OCR confidence of the words the
 // value was read from. Nothing here writes anywhere; the proposal always goes to employee review.
 
-import { detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, recognizedFieldCount, type ExtractionResult } from "../document-extraction/rules.ts";
-import type { OcrResult, OcrWord } from "./types.ts";
+import { cleanFieldValue, detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, recognizedFieldCount, SOURCE_FIELD_DEFINITIONS, type ExtractionResult } from "../document-extraction/rules.ts";
+import type { CardFields } from "../document-extraction/card-fields.ts";
+import type { OcrResult, OcrWord, ReadDocument } from "./types.ts";
 
 /** Fields below this confidence are flagged for a closer look; the whole document needs review if any is. */
 export const LOW_CONFIDENCE = 0.8;
@@ -38,7 +39,40 @@ export type OcrProposal = {
   error: string | null;
 };
 
+/** Confidence of a field read by Claude: it reports whether the value was clearly legible, not a measured score. */
+export const READ_CERTAIN = 0.9;
+export const READ_UNCERTAIN = 0.6;
+
+/** A proposal from the fields a reader returned (Claude), in the same shape as the text rules produce. */
+export function proposeFromRead(read: ReadDocument, hintedKind: string): OcrProposal {
+  const sourceKind = hintedKind !== "other" ? hintedKind : read.kind;
+  const data: Record<string, unknown> = {};
+  const evidence: ExtractionResult["evidence"] = {};
+  const lowConfidence: string[] = [];
+  for (const field of read.fields) {
+    const definition = SOURCE_FIELD_DEFINITIONS.find(item => item.key === field.key);
+    const value = definition ? cleanFieldValue(field.key, field.value) : "";
+    if (!definition || !value) continue;
+    data[field.key] = definition.type === "number" ? Number(value) : value;
+    evidence[field.key] = { label: definition.label, value, confidence: field.certain ? READ_CERTAIN : READ_UNCERTAIN };
+    if (!field.certain) lowConfidence.push(field.key);
+  }
+  const card: CardFields = {};
+  for (const field of read.card) {
+    card[field.key] = { value: field.value, confidence: field.certain ? READ_CERTAIN : READ_UNCERTAIN, ...(field.key === "amount" ? { currency: field.currency } : {}) };
+  }
+  if (read.language) card.language = { value: read.language, confidence: READ_CERTAIN };
+  const result: ExtractionResult = { data, evidence, conflicts: [], ...(Object.keys(card).length ? { card } : {}) };
+  if (!recognizedFieldCount(data)) {
+    return { sourceKind, result, status: "needs_review", lowConfidence, confidence: null, error: "Документ прочитан, но реквизитов поставки в нём не найдено: проверьте, к этой ли поставке он относится" };
+  }
+  const uncertain = lowConfidence.length > 0 || extractionNeedsReview(data);
+  return { sourceKind, result, status: uncertain ? "needs_review" : "extracted", lowConfidence, confidence: null,
+    error: lowConfidence.length ? `Плохо читаются: ${lowConfidence.map(key => evidence[key].label).join(", ")}. Сверьте с оригиналом.` : null };
+}
+
 export function proposeFromOcr(ocr: OcrResult, hintedKind: string): OcrProposal {
+  if (ocr.read) return proposeFromRead(ocr.read, hintedKind);
   const result = extractShipmentFields(ocr.text, { fromOcr: true, hintedKind });
   const sourceKind = detectShipmentSourceKind(ocr.text, hintedKind);
   const documentConfidence = ocr.confidence;

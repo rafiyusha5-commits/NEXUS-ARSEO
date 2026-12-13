@@ -79,7 +79,7 @@ export async function recognizeDocument(deps: PipelineDeps, doc: OcrDocument, op
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), limits.timeoutMs);
   try {
-    const ocr = await provider.recognize({ bytes: doc.bytes, kind: inspected.kind, mimeType: inspected.mimeType, maxPages: limits.maxPages, languageHints: LANGUAGES }, { signal: controller.signal });
+    const ocr = await provider.recognize({ bytes: doc.bytes, kind: inspected.kind, mimeType: inspected.mimeType, maxPages: limits.maxPages, languageHints: LANGUAGES, kindHint: doc.hintedKind, pageCount: inspected.pageCount }, { signal: controller.signal });
     return { state: "recognized", extractionId, leaseStartedAt, proposal: proposeFromOcr(ocr, doc.hintedKind), ocr, ms: deps.now() - started };
   } catch (error) {
     const message = error instanceof OcrError ? error.message : controller.signal.aborted ? "Сервис распознавания не ответил вовремя" : "Не удалось распознать документ";

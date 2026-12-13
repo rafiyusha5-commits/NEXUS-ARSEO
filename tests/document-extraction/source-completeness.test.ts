@@ -10,8 +10,8 @@ const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.
 const service={exports:{} as {extractShipmentSources:(db:unknown,id:string)=>Promise<{failed:number}>}};
 new Function("require","module","exports",compiled)((id:string)=>{
   if(id==="server-only")return {};
-  if(id==="@/lib/ocr/config")return {loadOcrConfig:()=>({limits:{runBudgetMs:1000}})};
-  if(id==="@/lib/ocr/providers")return {createOcrProvider:()=>null};
+  if(id==="@/lib/ocr/config")return {loadOcrConfig:()=>({limits:{runBudgetMs:1000}}),loadDocumentReaderConfig:()=>({enabled:false,reason:"off"}),loadReaderLimits:()=>({runBudgetMs:1000})};
+  if(id==="@/lib/ocr/providers")return {createOcrProvider:()=>null,createDocumentReader:()=>null};
   if(id==="./rules")return {conflictsAcrossDocuments:()=>[]};
   if(id==="./card-fields")return {cardValues:()=>({})};
   if(id==="./comparison-scope")return requireNative("../../src/lib/document-extraction/comparison-scope.ts");

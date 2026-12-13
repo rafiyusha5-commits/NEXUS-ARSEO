@@ -2,9 +2,9 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DOCUMENT_BUCKET } from "@/lib/documents/files";
-import { loadOcrConfig } from "@/lib/ocr/config";
+import { loadDocumentReaderConfig, loadOcrConfig, loadReaderLimits } from "@/lib/ocr/config";
 import { OcrPermissionError, permissionMessage, persistOcrOutcome, recognizeDocument, type OcrDocument, type PipelineDeps, type PreparedOcr } from "@/lib/ocr/pipeline";
-import { createOcrProvider } from "@/lib/ocr/providers";
+import { createDocumentReader, createOcrProvider } from "@/lib/ocr/providers";
 import { NeedsOcrError } from "@/lib/ocr/types";
 import { conflictsAcrossDocuments, detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, EXTRACTION_VERSION, recognizedFieldCount, storedExtractionData } from "./rules";
 import { extractDocumentText } from "./text";
@@ -84,6 +84,11 @@ export async function extractShipmentSources(
     (links ?? []).filter(link => link.document_id === documentId && link.entity_type === "shipment_transport").map(link => link.entity_id as string), transportIds,
   ) ?? placedTruck.get(documentId) ?? null;
 
+  // Claude reads the documents of a shipment when it is switched on (owner decision 13.12.2026); otherwise the OCR
+  // service reads the scans. With Claude a PDF whose text the rules could not use is read by Claude too.
+  const readerConfig = loadDocumentReaderConfig();
+  const reader = readerConfig.enabled ? createDocumentReader(readerConfig) : null;
+
   // Phase 1: read every document. Text documents are recognised here; scans and photos are queued for OCR.
   const prepared: Prepared[] = [];
   const scans: Scan[] = [];
@@ -102,6 +107,10 @@ export async function extractShipmentSources(
       try {
         const rawText = await extractDocumentText(bytes, version.mime_type);
         const result = extractShipmentFields(rawText, { hintedKind: sourceKind(code) });
+        if (reader && version.mime_type === "application/pdf" && !recognizedFieldCount(result.data)) {
+          scans.push({ shipmentId, documentId: document.id, versionId: version.id, hintedKind: sourceKind(code), bytes, code });
+          continue;
+        }
         prepared.push({ documentId: document.id, versionId: version.id, sourceKind: detectShipmentSourceKind(rawText, sourceKind(code)), result, error: recognizedFieldCount(result.data) ? null : "Реквизиты не распознаны автоматически" });
       } catch (error) {
         if (!(error instanceof NeedsOcrError)) throw error;
@@ -131,22 +140,31 @@ export async function extractShipmentSources(
   }
   const config = loadOcrConfig();
   const deps: PipelineDeps = {
-    db: supabase, provider: createOcrProvider(config), limits: config.limits, now: Date.now,
+    db: supabase, provider: reader ?? createOcrProvider(config), limits: reader ? loadReaderLimits() : config.limits, now: Date.now,
     sha256: async bytes => createHash("sha256").update(bytes).digest("hex"),
   };
-  const budgetEnd = Date.now() + config.limits.runBudgetMs;
-  const outcomes: Array<{ scan: Scan; outcome: PreparedOcr }> = [];
+  const budgetEnd = Date.now() + deps.limits.runBudgetMs;
+  const results: Array<{ scan: Scan; outcome: PreparedOcr } | null> = [];
   let sent = 0, deferred = 0;
-  for (const scan of scans) {
-    if (deps.provider && (sent >= config.limits.maxDocumentsPerRun || Date.now() > budgetEnd)) { deferred++; continue; }
-    try {
-      const outcome = await recognizeDocument(deps, scan, { force: options.force });
-      if (outcome.state === "recognized" || outcome.state === "failed") sent++;
-      outcomes.push({ scan, outcome });
-    } catch (error) {
-      outcomes.push({ scan, outcome: { state: "rejected", message: error instanceof OcrPermissionError ? permissionMessage : "Не удалось начать распознавание документа" } });
-    }
+  // Claude reads several documents at once (each call takes seconds); the OCR service keeps one at a time.
+  const parallel = reader ? 4 : 1;
+  for (let start = 0; start < scans.length; start += parallel) {
+    await Promise.all(scans.slice(start, start + parallel).map(async (scan, offset) => {
+      // A slot is taken before the call (synchronously, so parallel calls cannot overrun the limit) and given back
+      // when the document did not reach the provider (reused, busy, refused).
+      if (deps.provider && (sent >= deps.limits.maxDocumentsPerRun || Date.now() > budgetEnd)) { deferred++; results[start + offset] = null; return; }
+      sent++;
+      try {
+        const outcome = await recognizeDocument(deps, scan, { force: options.force });
+        if (outcome.state !== "recognized" && outcome.state !== "failed") sent--;
+        results[start + offset] = { scan, outcome };
+      } catch (error) {
+        sent--;
+        results[start + offset] = { scan, outcome: { state: "rejected", message: error instanceof OcrPermissionError ? permissionMessage : "Не удалось начать распознавание документа" } };
+      }
+    }));
   }
+  const outcomes = results.filter((item): item is { scan: Scan; outcome: PreparedOcr } => item !== null);
 
   // Vehicles from the carrier's documents: what this run read, and what earlier runs stored for the other documents.
   const read = new Map<string, { kind: string; data: Record<string, unknown>; evidence: Record<string, { confidence?: number }>; transportId: string | null }>();

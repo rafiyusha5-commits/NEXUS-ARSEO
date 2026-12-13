@@ -10,6 +10,10 @@ export type OcrInput = {
   /** Pages the provider is allowed to read (already validated against the configured limit). */
   maxPages: number;
   languageHints: string[];
+  /** What the employee filed the document as (source kind); a reader may use it as a hint. */
+  kindHint?: string;
+  /** Pages counted when the file was validated. */
+  pageCount?: number;
 };
 
 export type OcrWord = { text: string; confidence: number };
@@ -22,7 +26,14 @@ export type OcrResult = {
   confidence: number | null;
   /** Word-level confidences used to score extracted fields. May be empty. */
   words: OcrWord[];
+  /** Fields read by a reader that understands the document (Claude), instead of the text rules. */
+  read?: ReadDocument;
 };
+
+/** One requisite as the reader saw it: `certain` is false when the print, handwriting or stamp was hard to read. */
+export type ReadField = { key: string; value: string; certain: boolean };
+export type ReadCardField = { key: "document_number" | "document_date" | "valid_until" | "amount"; value: string; currency: string; certain: boolean };
+export type ReadDocument = { kind: string; fields: ReadField[]; card: ReadCardField[]; language: "ru" | "kk" | "en" | "other" | null };
 
 export type OcrErrorCode =
   | "disabled" // no provider configured: nothing is sent anywhere

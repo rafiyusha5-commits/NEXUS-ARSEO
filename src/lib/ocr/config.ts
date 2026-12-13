@@ -39,6 +39,32 @@ export function loadOcrLimits(env: Env): OcrLimits {
   };
 }
 
+// Documents of a shipment read by Claude (owner decision 13.12.2026). Separate from OCR_PROVIDER on purpose: the Drive
+// catalog and the reading of a first page on import keep the configured OCR service, so the whole archive is not sent.
+export const DOCUMENT_READER_DEFAULT_MODEL = "claude-opus-5-5";
+export type DocumentReaderConfig = { enabled: false; reason: string } | { enabled: true; apiKey: string; model: string };
+
+export function loadDocumentReaderConfig(env: Env = process.env): DocumentReaderConfig {
+  if ((env.DOCUMENT_READER ?? "").trim().toLowerCase() !== "claude") return { enabled: false, reason: "Чтение документов через Claude не включено: переменная DOCUMENT_READER не задана" };
+  if (env.DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER !== "true") return { enabled: false, reason: "Чтение документов через Claude не включено: не подтверждена передача документов (DOCUMENT_READER_ACKNOWLEDGE_DATA_TRANSFER)" };
+  const apiKey = (env.ANTHROPIC_API_KEY ?? "").trim();
+  const model = (env.DOCUMENT_READER_MODEL ?? "").trim() || DOCUMENT_READER_DEFAULT_MODEL;
+  if (!apiKey) return { enabled: false, reason: "Чтение документов через Claude не включено: не задан ключ ANTHROPIC_API_KEY" };
+  if (!/^[\w.:-]{1,60}$/.test(model)) return { enabled: false, reason: "Чтение документов через Claude не включено: некорректное имя модели" };
+  return { enabled: true, apiKey, model };
+}
+
+/** Limits of the Claude reader: up to 7 MB (an image of 7 MB is under 10 MB in base64); unless set explicitly, 90 s per
+ *  document (a model reads a page slower than an OCR engine) and 12 documents per run (it reads 4 at once). */
+export function loadReaderLimits(env: Env = process.env): OcrLimits {
+  const limits = loadOcrLimits(env);
+  return {
+    ...limits,
+    timeoutMs: env.OCR_TIMEOUT_MS ? limits.timeoutMs : 90_000,
+    maxDocumentsPerRun: env.OCR_MAX_DOCUMENTS_PER_RUN ? limits.maxDocumentsPerRun : 12,
+  };
+}
+
 export function loadOcrConfig(env: Env = process.env): OcrConfig {
   const limits = loadOcrLimits(env);
   const requested = (env.OCR_PROVIDER ?? "").trim().toLowerCase();
