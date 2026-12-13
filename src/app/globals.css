@@ -956,3 +956,8 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .drive-file-more{grid-column:2/-1;font-size:12px}.drive-file-more>summary{cursor:pointer;color:var(--muted)}
 .drive-batch-bar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 4px;margin-top:8px;background:var(--surface);border-top:1px solid var(--line-soft)}
 @media(max-width:900px){.doc-compact-row{grid-template-columns:36px 1fr auto}.doc-compact-actions{grid-column:2/-1}.drive-file-row{grid-template-columns:20px 1fr}.drive-file-row>label,.drive-file-actions,.drive-file-more{grid-column:2/-1}}
+
+/* Fields Nexus filled from the text of a document (202612130100), until an employee checks them. */
+.doc-autofill-mark { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--warning-soft); color: var(--warning); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.doc-autofill-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.doc-autofill-notice form { margin: 0; }

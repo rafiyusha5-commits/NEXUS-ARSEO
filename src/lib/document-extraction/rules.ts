@@ -1,5 +1,6 @@
 import { isElectronicInvoice, parseElectronicInvoice } from "./esf.ts";
 import { isCustomsForm, parseCustomsForm } from "./customs.ts";
+import { readCardFields, type CardFields } from "./card-fields.ts";
 import { parseCommodityInvoice } from "./commodity-evidence.ts";
 import { parsePackingEvidence } from "./packing-evidence.ts";
 import { parseSupplierLayout } from "./supplier-layout.ts";
@@ -13,6 +14,8 @@ export type ExtractionResult = {
   data: Record<string, unknown>;
   evidence: Record<string, ExtractionEvidence>;
   conflicts: ExtractionConflict[];
+  /** The card of the document; stored as extracted_data.document_card (see storedExtractionData). */
+  card?: CardFields;
 };
 
 export type SourceFieldDefinition = { key: string; label: string; type: "text" | "date" | "number" };
@@ -170,7 +173,29 @@ export function extractionNeedsReview(data: Record<string, unknown>) {
 
 const IDENTITY_CARD = /УДОСТОВЕРЕНИЕ\s+ЛИЧНОСТИ|ЖЕКЕ\s+КУӘЛІК/iu;
 
+/** Fields found in extracted data, without the card of the document (it is read from any text and says nothing
+ *  about whether the shipment facts were recognised). */
+export function recognizedFieldCount(data: Record<string, unknown>) {
+  return Object.keys(data).filter(key => key !== "document_card").length;
+}
+
 export function extractShipmentFields(rawText: string, options: ExtractOptions = {}): ExtractionResult {
+  const result = extractFacts(rawText, options);
+  // The card of the document (number, date, validity, amount, language) for autofill_document_card. Not for customs
+  // declarations: their form parser owns the whole result and is confirmed separately.
+  if (!result.data.customs_record) {
+    const card = readCardFields(rawText, detectShipmentSourceKind(rawText, options.hintedKind));
+    if (Object.keys(card).length) result.card = card;
+  }
+  return result;
+}
+
+/** What is written to shipment_source_extractions.extracted_data: the facts plus the card of the document. */
+export function storedExtractionData(result: ExtractionResult): Record<string, unknown> {
+  return result.card ? { ...result.data, document_card: result.card } : result.data;
+}
+
+function extractFacts(rawText: string, options: ExtractOptions): ExtractionResult {
   const text = rawText.replace(/\r/g, "\n").replace(/[\t\u00a0]+/g, " ").replace(/\n{3,}/g, "\n\n");
   const data: Record<string, unknown> = {};
   const evidence: Record<string, ExtractionEvidence> = {};

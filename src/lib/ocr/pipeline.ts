@@ -6,7 +6,7 @@
 //   4 claim the job in the database (idempotent reuse / busy lease / bounded attempts)  5 call provider
 //   6 build the proposal  7 store it for review (the database refuses to confirm or touch the shipment)
 
-import type { ExtractionConflict } from "../document-extraction/rules.ts";
+import { storedExtractionData, type ExtractionConflict } from "../document-extraction/rules.ts";
 import { proposeFromOcr, type OcrProposal } from "./recognize.ts";
 import { inspectOcrFile } from "./validate.ts";
 import { OcrError, type OcrLimits, type OcrProvider, type OcrResult } from "./types.ts";
@@ -97,7 +97,7 @@ export async function persistOcrOutcome(deps: PipelineDeps, prepared: PreparedOc
     const evidence = Object.fromEntries(Object.entries(proposal.result.evidence).map(([field, item]) => [field, { ...item, method: "ocr" }]));
     const { error } = await deps.db.rpc("finish_shipment_source_ocr_fenced", {
       p_lease_started_at: prepared.leaseStartedAt,
-      p_extraction_id: extractionId, p_status: status, p_extracted_data: proposal.result.data, p_field_evidence: evidence,
+      p_extraction_id: extractionId, p_status: status, p_extracted_data: storedExtractionData(proposal.result), p_field_evidence: evidence,
       p_conflicts: conflicts, p_error_message: proposal.error, p_extractor_version: OCR_EXTRACTOR_VERSION, p_page_count: ocr.pageCount,
       p_processing_ms: ms, p_confidence: proposal.confidence === null ? null : Math.round(proposal.confidence * 1000) / 1000,
       p_source_kind: proposal.sourceKind,

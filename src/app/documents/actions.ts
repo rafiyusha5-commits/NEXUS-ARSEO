@@ -155,6 +155,18 @@ export async function updateDocumentAction(formData: FormData) {
   redirect(withMessage(back, "success", "Реквизиты сохранены"));
 }
 
+/** «Проверено»: the employee checked the fields Nexus filled from the document; the marks go, the values stay. */
+export async function clearDocumentAutofillAction(formData: FormData) {
+  const { supabase } = await requireUser();
+  const documentId = text(formData, "document_id");
+  if (!isUuid(documentId)) redirect(withMessage("/documents", "error", "Некорректный документ"));
+  const back = `/documents/${documentId}`;
+  const { error } = await supabase.rpc("clear_document_autofill", { p_document_id: documentId });
+  if (error) redirect(withMessage(back, "error", publicErrorMessage(error, "Не удалось отметить проверку")));
+  revalidatePath(back);
+  redirect(withMessage(back, "success", "Данные, заполненные по документу, отмечены как проверенные"));
+}
+
 export async function setDocumentExternalAccessAction(formData: FormData) {
   const { supabase } = await requireUser();
   const documentId = text(formData, "document_id");

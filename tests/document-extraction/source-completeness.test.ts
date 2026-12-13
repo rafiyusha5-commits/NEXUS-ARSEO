@@ -13,6 +13,7 @@ new Function("require","module","exports",compiled)((id:string)=>{
   if(id==="@/lib/ocr/config")return {loadOcrConfig:()=>({limits:{runBudgetMs:1000}})};
   if(id==="@/lib/ocr/providers")return {createOcrProvider:()=>null};
   if(id==="./rules")return {conflictsAcrossDocuments:()=>[]};
+  if(id==="./card-fields")return {cardValues:()=>({})};
   if(id==="./comparison-scope")return requireNative("../../src/lib/document-extraction/comparison-scope.ts");
   if(id.startsWith("@/")||id==="./text")return {};
   return requireNative(id);

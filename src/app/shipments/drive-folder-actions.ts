@@ -80,6 +80,12 @@ async function operation(form: FormData, kind: Kind, work: Work) {
   revalidatePath(`/assistant/shipments/${id}`);
   redirect(documentActionReturn(form, id, result.ok ? "success" : "error", result.message));
 }
+/** After «Загрузить папку» / «Загрузить отмеченные» the documents tab reads the files at once (AutoExtractAfterImport).
+ *  A single file from «Подробнее» is read by «Распознать и сверить», as before. */
+function recogniseAfterImport(back: string) {
+  const at = back.indexOf("#");
+  return at < 0 ? `${back}&extract=1` : `${back.slice(0, at)}&extract=1${back.slice(at)}`;
+}
 export async function bindShipmentDriveFolder(form: FormData) {
   await operation(form, "bind", async ({ id, db, drive, signal, report }) => {
     await report("reading");
@@ -273,7 +279,7 @@ export async function importShipmentDriveFiles(form: FormData) {
   if (!isUuid(id)) redirect("/shipments");
   const user = await requireUser();
   const files = [...new Set(form.getAll("file_id").map(value => String(value)).filter(value => DRIVE_ID.test(value)))];
-  let ok = false; let message: string;
+  let ok = false; let message: string; let imported = 0;
   if (text(form, "confirm") !== "yes") message = "Подтвердите загрузку выбранных файлов";
   else if (!files.length) message = "Отметьте файлы для загрузки";
   else if (files.length > DRIVE_BATCH_LIMIT) message = `За один раз можно загрузить не больше ${DRIVE_BATCH_LIMIT} файлов. Снимите отметку с части файлов`;
@@ -291,12 +297,13 @@ export async function importShipmentDriveFiles(form: FormData) {
           : { ok: false, message: "Не выбран тип документа" };
         if (result.ok) done++; else failed.push(result.message);
       }
-      ok = !failed.length;
-      message = `Загружено для проверки: ${done} из ${files.length}.` + (failed.length ? ` Не загружено: ${failed.length} (${[...new Set(failed)].join("; ")}). Эти файлы остались в списке — загрузите их по одному.` : " Распознавание и подтверждение выполняются отдельно.");
+      ok = !failed.length; imported = done;
+      message = `Загружено для проверки: ${done} из ${files.length}.` + (failed.length ? ` Не загружено: ${failed.length} (${[...new Set(failed)].join("; ")}). Эти файлы остались в списке — загрузите их по одному.` : "");
       revalidatePath("/documents");
     } catch (error) { message = processingErrors[processingErrorCode(error, "checking")]; }
   }
   revalidatePath(`/shipments/${id}`);
   revalidatePath(`/assistant/shipments/${id}`);
-  redirect(documentActionReturn(form, id, ok ? "success" : "error", message));
+  const back = documentActionReturn(form, id, ok ? "success" : "error", message);
+  redirect(imported ? recogniseAfterImport(back) : back);
 }

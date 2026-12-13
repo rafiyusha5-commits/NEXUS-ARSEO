@@ -41,7 +41,7 @@ function load(relative: string): Record<string, unknown> {
     if (id === "@/lib/auth/access") return { requireUser: async () => ({ supabase: { from: query } }) };
     if (id === "@/lib/permissions") return { loadPermissions: async () => ({ "documents.view": allowed }) };
     if (id === "@/lib/document-extraction/review-definitions") return { reviewDefinitions: () => [], hasReviewTables: () => false };
-    if (id === "@/lib/document-extraction/rules") return { SOURCE_FIELD_DEFINITIONS: [], VEHICLE_SCOPED_FIELDS: [] };
+    if (id === "@/lib/document-extraction/rules") return { SOURCE_FIELD_DEFINITIONS: [], VEHICLE_SCOPED_FIELDS: [], recognizedFieldCount: (data: Record<string, unknown>) => Object.keys(data).filter(key => key !== "document_card").length };
     if (id === "@/lib/shipments/document-quantities") return { QUANTITY_SOURCE_KINDS: [] };
     if (id === "@/lib/document-extraction/commodity-evidence") return { currentCommoditySource: () => false, isCommodityInvoice: () => false };
     if (id === "@/lib/document-extraction/packing-evidence") return { isPackingEvidence: () => false };
