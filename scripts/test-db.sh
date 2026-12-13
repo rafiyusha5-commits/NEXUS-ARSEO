@@ -362,6 +362,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612110300_supplier_order_plan.sql" >/dev/null
 # The card of a document from its recognition (202612130100) grants its RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612130100_document_autofill.sql" >/dev/null
+# Larger documents from Drive (202612130200): 202609271001 re-applied above resets the bucket limit to 4 MB. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612130200_drive_document_size.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"

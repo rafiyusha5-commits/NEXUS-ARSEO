@@ -1,4 +1,5 @@
-import { checkDocumentFile } from "../documents/files.ts";
+import { checkDocumentFile, MAX_DRIVE_DOCUMENT_FILE_SIZE_BYTES, MAX_DRIVE_DOCUMENT_FILE_SIZE_LABEL } from "../documents/files.ts";
+import { isOrderWorkbook } from "../shipments/order-workbook.ts";
 
 export type Candidate = {
   id: string; title: string; type: string; versionId: string; version: number;
@@ -6,7 +7,7 @@ export type Candidate = {
 };
 export type ReconciliationSource = {
   file_id: string; name: string; path: string; revision: string; present: boolean;
-  mime_type?: string; imported_document_id: string | null; imported_revision: string | null;
+  mime_type?: string; size?: number | string | null; imported_document_id: string | null; imported_revision: string | null;
   checked_revision?: string | null; checked_checksum?: string | null;
   verified_version_ids?: string[];
 };
@@ -19,11 +20,17 @@ export const reconciliationLabels = {
   changed: "Изменён на Drive после загрузки",
   missing: "Отсутствует при последней полной проверке",
   unsupported: "Формат пока не поддерживается",
+  too_large: `Больше ${MAX_DRIVE_DOCUMENT_FILE_SIZE_LABEL}: уменьшите файл, Nexus такой не загрузит`,
+  workbook: "Таблица «Вн расчеты»: читается в «Сверке с Вн расчетами», не загружается",
 } as const;
 export type ReconciliationState = keyof typeof reconciliationLabels;
 export function supportedSource(source: ReconciliationSource) {
   return ["application/vnd.google-apps.document", "application/vnd.google-apps.spreadsheet", "application/vnd.google-apps.presentation"].includes(source.mime_type ?? "")
     || checkDocumentFile({ name: source.name, size: 1, type: "" }).ok;
+}
+/** Drive reports the size of a file; a larger file is refused by the download and the document limits. */
+export function tooLarge(source: Pick<ReconciliationSource, "size">) {
+  return Number(source.size ?? 0) > MAX_DRIVE_DOCUMENT_FILE_SIZE_BYTES;
 }
 /** Input documents MUST already be restricted by session RLS. Never send hashes to the client. */
 export function reconcileSource(source: ReconciliationSource, documents: VisibleDocument[], activeLinkedIds: Set<string>) {
@@ -38,7 +45,9 @@ export function reconcileSource(source: ReconciliationSource, documents: Visible
   });
   const state: ReconciliationState = !source.present ? "missing"
     : linked && imported_revision !== source.revision ? "changed" : linked ? "linked"
-    : !supportedSource(source) ? "unsupported" : candidates.some(c => c.basis === "checksum") ? "exact"
+    // Files that cannot be uploaded say why before anyone ticks them (owner request 13.12.2026).
+    : isOrderWorkbook(source.name, source.mime_type ?? "") ? "workbook"
+    : !supportedSource(source) ? "unsupported" : tooLarge(source) ? "too_large" : candidates.some(c => c.basis === "checksum") ? "exact"
     : candidates.length ? "possible" : "new";
   // A receipt for a document no longer visible/linked must not disclose its identity or existence.
   return { ...safe, state, candidates, verified, imported_document_id: linked?.id ?? null,

@@ -24,8 +24,10 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
   useEffect(() => { if (window.location.hash === "#drive-folder" && listRef.current) listRef.current.open = true; }, []);
   const [filter, setFilter] = useState("");
   const batchForm = `drive-batch-${shipmentId}`;
+  // Not uploadable at all: another format, larger than the Drive limit, or a «Вн расчеты» table read by the reconciliation.
+  const blocked = (file: FolderFile) => file.state === "unsupported" || file.state === "too_large" || file.state === "workbook";
   const group = (file: FolderFile) => file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")).trim() : "Корень папки";
-  const uploadable = (file: FolderFile) => file.present && !file.imported_document_id && file.state !== "unsupported" && file.state !== "exact";
+  const uploadable = (file: FolderFile) => file.present && !file.imported_document_id && !blocked(file) && file.state !== "exact";
   const waiting = files.filter(uploadable);
   // Nothing is ticked at first (owner decision 13.12.2026): the employee ticks only the files to upload.
   const preselect = () => new Set<string>();
@@ -61,11 +63,11 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
       const row = (file: FolderFile) => {
         const open = uploadable(file);
         const selectable = batch && open;
-        const details = Boolean(file.candidates?.length || (file.present && !file.imported_document_id && file.state !== "unsupported" && actions.check) || (open && canImport) || (file.imported_document_id && file.revision !== file.imported_revision));
+        const details = Boolean(file.candidates?.length || (file.present && !file.imported_document_id && !blocked(file) && actions.check) || (open && canImport) || (file.imported_document_id && file.revision !== file.imported_revision));
         return <article className="shipment-drive-file drive-file-row" key={file.file_id}>
           {selectable ? <input type="checkbox" form={batchForm} name="file_id" value={file.file_id} checked={checked.has(file.file_id)} onChange={event => toggle(file.file_id, event.target.checked)} aria-label={`Загрузить ${file.name}`}/> : <span aria-hidden="true"/>}
           <div className="drive-file-name"><strong>{file.name}</strong>
-            <small>{open ? <span className="status shipment-planning">Ещё не в Nexus</span> : file.state ? reconciliationLabels[file.state] : sourceState(file)}{open && seen(file) ? ` · в папке с ${seen(file)}` : ""}</small></div>
+            <small>{open ? <span className="status shipment-planning">Ещё не в Nexus</span> : file.state && blocked(file) && file.present && !file.imported_document_id ? <span className="status stage-badge-not_applicable">{reconciliationLabels[file.state]}</span> : file.state ? reconciliationLabels[file.state] : sourceState(file)}{open && seen(file) ? ` · в папке с ${seen(file)}` : ""}</small></div>
           {selectable ? <>
             <input type="hidden" form={batchForm} name={`revision:${file.file_id}`} value={file.revision}/><input type="hidden" form={batchForm} name={`operation:${file.file_id}`} value={file.operation_id ?? ""}/>
             <label className="drive-file-field"><span className="sr-only">Тип документа</span><select form={batchForm} name={`type:${file.file_id}`} defaultValue={file.suggested?.id ?? "auto"} title={file.suggested ? `Предложено: ${file.suggested.reason}` : "Nexus прочитает первую страницу и поставит вид сам"}>{typeOptions}</select></label>
@@ -73,7 +75,7 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
           </> : file.imported_document_id ? <span className="drive-file-actions"><DocumentActions document={documentActions[file.imported_document_id]}/></span> : <span/>}
           {details && <details className="drive-file-more" open={Boolean(!file.imported_document_id && file.candidates?.some(candidate => candidate.basis === "checksum"))}><summary>{file.candidates?.length ? `Похожие документы в Nexus: ${file.candidates.length}` : "Подробнее"}</summary>
             <small>{file.path} · версия Drive {file.revision}</small>
-            {file.present && !file.imported_document_id && file.state !== "unsupported" && actions.check && <form action={actions.check}>
+            {file.present && !file.imported_document_id && !blocked(file) && actions.check && <form action={actions.check}>
               <input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="file_id" value={file.file_id}/><input type="hidden" name="revision" value={file.revision}/>
               <p>{file.verified ? "Содержимое проверено для показанной версии. Перед связыванием оно проверяется повторно." : "Содержимое ещё не сравнивалось. Имя и размер не доказывают совпадение."}</p>
               <DriveSubmit pending="Скачиваю только для проверки…">Проверить содержимое</DriveSubmit>

@@ -6,6 +6,7 @@ import { loadShipmentDocumentCheck } from "@/lib/document-check/load";
 import { parseDocumentCheck, summarizeFindings } from "@/lib/document-check/rules";
 import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { isOrderWorkbook } from "@/lib/shipments/order-workbook";
+import { supportedSource, tooLarge } from "@/lib/google/folder-reconciliation";
 import { kitRows, todoCards, type KitDocument, type KitRequirement } from "@/lib/documents/overview";
 import { isInternalTable } from "@/lib/documents/reconcile";
 
@@ -39,13 +40,15 @@ export async function ShipmentDocumentsOverview({ shipmentId }: { shipmentId: st
       const db = await shipmentDriveGateway(supabase);
       const [binding, files] = await Promise.all([
         db.from("shipment_drive_folders").select("folder_id").eq("shipment_id", shipmentId).maybeSingle(),
-        db.from("shipment_drive_files").select("name,mime_type,present,imported_document_id").eq("shipment_id", shipmentId).eq("present", true).limit(1000),
+        db.from("shipment_drive_files").select("name,mime_type,size,present,imported_document_id").eq("shipment_id", shipmentId).eq("present", true).limit(1000),
       ]);
       if (!binding.error && !files.error) {
         const rows = files.data ?? [];
-        // Google tables are read where they are used («Вн расчеты», distribution); they are not files to upload.
+        // Google tables are read where they are used («Вн расчеты», distribution); they are not files to upload. Neither are
+        // files of another format or larger than the Drive limit: the folder list says why.
         drive = { bound: Boolean(binding.data), workbook: rows.some(file => isOrderWorkbook(file.name, file.mime_type)),
-          uploadable: rows.filter(file => !file.imported_document_id && !file.mime_type.startsWith("application/vnd.google-apps")).length };
+          uploadable: rows.filter(file => !file.imported_document_id && !file.mime_type.startsWith("application/vnd.google-apps")
+            && supportedSource({ ...file, file_id: "", path: "", revision: "", imported_document_id: null, imported_revision: null }) && !tooLarge(file)).length };
       }
     } catch { /* the Drive block below shows the reason */ }
   }

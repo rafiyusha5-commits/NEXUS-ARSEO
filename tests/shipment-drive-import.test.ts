@@ -10,6 +10,7 @@ import { isUuid } from "../src/lib/documents/rules.ts";
 import * as processingStatus from "../src/lib/documents/processing-status.ts";
 import * as workflow from "../src/lib/agent/shipment-workflow.ts";
 import { isShipmentDriveRoot } from "../src/lib/google/shipment-drive.ts";
+import { tooLarge } from "../src/lib/google/folder-reconciliation.ts";
 import { DRIVE_ID } from "../src/lib/google/drive-readonly.ts";
 import { DRIVE_BATCH_LIMIT } from "../src/lib/google/document-classify.ts";
 
@@ -66,7 +67,7 @@ for (const { filename, fault } of cases) {
       "@/lib/documents/processing-status": processingStatus,
       "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db },
       "@/lib/google/shipment-folder": { insideFolder },
-      "@/lib/google/shipment-drive": { isShipmentDriveRoot },
+      "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/folder-reconciliation": { tooLarge },
       "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
       "@/lib/google/drive-server": { shipmentDrive: () => ({
         scopedReference: async () => {
@@ -151,7 +152,7 @@ test("Drive batch upload: one operation per file, untyped files are reported", a
     "@/lib/permissions": { loadPermissions: async (_: unknown, names: string[]) => Object.fromEntries(names.map(n => [n, true])) },
     "@/lib/documents/rules": { isUuid }, "@/lib/documents/files": files, "@/lib/documents/processing-status": processingStatus,
     "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db }, "@/lib/google/shipment-folder": { insideFolder },
-    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
+    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/folder-reconciliation": { tooLarge }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
     "@/lib/google/drive-server": { shipmentDrive: () => ({
       scopedReference: async (id: string) => ({ ancestors: ["Drive_folder_123456"], version: sources[id].revision }),
       download: async () => ({ blob: new Blob([bytes]), filename: "Synthetic.pdf" }),
@@ -208,7 +209,7 @@ test("Drive batch upload: kind by content and the truck of the folder", async ()
     "@/lib/permissions": { loadPermissions: async (_: unknown, names: string[]) => Object.fromEntries(names.map(n => [n, true])) },
     "@/lib/documents/rules": { isUuid }, "@/lib/documents/files": files, "@/lib/documents/processing-status": processingStatus,
     "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db }, "@/lib/google/shipment-folder": { insideFolder },
-    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: { code: "cmr", reason: "по содержимому: международная накладная CMR" }, reading: { pageCount: 1, pages: [], by: "ocr" } }) },
+    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/folder-reconciliation": { tooLarge }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: { code: "cmr", reason: "по содержимому: международная накладная CMR" }, reading: { pageCount: 1, pages: [], by: "ocr" } }) },
     "@/lib/google/drive-server": { shipmentDrive: () => ({
       scopedReference: async (id: string) => ({ ancestors: ["Drive_folder_123456"], version: sources[id].revision }),
       download: async () => ({ blob: new Blob([bytes]), filename: "Synthetic.pdf" }),
