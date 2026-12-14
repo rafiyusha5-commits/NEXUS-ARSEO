@@ -9,7 +9,7 @@ export type PlateDocument = {
   kind: string;
   plate: string | null;
   trailer: string | null;
-  /** Confidence of the plate in the reading, when known. */
+  /** Confidence of the plate in the reading; null when an employee confirmed the reading or none is known. */
   confidence?: number | null;
   /** The vehicle the document is already bound to (by an employee, a Drive subfolder or an earlier reading). */
   transportId?: string | null;
@@ -28,6 +28,20 @@ const COUNTING_KINDS = new Set(["waybill", "transport_order"]);
 const BINDING_KINDS = new Set([...COUNTING_KINDS, "vehicle_document"]);
 /** More new vehicles than this from one reading is a misread, not a convoy. */
 export const MAX_NEW_VEHICLES = 6;
+/**
+ * The least confidence of a tractor plate that adds or binds a vehicle on its own. The weakest plate pattern of the
+ * text rules gives 0.65. Below it, and so left for the employee: a value that does not look like a plate (0.55), a
+ * plate Claude marked as hard to read (READ_UNCERTAIN in src/lib/ocr/recognize.ts, 0.6) and a plate read from a
+ * picture without a measured score (0.6).
+ */
+export const MIN_PLATE_CONFIDENCE = 0.65;
+
+/** Confidence of the plate of a reading: none for a reading an employee confirmed, the reading's own otherwise. */
+export function plateConfidence(confirmed: boolean, evidence: Record<string, { confidence?: number }> | null | undefined) {
+  if (confirmed) return null;
+  const value = evidence?.vehicle_plate?.confidence;
+  return typeof value === "number" ? value : null;
+}
 
 export const plateKey = (value: unknown) => String(value ?? "").toUpperCase().replace(/[^A-ZА-ЯЁ0-9]/gu, "");
 export function plausiblePlate(value: unknown) {
@@ -37,7 +51,7 @@ export function plausiblePlate(value: unknown) {
 
 export function planVehicles(documents: PlateDocument[], trucks: ActiveTruck[]): VehiclePlan {
   const usable = documents.filter(document => BINDING_KINDS.has(document.kind) && plausiblePlate(document.plate)
-    && (document.confidence === undefined || document.confidence === null || document.confidence >= 0.6));
+    && (document.confidence === undefined || document.confidence === null || document.confidence >= MIN_PLATE_CONFIDENCE));
   const byPlate = new Map(trucks.filter(truck => plausiblePlate(truck.vehicle_plate)).map(truck => [plateKey(truck.vehicle_plate), truck]));
   const byTrailer = new Map(trucks.filter(truck => plausiblePlate(truck.trailer_plate)).map(truck => [plateKey(truck.trailer_plate), truck]));
   const empty = trucks.filter(truck => !plateKey(truck.vehicle_plate)).sort((a, b) => a.sequence_no - b.sequence_no);

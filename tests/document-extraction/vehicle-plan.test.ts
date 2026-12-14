@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_NEW_VEHICLES, planVehicles, plausiblePlate, type ActiveTruck, type PlateDocument } from "../../src/lib/document-extraction/vehicle-plan.ts";
+import { MAX_NEW_VEHICLES, MIN_PLATE_CONFIDENCE, planVehicles, plateConfidence, plausiblePlate, type ActiveTruck, type PlateDocument } from "../../src/lib/document-extraction/vehicle-plan.ts";
+import { proposeFromRead, READ_CERTAIN, READ_UNCERTAIN } from "../../src/lib/ocr/recognize.ts";
 import { describeExtractionSummary } from "../../src/lib/document-extraction/summary.ts";
 
 // Synthetic plates only.
@@ -76,6 +77,37 @@ test("doubtful readings, other documents and misreads do not add vehicles", () =
   const many = planVehicles(Array.from({ length: MAX_NEW_VEHICLES + 2 }, (_, i) => cmr(`d${i}`, `AB${100 + i}C`)), []);
   assert.equal(many.tractors.length, MAX_NEW_VEHICLES);
   assert.equal(many.documentKey.size, MAX_NEW_VEHICLES);
+});
+
+test("a plate Claude marked as hard to read waits for the employee; a clearly read one adds the vehicle", () => {
+  // The reading as Claude returns it, through the same conversion as the recognition.
+  const plateOf = (certain: boolean) => proposeFromRead({ kind: "waybill", fields: [{ key: "vehicle_plate", value: "AA111A", certain }], card: [], language: null }, "waybill")
+    .result.evidence.vehicle_plate?.confidence;
+  assert.equal(plateOf(false), READ_UNCERTAIN);
+  assert.equal(plateOf(true), READ_CERTAIN);
+  assert.ok(READ_UNCERTAIN < MIN_PLATE_CONFIDENCE && READ_CERTAIN >= MIN_PLATE_CONFIDENCE);
+  const doubtful = planVehicles([cmr("d1", "AA111A", null, { confidence: plateOf(false) })], []);
+  assert.equal(doubtful.tractors.length, 0);
+  assert.equal(doubtful.documentKey.size, 0);
+  const clear = planVehicles([cmr("d1", "AA111A", null, { confidence: plateOf(true) })], []);
+  assert.deepEqual(clear.tractors.map(t => [t.key, t.target.type]), [["AA111A", "create"]]);
+});
+
+test("the threshold: the weakest plate pattern of the text rules passes, anything below it does not", () => {
+  assert.equal(planVehicles([cmr("d1", "AA111A", null, { confidence: 0.6 })], []).tractors.length, 0);
+  assert.equal(planVehicles([cmr("d1", "AA111A", null, { confidence: 0.64 })], []).tractors.length, 0);
+  assert.equal(planVehicles([cmr("d1", "AA111A", null, { confidence: 0.65 })], []).tractors.length, 1);
+  assert.equal(planVehicles([cmr("d1", "AA111A", null, { confidence: 0.75 })], []).tractors.length, 1);
+});
+
+test("a plate an employee confirmed counts whatever the reading's own confidence was", () => {
+  const evidence = { vehicle_plate: { confidence: READ_UNCERTAIN } };
+  assert.equal(plateConfidence(true, evidence), null);
+  assert.equal(plateConfidence(false, evidence), READ_UNCERTAIN);
+  assert.equal(plateConfidence(false, {}), null);
+  assert.equal(plateConfidence(false, null), null);
+  assert.equal(planVehicles([cmr("d1", "AA111A", null, { confidence: plateConfidence(true, evidence) })], []).tractors.length, 1);
+  assert.equal(planVehicles([cmr("d1", "AA111A", null, { confidence: plateConfidence(false, evidence) })], []).tractors.length, 0);
 });
 
 test("the recognition summary names what was done with the vehicles", () => {

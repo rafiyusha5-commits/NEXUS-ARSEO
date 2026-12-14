@@ -12,7 +12,7 @@ import { conflictsAcrossDocuments, detectShipmentSourceKind, extractShipmentFiel
 import { extractDocumentText } from "./text";
 import { comparisonTransport } from "./comparison-scope";
 import { cardValues } from "./card-fields";
-import { planVehicles, plateKey, type ActiveTruck, type PlateDocument } from "./vehicle-plan";
+import { planVehicles, plateConfidence, plateKey, type ActiveTruck, type PlateDocument } from "./vehicle-plan";
 
 const one = <T,>(value: T | T[] | null | undefined) => Array.isArray(value) ? value[0] : value ?? undefined;
 
@@ -169,17 +169,17 @@ export async function extractShipmentSources(
   const outcomes = results.filter((item): item is { scan: Scan; outcome: PreparedOcr } => item !== null);
 
   // Vehicles from the carrier's documents: what this run read, and what earlier runs stored for the other documents.
-  const read = new Map<string, { kind: string; data: Record<string, unknown>; evidence: Record<string, { confidence?: number }>; transportId: string | null }>();
+  const read = new Map<string, { kind: string; data: Record<string, unknown>; evidence: Record<string, { confidence?: number }>; confirmed: boolean; transportId: string | null }>();
   for (const row of contexts) {
     if (!["extracted", "needs_review", "confirmed"].includes(row.status as string)) continue;
-    read.set(row.document_id as string, { kind: row.source_kind as string, data: { ...(row.extracted_data as Record<string, unknown> ?? {}), ...(row.confirmed_data as Record<string, unknown> ?? {}) }, evidence: (row.field_evidence as Record<string, { confidence?: number }>) ?? {}, transportId: transportFor(row.document_id as string, row.document_version_id as string) });
+    read.set(row.document_id as string, { kind: row.source_kind as string, data: { ...(row.extracted_data as Record<string, unknown> ?? {}), ...(row.confirmed_data as Record<string, unknown> ?? {}) }, evidence: (row.field_evidence as Record<string, { confidence?: number }>) ?? {}, confirmed: row.status === "confirmed", transportId: transportFor(row.document_id as string, row.document_version_id as string) });
   }
-  for (const item of prepared) if (!item.error) read.set(item.documentId, { kind: item.sourceKind, data: item.result.data, evidence: item.result.evidence, transportId: transportFor(item.documentId, item.versionId) });
+  for (const item of prepared) if (!item.error) read.set(item.documentId, { kind: item.sourceKind, data: item.result.data, evidence: item.result.evidence, confirmed: false, transportId: transportFor(item.documentId, item.versionId) });
   for (const { scan, outcome } of outcomes) if (outcome.state === "recognized" && outcome.proposal.status !== "failed") {
-    read.set(scan.documentId, { kind: outcome.proposal.sourceKind, data: outcome.proposal.result.data, evidence: outcome.proposal.result.evidence, transportId: transportFor(scan.documentId, scan.versionId) });
+    read.set(scan.documentId, { kind: outcome.proposal.sourceKind, data: outcome.proposal.result.data, evidence: outcome.proposal.result.evidence, confirmed: false, transportId: transportFor(scan.documentId, scan.versionId) });
   }
   const vehicles = await placeVehicles(supabase, shipmentId, [...read].map(([documentId, item]) => ({
-    documentId, kind: item.kind, plate: text(item.data.vehicle_plate), trailer: text(item.data.trailer_plate), confidence: item.evidence.vehicle_plate?.confidence ?? null, transportId: item.transportId,
+    documentId, kind: item.kind, plate: text(item.data.vehicle_plate), trailer: text(item.data.trailer_plate), confidence: plateConfidence(item.confirmed, item.evidence), transportId: item.transportId,
   }))).catch(() => null);
   if (vehicles) { transportIds = vehicles.transportIds; placedTruck = vehicles.truckOfDocument; }
 
