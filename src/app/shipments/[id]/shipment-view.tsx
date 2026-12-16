@@ -16,6 +16,7 @@ import { DocumentSearchBox } from "@/components/documents/document-search";
 import { SHIPMENT_DOCUMENTS_GROUP } from "@/components/documents/tab-fold";
 import { extractShipmentSourcesAction } from "@/app/shipments/source-document-actions";
 import { AutoExtractAfterImport } from "@/components/documents/auto-extract-after-import";
+import { InvoiceGoodsPanel } from "@/components/shipments/invoice-goods-panel";
 import { ShipmentSourceDocumentsPanel } from "@/components/documents/shipment-source-documents-panel";
 import { ShipmentDocumentReadiness } from "@/components/documents/shipment-document-readiness";
 import { ShipmentDocumentCheckPanel } from "@/components/documents/shipment-document-check-panel";
@@ -170,6 +171,10 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     </Fold>
     <LogistShipmentPanel shipmentId={shipment.id}/>
     </>
+      <>{tab==="items"&&<InvoiceGoodsPanel supabase={supabase} multiOrder={multiOrder} shipmentId={shipment.id} supplierId={shipment.supplier_id??null} shipmentCurrencyId={currency?.id??null} editable={canEdit}
+        products={availableProducts.map(product=>({id:product.id,sku:product.internal_sku,name:name(product.name)}))} transports={(transports??[]).map(truck=>({id:truck.id,sequence_no:truck.sequence_no}))}
+        items={visibleItems.map(item=>{const product=one(item.product);return {id:item.id,productId:item.product_id,transportId:item.shipment_transport_id,quantity:Number(item.ordered_quantity),uom:item.uom,
+          price:item.unit_price===null?null:Number(item.unit_price),received:item.received_quantity!=null,label:`${product?.internal_sku??""} · ${name(product?.name)}`};})}/>}
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Заказ поставщику</p><h2>Позиции</h2></div><span className="page-count">{visibleItems.length}</span></div>
         {canEdit&&<form action={addShipmentItem} className="shipment-subform"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="currency_id" value={currency?.id??""}/>
           <label>Товар<select name="product_id" required defaultValue=""><option value="" disabled>Выберите товар поставщика</option>{availableProducts.map((product)=><option value={product.id} key={product.id}>{product.internal_sku} · {name(product.name)}</option>)}</select></label>
@@ -190,7 +195,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
             <form action={deleteShipmentItem}><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><PendingSubmitButton pendingText="Выполняем…" className="text-danger" type="submit">Удалить</PendingSubmitButton></form>
           </div>}
         </article>;})}</Fragment>;})}{!visibleItems.length&&<div className="empty-state">Позиции ещё не добавлены.</div>}</div>
-      </section>
+      </section></>
       <QuantityProvenancePanel shipmentId={shipment.id}/>
       <>
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Расчёт по данным товаров</p><h2>Загрузка поставки</h2></div><span className="page-count">{visibleItems.length} позиций</span></div>

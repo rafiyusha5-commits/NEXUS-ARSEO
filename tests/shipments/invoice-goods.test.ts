@@ -1,0 +1,119 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  goodsSummary, invoiceCurrencyOf, invoiceLinesOf, lineKeyOf, matchInvoiceLine, planInvoiceGoods,
+  type CatalogProduct, type InvoiceSource, type ShipmentLine,
+} from "../../src/lib/shipments/invoice-goods.ts";
+import { formNumber, parseInvoiceGoodsForm } from "../../src/lib/shipments/invoice-goods-form.ts";
+
+// Synthetic values only: no real products, articles, barcodes or companies.
+const P1 = "00000000-0000-4000-8000-0000000000a1", P2 = "00000000-0000-4000-8000-0000000000a2", P3 = "00000000-0000-4000-8000-0000000000a3";
+const T1 = "00000000-0000-4000-8000-0000000000b1", T2 = "00000000-0000-4000-8000-0000000000b2";
+const E1 = "00000000-0000-4000-8000-0000000000c1", E2 = "00000000-0000-4000-8000-0000000000c2";
+const products: CatalogProduct[] = [
+  { id: P1, sku: "SYN-001", name: "Синтетический батончик 100 г", supplierSkus: ["F-100"], eans: ["4600000000017"] },
+  { id: P2, sku: "SYN-002", name: "Синтетическая конфета 180 г", supplierSkus: ["F-200"], eans: [] },
+  { id: P3, sku: "SYN-003", name: "Синтетический шоколад 150 г", supplierSkus: [], eans: ["4600000000031"] },
+];
+const line = (number: number, extra: Partial<InvoiceSource["lines"][number]>) => ({ number, sku: "", ean: "", name: "", quantity: 1, unit: "pcs", price: 1, amount: 1, certain: true, ...extra });
+const invoice = (lines: InvoiceSource["lines"], transportId: string | null = null, extractionId = E1): InvoiceSource =>
+  ({ extractionId, documentId: extractionId, title: "Инвойс SYN", transportId, currency: "EUR", lines });
+const item = (id: string, productId: string, quantity: number, extra: Partial<ShipmentLine> = {}): ShipmentLine =>
+  ({ id, productId, transportId: null, quantity, uom: "piece", price: 1, received: false, ...extra });
+
+describe("goods of a shipment from its invoice", () => {
+  it("reads the lines Claude gave, else those of a known supplier layout, and the invoice currency", () => {
+    const read = { invoice_items: [
+      { line_number: 1, product_name: "Синтетический батончик", sku: "F-100", ean: "4600000000017", uom: "pcs", quantity: 240, unit_price: 1.2, line_total: 288 },
+      { line_number: 2, product_name: "Итого", uom: "", quantity: 0 },
+      { line_number: 3, product_name: "Синтетическая конфета", sku: "F-200", uom: "carton", quantity: 10, unit_price: null, line_total: 50, certain: false },
+    ], document_card: { amount: { value: "338", currency: "eur" } } };
+    assert.deepEqual(invoiceLinesOf(read).map(row => [row.number, row.sku, row.quantity, row.price, row.certain]), [[1, "F-100", 240, 1.2, true], [3, "F-200", 10, 5, false]]);
+    assert.equal(invoiceCurrencyOf(read), "EUR");
+    const layout = { commodity_invoice: { currency: "USD", items: [{ number: 1, sku: "F-100", description: "Батончик", quantity: 4, unit: "szt", amount: 10, warnings: [] }] } };
+    assert.deepEqual(invoiceLinesOf(layout).map(row => [row.sku, row.quantity, row.price, row.unit]), [["F-100", 4, 2.5, "szt"]]);
+    assert.equal(invoiceCurrencyOf(layout), "USD");
+    assert.deepEqual(invoiceLinesOf(null), []);
+    assert.deepEqual(invoiceLinesOf({ invoice_items: "x" }), []);
+  });
+
+  it("matches the supplier's article first, then the barcode, the ARSEO article and the exact name; never a guess", () => {
+    assert.deepEqual(matchInvoiceLine(line(1, { sku: "f-100" }), products), { id: P1, by: "артикул завода" });
+    assert.deepEqual(matchInvoiceLine(line(1, { ean: "4600000000031" }), products), { id: P3, by: "штрихкод" });
+    assert.deepEqual(matchInvoiceLine(line(1, { sku: "syn-002 " }), products), { id: P2, by: "артикул ARSEO" });
+    assert.deepEqual(matchInvoiceLine(line(1, { name: "синтетический шоколад, 150 г" }), products), { id: P3, by: "наименование" });
+    assert.ok("reason" in matchInvoiceLine(line(1, { name: "Неизвестный товар" }), products));
+    const twins = [...products, { id: "00000000-0000-4000-8000-0000000000a4", sku: "SYN-004", name: "x", supplierSkus: ["F-100"], eans: [] }];
+    assert.match((matchInvoiceLine(line(1, { sku: "F-100" }), twins) as { reason: string }).reason, /нескольким/u);
+    assert.equal(lineKeyOf({ sku: " f-100 ", name: "Батончик, 100 г" }), "F-100|БАТОНЧИК100Г");
+  });
+
+  it("replaces the shipment's lines: adds, changes, keeps the same and removes what the invoice does not have", () => {
+    const rows = planInvoiceGoods({ products, invoices: [invoice([
+      line(1, { sku: "F-100", quantity: 240, price: 1.2 }),
+      line(2, { sku: "F-200", quantity: 10, price: 1 }),
+      line(3, { ean: "4600000000031", quantity: 5, price: 2 }),
+    ])], items: [item("i1", P1, 200, { price: 1.1 }), item("i2", P2, 10), item("i9", "00000000-0000-4000-8000-0000000000a9", 50)] });
+    assert.deepEqual(rows.map(row => [row.kind, row.key]), [
+      ["update", "update:i1"], ["same", "same:i2"], ["add", `add:-:${P3}`], ["remove", "remove:i9"],
+    ]);
+    assert.match(goodsSummary(rows), /^строк инвойса 3 · совпадает 1 · добавится 1 · изменится 1 · удалится 1$/u);
+  });
+
+  it("never removes while an invoice line is unmatched; a manual match holds while the line reads the same", () => {
+    const unknown = line(4, { sku: "NEW-9", name: "Новый синтетический товар", quantity: 7 });
+    const items = [item("i3", P3, 7)];
+    const before = planInvoiceGoods({ products, invoices: [invoice([unknown])], items });
+    assert.deepEqual(before.map(row => row.kind), ["unknown", "locked"]);
+    const matched = planInvoiceGoods({ products, invoices: [invoice([unknown])], items,
+      matches: [{ extractionId: E1, lineNumber: 4, lineKey: lineKeyOf(unknown), productId: P3 }] });
+    assert.deepEqual(matched.map(row => [row.kind, "by" in row ? row.by : ""]), [["same", "выбран вручную"]]);
+    const reread = planInvoiceGoods({ products, invoices: [invoice([{ ...unknown, name: "Другая строка" }])], items,
+      matches: [{ extractionId: E1, lineNumber: 4, lineKey: lineKeyOf(unknown), productId: P3 }] });
+    assert.equal(reread[0].kind, "unknown", "a re-read line with other text is not taken for the old match");
+  });
+
+  it("an invoice of a vehicle speaks about that vehicle; received, split and differently counted lines are left to a person", () => {
+    const rows = planInvoiceGoods({ products, invoices: [
+      invoice([line(1, { sku: "F-100", quantity: 60 }), line(2, { sku: "F-200", quantity: 3, unit: "carton" })], T1),
+      invoice([line(1, { sku: "F-100", quantity: 40 })], T2, E2),
+    ], items: [
+      item("a", P1, 50, { transportId: T1, received: true }), item("b", P2, 3, { transportId: T1 }),
+      item("c", P1, 40, { transportId: T2 }),
+    ] });
+    assert.deepEqual(rows.map(row => [row.transportId, row.kind]), [[T1, "locked"], [T1, "locked"], [T2, "same"]]);
+    assert.match((rows[0] as { reason: string }).reason, /принято/u);
+    assert.match((rows[1] as { reason: string }).reason, /штуки.*коробки/u);
+    const split = planInvoiceGoods({ products, invoices: [invoice([line(1, { sku: "F-100", quantity: 100 })])],
+      items: [item("x", P1, 60, { transportId: T1 }), item("y", P1, 40, { transportId: T2 })] });
+    assert.deepEqual(split.map(row => row.kind), ["locked"]);
+  });
+
+  it("adds up the lines of one product and leaves an invoice without lines alone", () => {
+    const rows = planInvoiceGoods({ products, invoices: [invoice([line(1, { sku: "F-100", quantity: 10, price: 1, amount: 10 }), line(2, { sku: "F-100", quantity: 30, price: 2, amount: 60 })]), invoice([], null, E2)], items: [] });
+    assert.equal(rows.length, 1);
+    assert.deepEqual(rows[0].kind === "add" && [rows[0].quantity, rows[0].price], [40, 1.75]);
+    assert.deepEqual(planInvoiceGoods({ products, invoices: [invoice([])], items: [item("i", P1, 1)] }), [], "an unread invoice removes nothing");
+  });
+
+  it("turns the pressed row, or all of them, into checked changes", () => {
+    const form = new FormData();
+    const add = `add:-:${P3}`, update = "update:00000000-0000-4000-8000-0000000000d1", remove = "remove:00000000-0000-4000-8000-0000000000d2";
+    for (const [key, value] of [["row", add], [`kind:${add}`, "add"], [`extraction:${add}`, E1], [`product:${add}`, P3], [`transport:${add}`, ""], [`uom:${add}`, "piece"], [`qty:${add}`, "1 250,5"], [`price:${add}`, "2,40"], [`currency:${add}`, ""],
+      ["row", update], [`kind:${update}`, "update"], [`extraction:${update}`, E1], [`item:${update}`, update.slice(7)], [`seen_quantity:${update}`, "200"], [`seen_price:${update}`, ""], [`qty:${update}`, "240"], [`price:${update}`, ""],
+      ["row", remove], [`kind:${remove}`, "remove"], [`item:${remove}`, remove.slice(7)], [`seen_quantity:${remove}`, "50"]]) form.append(key, value);
+    form.set("apply", "*");
+    const all = parseInvoiceGoodsForm(form);
+    assert.ok("changes" in all);
+    assert.deepEqual(all.changes.map(change => change.kind), ["add", "update", "remove"]);
+    assert.deepEqual(all.changes[0], { kind: "add", extraction_id: E1, product_id: P3, transport_id: null, uom: "piece", quantity: 1250.5, price: 2.4, currency_id: null });
+    form.set("apply", remove);
+    assert.deepEqual("changes" in parseInvoiceGoodsForm(form) && parseInvoiceGoodsForm(form), { changes: [{ kind: "remove", item_id: remove.slice(7), seen_quantity: 50 }] });
+    form.set("apply", "remove:not-listed");
+    assert.ok("error" in parseInvoiceGoodsForm(form));
+    form.set("apply", add); form.set(`qty:${add}`, "0");
+    assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /больше нуля/u);
+    assert.equal(formNumber("1e5"), null);
+    assert.equal(formNumber("-3"), null);
+  });
+});

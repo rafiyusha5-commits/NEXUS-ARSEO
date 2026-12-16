@@ -63,7 +63,7 @@ export function todoCards(input: TodoInput, shipmentId: string): TodoCard[] {
   if (input.unreadable) cards.push({ key: "failed", count: input.unreadable, tone: "error", title: plural(input.unreadable, "документ не прочитан", "документа не прочитаны", "документов не прочитаны"),
     hint: "Откройте строку документа и повторите чтение или введите данные вручную. Внутренние таблицы (план-факт, самоинспекция) сюда не входят.", action: "Открыть", href: `${tab}#source-documents` });
   if (input.workbook) cards.push({ key: "workbook", count: null, tone: "ok", title: "Сверка с «Вн расчетами»",
-    hint: "Строки заказа, растаможка, стикеры и распределение из таблицы папки.", action: "Открыть сверку", href: `/shipments/${shipmentId}/workbook` });
+    hint: "Отличия товаров от таблицы, растаможка, стикеры и распределение. Только сверка.", action: "Открыть сверку", href: `/shipments/${shipmentId}/workbook` });
   return cards;
 }
 

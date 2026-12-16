@@ -37,7 +37,12 @@ export type OcrResult = {
 /** One requisite as the reader saw it: `certain` is false when the print, handwriting or stamp was hard to read. */
 export type ReadField = { key: string; value: string; certain: boolean };
 export type ReadCardField = { key: "document_number" | "document_date" | "valid_until" | "amount"; value: string; currency: string; certain: boolean };
-export type ReadDocument = { kind: string; fields: ReadField[]; card: ReadCardField[]; language: "ru" | "kk" | "en" | "other" | null };
+/**
+ * One goods line of an invoice (owner decision 16.12.2026: the goods of a shipment come from the invoice). Numbers are
+ * plain strings with a dot («1250.5»); an empty string is a value the line does not show.
+ */
+export type ReadLine = { sku: string; ean: string; name: string; quantity: string; unit: string; unitPrice: string; amount: string; certain: boolean };
+export type ReadDocument = { kind: string; fields: ReadField[]; card: ReadCardField[]; language: "ru" | "kk" | "en" | "other" | null; lines?: ReadLine[] };
 
 export type OcrErrorCode =
   | "disabled" // no provider configured: nothing is sent anywhere

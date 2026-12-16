@@ -17,7 +17,7 @@
 import Anthropic, { APIConnectionTimeoutError, APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import { maskSensitive } from "../../agent/masking.ts";
 import { SOURCE_FIELD_DEFINITIONS } from "../../document-extraction/rules.ts";
-import { OcrError, type OcrInput, type OcrProvider, type OcrResult, type ReadCardField, type ReadDocument, type ReadField } from "../types.ts";
+import { OcrError, type OcrInput, type OcrProvider, type OcrResult, type ReadCardField, type ReadDocument, type ReadField, type ReadLine } from "../types.ts";
 
 export const CLAUDE_READER_VERSION = "read-v2";
 export const SOURCE_KINDS = ["invoice", "specification", "contract", "transport_order", "vehicle_document", "driver_document", "waybill", "other"] as const;
@@ -27,6 +27,12 @@ const MAX_VALUE_CHARS = 300;
 const FIELD_KEYS = SOURCE_FIELD_DEFINITIONS.map(field => field.key);
 /** The answer holds requisites only (no transcription), so a few thousand tokens are plenty, thinking included. */
 export const READ_MAX_TOKENS = 8_000;
+/** An invoice also lists its goods lines (16.12.2026): about 60 tokens a line, room for a few hundred lines. */
+export const READ_MAX_TOKENS_INVOICE = 16_000;
+/** Goods lines kept from one answer. */
+export const MAX_READ_LINES = 300;
+/** The answer's budget: an invoice (as filed) may list many goods lines. */
+export const readMaxTokens = (kindHint: string | undefined) => kindHint === "invoice" ? READ_MAX_TOKENS_INVOICE : READ_MAX_TOKENS;
 /** Text of a text PDF sent to the fast model; a longer text is cut (the rest stays on the server). */
 export const MAX_SENT_TEXT_CHARS = 60_000;
 /** From this many pages a document goes to the heavy model at once instead of being read twice. */
@@ -54,7 +60,7 @@ export function readSchema() {
   return {
     type: "object",
     additionalProperties: false,
-    required: ["kind", "fields", "card", "language"],
+    required: ["kind", "fields", "card", "language", "lines"],
     properties: {
       kind: { type: "string", enum: [...SOURCE_KINDS] },
       fields: {
@@ -72,6 +78,17 @@ export function readSchema() {
         },
       },
       language: { type: "string", enum: [...LANGUAGES] },
+      lines: {
+        type: "array",
+        items: {
+          type: "object", additionalProperties: false,
+          required: ["sku", "ean", "name", "quantity", "unit", "unit_price", "amount", "certain"],
+          properties: {
+            sku: { type: "string" }, ean: { type: "string" }, name: { type: "string" }, quantity: { type: "string" }, unit: { type: "string" },
+            unit_price: { type: "string" }, amount: { type: "string" }, certain: { type: "boolean" },
+          },
+        },
+      },
     },
   };
 }
@@ -106,7 +123,13 @@ or near the carrier (box 16-18), the sender in box 1, the consignee in box 2, th
 3. card — the document's own number (document_number), its date (document_date, YYYY-MM-DD), validity end for
 certificates and licences (valid_until, YYYY-MM-DD) and for an invoice the total amount (amount, number) with its
 currency as a three-letter code (currency; empty string otherwise).
-4. language — the main language of the document (ru, kk, en, other; unknown if there is no text).`;
+4. language — the main language of the document (ru, kk, en, other; unknown if there is no text).
+5. lines — only for a commercial invoice (kind invoice): every goods line of its table, in order, once each; an empty list
+for any other document. For each line: sku — the article or product code printed in the line (the supplier's code), ean
+— the barcode (8 to 14 digits) if the line shows one, name — the product name as printed, quantity — the number of
+units (number), unit — the unit as printed (pcs, шт, carton, кор…), unit_price — the price of one unit (number),
+amount — the line total (number). An empty string for anything the line does not show. Never add subtotal, total,
+discount, freight or tax lines. Set certain=false when the line is hard to read.`;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -155,7 +178,18 @@ export function parseRead(raw: unknown): ReadDocument {
     if (value) card.push({ key, value, currency: key === "amount" ? currency : "", certain: field.certain === true });
   }
   const language = ["ru", "kk", "en", "other"].includes(body.language as string) ? body.language as ReadDocument["language"] : null;
-  return { kind, fields, card, language };
+  const lines: ReadLine[] = [];
+  for (const item of Array.isArray(body.lines) ? body.lines.slice(0, MAX_READ_LINES) : []) {
+    const line = item as Record<string, unknown>;
+    const number = (value: unknown) => validNumber(short(value)) ?? "";
+    const quantity = number(line.quantity);
+    const name = short(line.name), sku = short(line.sku).slice(0, 60), ean = short(line.ean).replace(/\D/gu, "");
+    // A line without a product or a quantity is not a goods line (a heading, a total, a stamp).
+    if ((!name && !sku) || !quantity || Number(quantity) <= 0) continue;
+    lines.push({ sku, ean: ean.length >= 8 && ean.length <= 14 ? ean : "", name, quantity, unit: short(line.unit).slice(0, 20),
+      unitPrice: number(line.unit_price), amount: number(line.amount), certain: line.certain === true });
+  }
+  return { kind, fields, card, language, ...(lines.length ? { lines } : {}) };
 }
 
 /** A reading worth a second, stronger look: no requisite at all, or two or more that were hard to read. */
@@ -174,7 +208,9 @@ export function worthAnotherReading(attempt: { read?: ReadDocument }, kindHint: 
   if (!isWeakRead(attempt.read)) return false;
   return attempt.read.kind !== "other" || (!!kindHint && kindHint !== "other");
 }
-const strength = (read: ReadDocument) => read.fields.filter(field => field.certain).length * 2 + read.fields.length + read.card.length;
+// Goods lines count a little too: of two readings of an invoice, the one that found its table is kept on a tie.
+const strength = (read: ReadDocument) => read.fields.filter(field => field.certain).length * 2 + read.fields.length + read.card.length
+  + Math.min(read.lines?.length ?? 0, 3);
 
 /** Worst-case input tokens of one call: pages of a PDF cost up to about 3 000 text and 1 568 image tokens each. */
 export function estimateInputTokens(input: Pick<OcrInput, "kind" | "pageCount">, text: string | null) {
@@ -283,7 +319,8 @@ export class ClaudeDocumentReader implements OcrProvider {
   private async call(tier: ReaderTier, input: OcrInput, text: string | null, signal: AbortSignal): Promise<ReadDocument> {
     const { model, price } = this.models[tier];
     const sent = text === null ? null : maskSensitive(text).text.slice(0, MAX_SENT_TEXT_CHARS);
-    const reserve = usdMicros(price, estimateInputTokens(input, sent), READ_MAX_TOKENS);
+    const maxTokens = readMaxTokens(input.kindHint);
+    const reserve = usdMicros(price, estimateInputTokens(input, sent), maxTokens);
     let reservation: ReaderReservation;
     try { reservation = await this.ledger.reserve(reserve); }
     catch (error) {
@@ -310,7 +347,7 @@ export class ClaudeDocumentReader implements OcrProvider {
     try {
       message = await this.client.messages.stream({
         model,
-        max_tokens: READ_MAX_TOKENS,
+        max_tokens: maxTokens,
         thinking: { type: "adaptive" },
         output_config: { effort: "low", format: { type: "json_schema", schema: readSchema() } },
         messages: [{ role: "user", content }],
