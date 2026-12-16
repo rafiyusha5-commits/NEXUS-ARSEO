@@ -2,11 +2,13 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import {
-  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, readPrompt, readSchema, READ_MAX_TOKENS, usdMicros,
+  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, providerError, worthAnotherReading, readPrompt, readSchema, READ_MAX_TOKENS, usdMicros,
   type ReaderLedger, type ReaderModels, type ReaderRunResult,
 } from "../../src/lib/ocr/providers/claude.ts";
 import { loadDocumentReaderConfig, loadReaderLimits } from "../../src/lib/ocr/config.ts";
 import { proposeFromOcr } from "../../src/lib/ocr/recognize.ts";
+import { readerVersion } from "../../src/lib/ocr/pipeline.ts";
+import { readerModelsLabel } from "../../src/lib/ocr/reader-label.ts";
 import { OcrError, type OcrInput } from "../../src/lib/ocr/types.ts";
 
 // Synthetic values only: no real plates, names, numbers or companies.
@@ -184,6 +186,39 @@ describe("Claude reader of shipment documents", () => {
     assert.equal(afterGarbled.read?.kind, "waybill");
   });
 
+  it("does not give a label or a photo of goods to Opus: it has no shipment requisites to find", async () => {
+    const label = { kind: "other", fields: [{ key: "supplier_address", value: "Synthetic street 1", certain: false }, { key: "goods_category", value: "Sweets", certain: false }], card: [], language: "en" };
+    const seen: Seen[] = [];
+    const result = await reader([reply(label)], seen).recognize({ ...pdf, kind: "jpeg", mimeType: "image/jpeg", kindHint: "other" }, { signal });
+    assert.deepEqual(seen.map(item => item.body.model), ["claude-sonnet-5-5"]);
+    assert.deepEqual(result.models, { asked: ["claude-sonnet-5-5"], kept: "claude-sonnet-5-5" });
+    // The same weak reading of a document filed as a shipment document, or recognised as one, is read again.
+    assert.equal(worthAnotherReading({ read: parseRead(label) }, "waybill"), true);
+    assert.equal(worthAnotherReading({ read: parseRead({ ...label, kind: "invoice" }) }, "other"), true);
+    assert.equal(worthAnotherReading({ read: parseRead(label) }, "other"), false);
+    assert.equal(worthAnotherReading({ read: parseRead(answer) }, "waybill"), false, "a good reading is kept");
+    assert.equal(worthAnotherReading({}, "other"), true, "a failed reading is tried again");
+    // A text PDF filed as "other" with nothing found is not sent as a file either.
+    const text: Seen[] = [];
+    await reader([reply(nothing)], text).recognize({ ...pdf, kindHint: "other", text: "Synthetic letter" }, { signal });
+    assert.deepEqual(text.map(item => item.body.model), ["claude-haiku-5-5"]);
+  });
+
+  it("records which models read the document and whose reading was kept, for the documents panel", async () => {
+    const twice = await reader([reply(weak), reply(answer)]).recognize(pdf, { signal });
+    assert.deepEqual(twice.models, { asked: ["claude-sonnet-5-5", "claude-opus-5-5"], kept: "claude-opus-5-5" });
+    const version = readerVersion(twice.models!);
+    assert.equal(version, "read:claude-sonnet-5-5>claude-opus-5-5|claude-opus-5-5");
+    assert.ok(version.length <= 80);
+    assert.equal(readerModelsLabel(version), "Sonnet 5.5 → Opus 5.5, взят ответ Opus 5.5");
+    const kept = await reader([reply(weak), reply(nothing)]).recognize(pdf, { signal });
+    assert.equal(readerModelsLabel(readerVersion(kept.models!)), "Sonnet 5.5 → Opus 5.5, взят ответ Sonnet 5.5");
+    const once = await reader([reply(answer)]).recognize({ ...pdf, text: "CMR SYNTH-1" }, { signal });
+    assert.equal(readerModelsLabel(readerVersion(once.models!)), "Haiku 5.5");
+    assert.equal(readerModelsLabel("ocr-rules-v4"), null, "older readings name no model");
+    assert.equal(readerModelsLabel("read:synthetic-model|synthetic-model"), "synthetic-model");
+  });
+
   it("sends a long document straight to Opus", async () => {
     const seen: Seen[] = [];
     await reader([reply(weak)], seen).recognize({ ...pdf, pageCount: 8 }, { signal });
@@ -219,6 +254,23 @@ describe("Claude reader of shipment documents", () => {
       assert.match(error.message, pattern);
     }
     assert.equal(seen.length, 0, "the document never left Nexus");
+  });
+
+  it("tells an empty balance, a missing model and a refused request from a bad file", () => {
+    // Bodies as the provider sends them; synthetic request ids.
+    const refused = (status: number, type: string, message: string) => new APIError(status, { type: "error", error: { type, message } }, message, new Headers({ "request-id": "req_synthetic" }));
+    const balance = providerError(refused(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."));
+    assert.match(balance.message, /Баланс Anthropic/u);
+    assert.equal(balance.code, "provider_error");
+    assert.equal(balance.retryable, false);
+    assert.match(providerError(refused(402, "billing_error", "Billing issue")).message, /Баланс Anthropic/u);
+    assert.match(providerError(refused(404, "not_found_error", "model: synthetic")).message, /DOCUMENT_READER_MODEL/u);
+    const file = providerError(refused(400, "invalid_request_error", "The PDF specified was not valid."));
+    assert.equal(file.code, "invalid_file");
+    const request = providerError(refused(400, "invalid_request_error", "output_config.format.schema: unsupported keyword"));
+    assert.equal(request.code, "provider_error");
+    assert.match(request.message, /отклонил запрос/u);
+    assert.match(providerError(refused(401, "authentication_error", "invalid x-api-key")).message, /ANTHROPIC_API_KEY/u);
   });
 
   it("a lost finish of the accounting does not lose the reading", async () => {

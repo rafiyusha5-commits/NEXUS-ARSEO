@@ -43,6 +43,14 @@ export type PreparedOcr =
 const LANGUAGES = ["ru", "kk", "en"];
 const OCR_EXTRACTOR_VERSION = "ocr-rules-v4";
 
+/**
+ * Which models read the document, stored with the reading (extractor_version, at most 80 characters):
+ * "read:<asked>>…|<kept>", e.g. "read:claude-sonnet-5-5>claude-opus-5-5|claude-opus-5-5". The documents panel shows it.
+ */
+export function readerVersion(models: { asked: string[]; kept: string }) {
+  return `read:${models.asked.join(">")}|${models.kept}`.slice(0, 80);
+}
+
 export const permissionMessage = "Нет права передавать документы на OCR";
 
 const isPermissionError = (error: { message?: string; code?: string }) => error.code === "42501" || /Нет права/.test(error.message ?? "");
@@ -100,7 +108,7 @@ export async function persistOcrOutcome(deps: PipelineDeps, prepared: PreparedOc
     const { error } = await deps.db.rpc("finish_shipment_source_ocr_fenced", {
       p_lease_started_at: prepared.leaseStartedAt,
       p_extraction_id: extractionId, p_status: status, p_extracted_data: storedExtractionData(proposal.result), p_field_evidence: evidence,
-      p_conflicts: conflicts, p_error_message: proposal.error, p_extractor_version: OCR_EXTRACTOR_VERSION, p_page_count: ocr.pageCount,
+      p_conflicts: conflicts, p_error_message: proposal.error, p_extractor_version: ocr.models ? readerVersion(ocr.models) : OCR_EXTRACTOR_VERSION, p_page_count: ocr.pageCount,
       p_processing_ms: ms, p_confidence: proposal.confidence === null ? null : Math.round(proposal.confidence * 1000) / 1000,
       p_source_kind: proposal.sourceKind,
     });
