@@ -188,6 +188,31 @@ const LEDGER_MESSAGES: Record<string, string> = {
   DOCUMENT_READER_NOT_READY: "Учёт расходов на чтение документов ещё не включён в базе: документ не отправлен",
 };
 
+// The provider's own words about a rejected request, for telling a bad file from a refused account or request.
+const FILE_PROBLEM = /\b(pdf|image|document|media[_ ]type|base64|page|file|too large|exceeds)\b/iu;
+const BALANCE_PROBLEM = /credit balance|billing|purchase credits|spend limit/iu;
+
+/**
+ * A provider's refusal in Russian, by its kind. The server log (Vercel) gets the status, the kind, the provider's request
+ * id and the start of its message (never the document), so a refusal can be looked up in the provider's console.
+ */
+export function providerError(error: APIError): OcrError {
+  const status = error.status ?? 0;
+  const message = error.apiMessage ?? "";
+  // The provider's message names the rejected part of the request (it does not echo document contents).
+  console.warn("NEXUS_DOCUMENT_READER_HTTP", status, error.type ?? "-", error.errorCode ?? "-", error.requestID ?? "-", message.slice(0, 200));
+  if ((status === 401 || status === 403) && error.type !== "billing_error") return new OcrError("provider_error", "Сервис чтения документов отклонил доступ: проверьте ключ ANTHROPIC_API_KEY");
+  if (error.type === "billing_error" || status === 402 || BALANCE_PROBLEM.test(message)) {
+    return new OcrError("provider_error", "Баланс Anthropic исчерпан или не пополнен: пополните его в console.anthropic.com (Billing) и повторите чтение");
+  }
+  if (status === 404 || error.type === "not_found_error") return new OcrError("provider_error", "Модель чтения документов не найдена: проверьте DOCUMENT_READER_MODEL_FAST, _DEFAULT и _HEAVY");
+  if (status === 413 || (status === 400 && FILE_PROBLEM.test(message))) {
+    return new OcrError("invalid_file", "Сервис чтения документов не принял файл: проверьте, что это читаемый PDF, JPG или PNG");
+  }
+  if (status === 400) return new OcrError("provider_error", "Сервис чтения документов отклонил запрос (ошибка 400): сообщите администратору, документ не изменён");
+  return new OcrError("provider_error", status ? `Сервис чтения документов вернул ошибку ${status}` : "Не удалось связаться с сервисом чтения документов", status === 0 || status === 408 || status === 429 || status >= 500);
+}
+
 type MessagesClient = Pick<Anthropic, "messages">;
 type Usage = { input_tokens?: number | null; output_tokens?: number | null; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null };
 
@@ -281,12 +306,7 @@ export class ClaudeDocumentReader implements OcrProvider {
         throw new OcrError("timeout", "Сервис чтения документов не ответил вовремя", true);
       }
       await finish("failed", "AGENT_PROVIDER_ERROR", null);
-      if (error instanceof APIError) {
-        const status = error.status ?? 0;
-        if (status === 401 || status === 403) throw new OcrError("provider_error", "Сервис чтения документов отклонил доступ: проверьте ключ ANTHROPIC_API_KEY");
-        if (status === 400 || status === 413) throw new OcrError("invalid_file", "Сервис чтения документов не принял файл: проверьте, что это читаемый PDF, JPG или PNG");
-        throw new OcrError("provider_error", status ? `Сервис чтения документов вернул ошибку ${status}` : "Не удалось связаться с сервисом чтения документов", status === 0 || status === 408 || status === 429 || status >= 500);
-      }
+      if (error instanceof APIError) throw providerError(error);
       throw new OcrError("provider_error", "Не удалось связаться с сервисом чтения документов", true);
     }
     const usage = (message.usage ?? null) as Usage | null;

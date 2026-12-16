@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import {
-  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, readPrompt, readSchema, READ_MAX_TOKENS, usdMicros,
+  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, providerError, readPrompt, readSchema, READ_MAX_TOKENS, usdMicros,
   type ReaderLedger, type ReaderModels, type ReaderRunResult,
 } from "../../src/lib/ocr/providers/claude.ts";
 import { loadDocumentReaderConfig, loadReaderLimits } from "../../src/lib/ocr/config.ts";
@@ -219,6 +219,23 @@ describe("Claude reader of shipment documents", () => {
       assert.match(error.message, pattern);
     }
     assert.equal(seen.length, 0, "the document never left Nexus");
+  });
+
+  it("tells an empty balance, a missing model and a refused request from a bad file", () => {
+    // Bodies as the provider sends them; synthetic request ids.
+    const refused = (status: number, type: string, message: string) => new APIError(status, { type: "error", error: { type, message } }, message, new Headers({ "request-id": "req_synthetic" }));
+    const balance = providerError(refused(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."));
+    assert.match(balance.message, /Баланс Anthropic/u);
+    assert.equal(balance.code, "provider_error");
+    assert.equal(balance.retryable, false);
+    assert.match(providerError(refused(402, "billing_error", "Billing issue")).message, /Баланс Anthropic/u);
+    assert.match(providerError(refused(404, "not_found_error", "model: synthetic")).message, /DOCUMENT_READER_MODEL/u);
+    const file = providerError(refused(400, "invalid_request_error", "The PDF specified was not valid."));
+    assert.equal(file.code, "invalid_file");
+    const request = providerError(refused(400, "invalid_request_error", "output_config.format.schema: unsupported keyword"));
+    assert.equal(request.code, "provider_error");
+    assert.match(request.message, /отклонил запрос/u);
+    assert.match(providerError(refused(401, "authentication_error", "invalid x-api-key")).message, /ANTHROPIC_API_KEY/u);
   });
 
   it("a lost finish of the accounting does not lose the reading", async () => {
