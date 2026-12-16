@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
-import { createElement, type ReactNode } from "react";
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 
@@ -21,8 +21,9 @@ const { TabFold, SHIPMENT_DOCUMENTS_GROUP } = load("../../src/components/documen
   TabFold: (props: { fold: { open: boolean } | undefined; id: string; title: string; summary?: string; children: ReactNode }) => ReactNode;
   SHIPMENT_DOCUMENTS_GROUP: string;
 };
-const render = (fold: { open: boolean } | undefined) =>
-  renderToStaticMarkup(createElement(TabFold, { fold, id: "shipdocs.check", title: "Агент «Сверка»", summary: "ошибок 3" }, createElement("section", { id: "document-check" }, "findings")));
+const render = (fold: { open: boolean } | undefined) => renderToStaticMarkup(TabFold({
+  fold, id: "shipdocs.check", title: "Агент «Сверка»", summary: "ошибок 3", children: createElement("section", { id: "document-check" }, "findings"),
+}) as ReactElement);
 
 test("without a fold the block is shown as before", () => {
   assert.equal(render(undefined), '<section id="document-check">findings</section>');
