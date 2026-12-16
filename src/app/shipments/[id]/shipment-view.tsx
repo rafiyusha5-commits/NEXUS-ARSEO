@@ -13,6 +13,8 @@ import { ShipmentTransportsPanel } from "@/components/shipments/shipment-transpo
 import { ShipmentActualDatesPanel } from "@/components/shipments/shipment-actual-dates-panel";
 import { ShipmentDriveFolderPanel } from "@/components/documents/shipment-drive-folder-panel";
 import { DocumentSearchBox } from "@/components/documents/document-search";
+import { SHIPMENT_DOCUMENTS_GROUP } from "@/components/documents/tab-fold";
+import { extractShipmentSourcesAction } from "@/app/shipments/source-document-actions";
 import { AutoExtractAfterImport } from "@/components/documents/auto-extract-after-import";
 import { ShipmentSourceDocumentsPanel } from "@/components/documents/shipment-source-documents-panel";
 import { ShipmentDocumentReadiness } from "@/components/documents/shipment-document-readiness";
@@ -111,7 +113,14 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   const held=shipment.status==="on_hold";const manageId=held?"shipment.manage.hold":"shipment.manage";
   const loadLinesId=loadSummary.warnings.length?"shipment.load-lines.warn":"shipment.load-lines";
   const canGenerate=!!(permissions["templates.generate"]&&permissions["documents.create"]);
-  const foldTabs=["main","load","related",...(canGenerate?["documents"]:[])];
+  const foldTabs=["main","load","related","documents"];
+  // «Документы»: every block is one line and one is open at a time (owner request 16.12.2026). Open is the block a
+  // notice belongs to, else the one this device kept open.
+  const documentBlocks=["shipdocs.kit","shipdocs.check","shipdocs.list","shipdocs.reading","shipment.generate","shipdocs.drive"];
+  const openDocumentBlock=notices.check_error||notices.check_success?"shipdocs.check":notices.source_error||notices.source_success||notices.extract==="1"?"shipdocs.reading"
+    :documentBlocks.find(block=>foldOpen(folds,block,false))??null;
+  const documentFold=(block:string)=>({open:openDocumentBlock===block});
+  const readinessDone=documentReadiness?documentReadiness.items.filter(item=>item.ready).length:0;
   const expenseDocuments = await loadDocumentActions(supabase, notices.tab === "expenses" && permissions["finance.view"] ? (expenses ?? []).map(row => row.document_id) : []);
   const card=<section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · {shipment.type}</p><h1>{shipment.shipment_number}</h1></div><div className="topbar-actions"><span className={`status shipment-${shipment.status}`}>{shipmentStatus[shipment.status]??shipment.status}</span><Link className="ghost button-link" href={`/shipments/${shipment.id}/batches`}>Партии и наклейки</Link><Link className="ghost button-link" href={`/shipments/${shipment.id}/report`}>Отчёт</Link><Link className="ghost button-link" href={`/tasks?view=all&shipment=${shipment.id}`}>Задачи поставки</Link><Link className="ghost button-link" href="/shipments">К реестру</Link></div></header>
@@ -127,7 +136,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       {label:"Этапы",value:`${completedStages} из ${runs?.length??0}`,note:blockedStages?`заблокировано ${blockedStages}`:"завершено",tone:blockedStages?"warning":undefined},
       {label:"Ответственный",value:responsible?.full_name||"—",note:`валюта ${currency?.code||"—"}`},
     ]}/>
-    <OperationTabs activeTab={notices.tab} defaultTab="main" prefetch={embedded?false:undefined} tools={foldTabs.includes(tab??"main")?<FoldControls/>:undefined} tabs={[
+    <OperationTabs activeTab={notices.tab} defaultTab="main" prefetch={embedded?false:undefined} tools={foldTabs.includes(tab??"main")?<FoldControls openLabel={tab==="documents"?null:undefined}/>:undefined} tabs={[
       {id:"main",label:"Основное"},
       {id:"items",label:"Товары",badge:visibleItems.length},
       {id:"quantities",label:"Откуда количество"},
@@ -206,14 +215,16 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       <ShipmentTransportsPanel shipmentId={shipment.id} transports={transports??[]} receivedIds={[...receivedTransports]} canEdit={canEdit} canReceive={!!permissions["inventory.receive"]&&shipment.type==="import"} loadLines={loadSummary.lines} operation={cargoOperation(shipment.type)}/>
     <>
     {notices.extract==="1"&&permissions["source_documents.extract"]&&<AutoExtractAfterImport shipmentId={shipment.id}/>}
-    <DocumentSearchBox/>
-    <ShipmentDocumentsOverview shipmentId={shipment.id}/>
-    <ShipmentDocumentCheckPanel shipmentId={shipment.id} notice={notices.check_error?{kind:"error",message:notices.check_error}:notices.check_success?{kind:"success",message:notices.check_success}:undefined}/>
-    <ShipmentSourceDocumentsPanel showDocumentList hideMissing readiness={documentReadiness} shipmentId={shipment.id} notice={notices.source_error?{kind:"error",message:notices.source_error}:notices.source_success?{kind:"success",message:notices.source_success}:undefined}/>
-    {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} prefetch={embedded?false:undefined} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}
-    {canGenerate&&<Fold id="shipment.generate" defaultOpen={false} open={foldOpen(folds,"shipment.generate",false)} eyebrow="Выходной комплект" title="Сформировать документы перевозки"
-      summary={generationTemplates.length?`шаблонов: ${generationTemplates.length} · ${generationTemplates.slice(0,3).map(template=>template.name).join(", ")}${generationTemplates.length>3?"…":""}`:"нет подходящих утверждённых шаблонов"}><p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></Fold>}
-    <ShipmentDriveFolderPanel shipmentId={shipment.id} ownSearch={false}/>
+    <div className="docs-tab-toolbar"><DocumentSearchBox/>
+      {permissions["source_documents.extract"]&&<form action={extractShipmentSourcesAction}><input type="hidden" name="shipment_id" value={shipment.id}/><PendingSubmitButton className="primary compact" pendingText="Распознаём…">Распознать и сверить</PendingSubmitButton></form>}
+      <Link className="ghost button-link compact" href={`/shipments/${shipment.id}/reconcile`}>Сверка поставки</Link></div>
+    <ShipmentDocumentsOverview shipmentId={shipment.id} kitFold={documentFold("shipdocs.kit")}/>
+    <ShipmentDocumentCheckPanel shipmentId={shipment.id} fold={documentFold("shipdocs.check")} notice={notices.check_error?{kind:"error",message:notices.check_error}:notices.check_success?{kind:"success",message:notices.check_success}:undefined}/>
+    <ShipmentSourceDocumentsPanel showDocumentList hideMissing listFold={documentFold("shipdocs.list")} readingFold={documentFold("shipdocs.reading")} readiness={documentReadiness} shipmentId={shipment.id} notice={notices.source_error?{kind:"error",message:notices.source_error}:notices.source_success?{kind:"success",message:notices.source_success}:undefined}/>
+    {canGenerate&&<Fold id="shipment.generate" group={SHIPMENT_DOCUMENTS_GROUP} className="fold-flat" defaultOpen={false} open={openDocumentBlock==="shipment.generate"} title="Сформировать документы перевозки"
+      summary={`${documentReadiness?`данные готовы: ${readinessDone} из ${documentReadiness.items.length} · `:""}${generationTemplates.length?`шаблонов: ${generationTemplates.length} · ${generationTemplates.slice(0,3).map(template=>template.name).join(", ")}${generationTemplates.length>3?"…":""}`:"нет подходящих утверждённых шаблонов"}`}>
+      {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} prefetch={embedded?false:undefined} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}<p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></Fold>}
+    <ShipmentDriveFolderPanel shipmentId={shipment.id} ownSearch={false} fold={documentFold("shipdocs.drive")}/>
     </>
     <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Финансы поставки</p><h2>Расходы</h2></div><span className="page-count">{expenses?.length??0}</span></div>
       {permissions["finance.view"]?<><div className="compact-list">{expenses?.map(expense=>{const expenseCurrency=one(expense.currency);const payee=one(expense.payee);return <article className="operation-history-row" key={expense.id}><div><strong>{expenseType[expense.expense_type]??expense.expense_type}</strong>{expense.document_id && <DocumentActions document={expenseDocuments[expense.document_id]}/>}<small>{expense.incurred_at} · {expense.is_planned?"план":"факт"} · {expense.status}</small></div><strong>{Number(expense.amount).toLocaleString("ru-RU")} {expenseCurrency?.code}</strong><small>{payee?.short_name||payee?.legal_name||"Получатель не указан"}</small></article>})}{!expenses?.length&&<div className="empty-state">Расходов по этой поставке пока нет.</div>}</div><div className="panel-footer-actions"><Link className="primary button-link" href={`/finance?shipment=${shipment.id}`}>Открыть расходы и себестоимость</Link></div></>:<div className="empty-state">Для просмотра расходов требуется право «Финансы: просмотр».</div>}

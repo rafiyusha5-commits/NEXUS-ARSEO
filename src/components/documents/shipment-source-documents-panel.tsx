@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { DocumentReviewPreview } from "./document-review-preview";
 import { ShipmentDocumentsPanel } from "./shipment-documents-panel";
 import { localizedName } from "@/lib/documents/labels";
 import { CustomsMatchForm } from "./customs-match-form";
@@ -29,6 +28,7 @@ import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { DocumentQuantitiesForm, type QuantityFormItem, type QuantityHistoryRow } from "./document-quantities-form";
 import { QUANTITY_SOURCE_KINDS, type DocumentLine } from "@/lib/shipments/document-quantities";
 import { readerModelsLabel } from "@/lib/ocr/reader-label";
+import { TabFold, type TabFoldState } from "./tab-fold";
 
 const statusLabel: Record<string, string> = {
   pending: "Ожидается результат", extracted: "Готово к проверке", needs_review: "Нужна проверка",
@@ -40,13 +40,13 @@ const sourceLabel: Record<string, string> = {
   driver_document: "Документы водителя", waybill: "Накладная", other: "Прочий источник",
 };
 
-export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readiness, workspace = false, showDocumentList = false, hideMissing = false }: { shipmentId: string; workspace?: boolean; showDocumentList?: boolean; hideMissing?: boolean; notice?: { kind: "error" | "success"; message: string }; readiness?: ReturnType<typeof buildShipmentDocumentReadiness> | null }) {
+export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readiness, workspace = false, showDocumentList = false, hideMissing = false, listFold, readingFold }: { shipmentId: string; workspace?: boolean; showDocumentList?: boolean; hideMissing?: boolean; listFold?: TabFoldState; readingFold?: TabFoldState; notice?: { kind: "error" | "success"; message: string }; readiness?: ReturnType<typeof buildShipmentDocumentReadiness> | null }) {
   // The render's own client (requireUser is memoized per render): permissions the page already asked for are
   // answered without another round trip (src/lib/permissions.ts).
   const { supabase } = await requireUser();
   const serverNow = await loadProcessingClock();
   const permissions = await loadPermissions(supabase, ["source_documents.extract", "source_documents.review", "documents.create", "documents.view", "shipments.update", "products.view"] as const);
-  if (!permissions["documents.view"]) return showDocumentList ? <ShipmentDocumentsPanel shipmentId={shipmentId}/> : null;
+  if (!permissions["documents.view"]) return showDocumentList ? <ShipmentDocumentsPanel shipmentId={shipmentId} fold={listFold}/> : null;
   // Customs matches depend only on the permission: read together with the rest, not after it. A Supabase query starts
   // only when awaited or then-ed, so Promise.resolve starts it here.
   const matchesRequest=permissions["products.view"] ? Promise.resolve(supabase.from("shipment_customs_matches").select("*,source:shipment_source_extractions!shipment_customs_matches_extraction_id_fkey!inner(shipment_id)",{count:"exact"}).eq("source.shipment_id",shipmentId).order("created_at",{ascending:false}).order("id",{ascending:false})) : Promise.resolve({data:[],error:null,count:0});
@@ -97,21 +97,28 @@ export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readine
   const ocr = describeOcrConfig(loadOcrConfig());
   const reader = loadDocumentReaderConfig().enabled;
   const currentRows = rows.filter(current);
+  const reviewedCount = currentRows.filter(row => row.status === "confirmed" && row.reviewed_at).length;
+  const toCheck = currentRows.filter(row => ["extracted", "needs_review"].includes(row.status) || row.status === "confirmed" && !row.reviewed_at).length;
+  const processing = currentRows.filter(row => row.status === "pending").length;
+  const unread = currentRows.filter(row => row.status === "failed").length;
+  const readingSummary = rows.length ? [`подтверждено ${reviewedCount}`, toCheck ? `проверить ${toCheck}` : ""].filter(Boolean).join(" · ") : "документы ещё не распознавались";
   return <>
-  {showDocumentList && <ShipmentDocumentsPanel shipmentId={shipmentId} hideMissing={hideMissing} reviews={new Map(rows
+  {showDocumentList && <ShipmentDocumentsPanel shipmentId={shipmentId} hideMissing={hideMissing} fold={listFold} reviews={new Map(rows
     .filter(current)
     .map(row => {
       const lots = row.extracted_data?.supplier_lots;
       return [row.document_version_id, {
         isPackingList: row.source_kind === "specification" && (isPackingEvidence(row.extracted_data?.packing_evidence) || (isSupplierLots(lots) && lots.kind === "packing")),
-        preview: <DocumentReviewPreview key={row.id} source={row} definitions={reviewDefinitions(row)}/>,
+        anchor: `source-result-${row.id}`,
       }];
     }))}/>}
+  <TabFold fold={readingFold} id="shipdocs.reading" title="Распознавание" summary={readingSummary}
+    alert={processing ? <span className="doc-check-state doc-check-warning">читается: {processing}</span> : unread ? <span className="doc-check-state doc-check-error">не прочитано: {unread}</span> : undefined}>
   <section className="panel admin-section" id="source-documents">
     <div className="panel-heading"><div><p className="eyebrow">Исходные документы</p><h2>{workspace ? "Распознать загруженные файлы" : "Загрузить и распознать документы"}</h2></div><div className="topbar-actions">
       {permissions["documents.create"]&&<Link className="ghost button-link compact" href={`/documents?link=shipment:${shipmentId}#register`}>Открыть журнал</Link>}
-      {rows.length>0&&<Link className="ghost button-link compact" href={`/shipments/${shipmentId}/reconcile`}>Сверка поставки</Link>}
-      {permissions["source_documents.extract"]&&<form action={extractShipmentSourcesAction}><input type="hidden" name="shipment_id" value={shipmentId}/><PendingSubmitButton className="primary compact" pendingText="Распознаём…">Распознать и сверить</PendingSubmitButton></form>}
+      {!readingFold&&rows.length>0&&<Link className="ghost button-link compact" href={`/shipments/${shipmentId}/reconcile`}>Сверка поставки</Link>}
+      {!readingFold&&permissions["source_documents.extract"]&&<form action={extractShipmentSourcesAction}><input type="hidden" name="shipment_id" value={shipmentId}/><PendingSubmitButton className="primary compact" pendingText="Распознаём…">Распознать и сверить</PendingSubmitButton></form>}
     </div></div>
     {notice?.kind==="error"&&<div className="login-error admin-message" role="status">{notice.message}</div>}
     {notice?.kind==="success"&&<div className="login-success admin-message" role="status">{notice.message}</div>}
@@ -165,5 +172,5 @@ export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readine
       {quantityDocument&&<DocumentQuantitiesForm shipmentId={shipmentId} extractionId={row.id} sourceKind={row.source_kind} transportId={row.shipment_transport_id} items={quantityItems} lines={Array.isArray(row.extracted_data?.invoice_items)?row.extracted_data.invoice_items as DocumentLine[]:[]} history={(quantityHistory??[]) as QuantityHistoryRow[]} canApply={canApplyQuantities&&sourceCurrent}/>}
       </div>
     </details>;})}{!rows.length&&<div className="empty-state">{workspace ? "Нет результатов чтения. Загрузите выбранные файлы на первом шаге, затем нажмите «Распознать и сверить»." : "Загрузите исходные документы поставки — распознавание начнётся автоматически."}</div>}</div>}
-  </section></>;
+  </section></TabFold></>;
 }

@@ -44,7 +44,14 @@ export async function runDocumentFaults({chromium,base,email,password,refs,sql,o
     })();
     promise.catch(()=>{});return promise;
   }
-  const docs=p=>go(p,`/shipments/${shipment}?tab=documents`);
+  // The «Документы» tab of a shipment shows its blocks folded, one open at a time (16.12.2026): open the block first,
+  // the way a person does. «Распознать и сверить» sits in the bar above the blocks.
+  async function docs(p,block){
+    await go(p,`/shipments/${shipment}?tab=documents`);if(!block)return;
+    const fold=p.locator(`details[data-fold="${block}"]`);
+    if(await fold.getAttribute('open')===null)await fold.locator('summary.fold-head').first().click();
+    await p.locator(`details[data-fold="${block}"][open]`).waitFor();
+  }
   const buttonForm=(p,label)=>p.locator('form').filter({has:p.getByRole('button',{name:label,exact:true})});
   async function login(){
     const c=await browser.newContext({viewport:{width:1440,height:1000}});contexts.push(c);
@@ -63,12 +70,12 @@ export async function runDocumentFaults({chromium,base,email,password,refs,sql,o
     const f=page.locator('form.shipment-form');await fill(f,{project_code:'FAULT-'+name,supplier_id:refs.supplier,route_id:refs.route,warehouse_id:refs.warehouse,currency_id:refs.eur});
     await submit(page,f,'Создать поставку');
     shipment=q(`select to_jsonb(id) from public.shipments where project_code='FAULT-${name}';`);assert.match(shipment,/^[a-f0-9-]{36}$/);
-    await docs(page);const bind=page.locator('#drive-folder form').filter({has:page.locator('[name="folder"]')});
+    await docs(page,'shipdocs.drive');const bind=page.locator('#drive-folder form').filter({has:page.locator('[name="folder"]')});
     await fill(bind,{folder:`https://drive.google.com/drive/folders/${fixtures.folder}`});await submit(page,bind,'Привязать папку');
-    await docs(page);await submit(page,buttonForm(page,SCAN_FOLDER),SCAN_FOLDER);
+    await docs(page,'shipdocs.drive');await submit(page,buttonForm(page,SCAN_FOLDER),SCAN_FOLDER);
   }
   async function importForm(p,file){
-    await docs(p);const f=p.locator('form').filter({has:p.locator(`input[name="file_id"][value="${file.id}"]`)}).filter({has:p.locator('select[name="document_type_id"]')});
+    await docs(p,'shipdocs.drive');const f=p.locator('form').filter({has:p.locator(`input[name="file_id"][value="${file.id}"]`)}).filter({has:p.locator('select[name="document_type_id"]')});
     // The single-file form sits in «Подробнее» of the file line (13.12.2026).
     const more=p.locator('#drive-folder details.drive-file-more').filter({has:f});if(await more.getAttribute('open')===null)await more.locator('summary').click();
     await fill(f,{document_type_id:q("select to_jsonb(id) from public.document_types where code='invoice';")});await f.locator('[name="confirm"]').check();return f;
@@ -92,7 +99,7 @@ export async function runDocumentFaults({chromium,base,email,password,refs,sql,o
   }
   const expire=()=>sql(`update public.shipment_source_extractions set processing_started_at=clock_timestamp()-interval '2 hours',ocr_lease_until=clock_timestamp()-interval '1 minute' where shipment_id='${shipment}' and status='pending';`);
   async function confirmed(p){
-    await docs(p);const s=sources()[0];
+    await docs(p,'shipdocs.reading');const s=sources()[0];
     const details=p.locator('#source-documents details').filter({has:p.locator(`input[name="extraction_id"][value="${s.id}"]`)}).first();
     if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
     const f=details.locator('form').filter({has:p.getByRole('button',{name:'Подтвердить данные',exact:true})});
@@ -121,7 +128,7 @@ export async function runDocumentFaults({chromium,base,email,password,refs,sql,o
     await importAll();assert.ok(objects().includes(staging[0]),'Uncertain staging must not be deleted');
     // Also lose a response AFTER commit: a retry must find the saved receipt.
     fixtures.files.push({...fixtures.files[0],id:fixtures.files[0].id+'_receipt'});
-    await docs(page);await submit(page,buttonForm(page,SCAN_FOLDER),SCAN_FOLDER);
+    await docs(page,'shipdocs.drive');await submit(page,buttonForm(page,SCAN_FOLDER),SCAN_FOLDER);
     const receiptForm=await importForm(other,fixtures.files[1]);
     gate=http.arm('import-rpc','fail-after');url=await submit(page,await importForm(page,fixtures.files[1]));await gate.wait();assert.ok(url.searchParams.has('error'));
     assert.equal(count(),2); // two file links to the SAME document; no second business document
@@ -145,7 +152,7 @@ export async function runDocumentFaults({chromium,base,email,password,refs,sql,o
     await setup(FAULT_CASES[5]);before=objects();gate=http.arm('drive-media');pending=submit(page,await importForm(page,fixtures.files[0]));await gate.wait();
     fixtures.files[0].version='2';fixtures.files[0].modifiedTime='2026-02-01T00:00:00Z';gate.release();url=await pending;
     assert.ok(url.searchParams.has('error'));assert.equal(count(),0);assert.deepEqual(objects(),before);
-    await docs(page);await submit(page,buttonForm(page,SCAN_FOLDER),SCAN_FOLDER);await importAll();passed(FAULT_CASES[5],{staleRegistrationRejected:true,explicitRescanSucceeded:true});
+    await docs(page,'shipdocs.drive');await submit(page,buttonForm(page,SCAN_FOLDER),SCAN_FOLDER);await importAll();passed(FAULT_CASES[5],{staleRegistrationRejected:true,explicitRescanSucceeded:true});
 
     await setup(FAULT_CASES[6]);before=objects();gate=http.arm('drive-media');pending=submit(page,await importForm(page,fixtures.files[0]));await gate.wait();
     fixtures.files[0].parents=[];gate.release();url=await pending;
@@ -169,7 +176,7 @@ export async function runDocumentFaults({chromium,base,email,password,refs,sql,o
     await restart();gate.release(true);await page.close();await pending.catch(()=>{});page=await login();
     assert.deepEqual(objects(),before);assert.deepEqual(sources(),interrupted,'App restart altered saved lease');
     await ocr(other);assert.equal(sources()[0].status,'pending','Unexpired lease must stay busy');
-    expire();await docs(other);assert.match(await other.locator('#source-documents').innerText(),/Требуется действие|Ожидает повторения|прерван/i);
+    expire();await docs(other,'shipdocs.reading');assert.match(await other.locator('#source-documents').innerText(),/Требуется действие|Ожидает повторения|прерван/i);
     await ocr(other);assert.ok(['extracted','needs_review'].includes(sources()[0].status));await verifyFiles(1);
     passed(FAULT_CASES[8],{actualProcessKilled:true,storagePreserved:true,leaseClockAdvancedOnly:true});
 
