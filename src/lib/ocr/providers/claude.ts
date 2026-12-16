@@ -162,6 +162,18 @@ export function parseRead(raw: unknown): ReadDocument {
 export function isWeakRead(read: ReadDocument) {
   return !read.fields.length || read.fields.filter(field => !field.certain).length >= 2;
 }
+type Attempt = { model: string; read?: ReadDocument; error?: OcrError };
+
+/**
+ * Whether a stronger model should read the document again: the reading failed, or it is weak and the document is one
+ * of the shipment's documents. A label, a photo of goods or a letter (kind "other", filed as "other") has no shipment
+ * requisites to find, so it is not sent to a more expensive model (owner's request 16.12.2026).
+ */
+export function worthAnotherReading(attempt: { read?: ReadDocument }, kindHint: string | undefined) {
+  if (!attempt.read) return true;
+  if (!isWeakRead(attempt.read)) return false;
+  return attempt.read.kind !== "other" || (!!kindHint && kindHint !== "other");
+}
 const strength = (read: ReadDocument) => read.fields.filter(field => field.certain).length * 2 + read.fields.length + read.card.length;
 
 /** Worst-case input tokens of one call: pages of a PDF cost up to about 3 000 text and 1 568 image tokens each. */
@@ -233,33 +245,37 @@ export class ClaudeDocumentReader implements OcrProvider {
   }
 
   async recognize(input: OcrInput, options: { signal: AbortSignal }): Promise<OcrResult> {
-    const result = (read: ReadDocument): OcrResult => ({ text: "", pageCount: input.pageCount ?? 1, confidence: null, words: [], read });
+    const result = (attempts: Attempt[]): OcrResult => {
+      const kept = this.better(...attempts);
+      return { text: "", pageCount: input.pageCount ?? 1, confidence: null, words: [], read: kept.read, models: { asked: attempts.map(item => item.model), kept: kept.model } };
+    };
     // A text PDF: the fast model gets its masked text only. A weak reading is repeated by the default model on the file.
     if (input.text?.trim()) {
       const fast = await this.attempt("fast", input, input.text, options.signal);
-      if (fast.read && !isWeakRead(fast.read)) return result(fast.read);
+      if (!worthAnotherReading(fast, input.kindHint)) return result([fast]);
       const file = await this.attempt("default", input, null, options.signal);
-      return result(this.better(file, fast));
+      return result([fast, file]);
     }
-    if (input.kind === "pdf" && (input.pageCount ?? 1) >= HEAVY_FROM_PAGES) return result(this.better(await this.attempt("heavy", input, null, options.signal)));
+    if (input.kind === "pdf" && (input.pageCount ?? 1) >= HEAVY_FROM_PAGES) return result([await this.attempt("heavy", input, null, options.signal)]);
     const first = await this.attempt("default", input, null, options.signal);
-    if (first.read && !isWeakRead(first.read)) return result(first.read);
+    if (!worthAnotherReading(first, input.kindHint)) return result([first]);
     const second = await this.attempt("heavy", input, null, options.signal);
-    return result(this.better(second, first));
+    return result([first, second]);
   }
 
-  /** The stronger of the readings (the stronger model, given first, on a tie); without any, the first error. */
-  private better(...attempts: Array<{ read?: ReadDocument; error?: OcrError }>): ReadDocument {
-    const reads = attempts.flatMap(item => item.read ? [item.read] : []);
-    if (reads.length) return reads.reduce((best, read) => strength(read) > strength(best) ? read : best);
+  /** The stronger of the readings (the later, stronger model on a tie); without any, the first error. */
+  private better(...attempts: Attempt[]): { read: ReadDocument; model: string } {
+    const reads = attempts.flatMap(item => item.read ? [{ read: item.read, model: item.model }] : []);
+    if (reads.length) return reads.reduce((best, item) => strength(item.read) >= strength(best.read) ? item : best);
     throw attempts.find(item => item.error)?.error ?? new OcrError("provider_error", BAD_ANSWER, true);
   }
 
   /** One call: an escalating failure is returned so a stronger model can try; any other failure stops the reading. */
-  private async attempt(tier: ReaderTier, input: OcrInput, text: string | null, signal: AbortSignal): Promise<{ read?: ReadDocument; error?: OcrError }> {
-    try { return { read: await this.call(tier, input, text, signal) }; }
+  private async attempt(tier: ReaderTier, input: OcrInput, text: string | null, signal: AbortSignal): Promise<Attempt> {
+    const model = this.models[tier].model;
+    try { return { model, read: await this.call(tier, input, text, signal) }; }
     catch (error) {
-      if (error instanceof EscalatingError && !signal.aborted) return { error };
+      if (error instanceof EscalatingError && !signal.aborted) return { model, error };
       throw error;
     }
   }

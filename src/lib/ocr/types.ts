@@ -30,6 +30,8 @@ export type OcrResult = {
   words: OcrWord[];
   /** Fields read by a reader that understands the document (Claude), instead of the text rules. */
   read?: ReadDocument;
+  /** Models of such a reader that were asked, in order, and the one whose reading was kept. */
+  models?: { asked: string[]; kept: string };
 };
 
 /** One requisite as the reader saw it: `certain` is false when the print, handwriting or stamp was hard to read. */
