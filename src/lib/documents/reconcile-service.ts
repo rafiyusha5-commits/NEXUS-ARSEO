@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { currentCommoditySource } from "@/lib/document-extraction/commodity-evidence";
 import { PublicError, ruleViolationMessage } from "@/lib/errors/public-message";
 import { selectAll } from "@/lib/supabase/select-all";
-import { agreedDecisions, confirmationPlan, isInternalTable, reconcileRows, type ReconcileDecision, type ReconcileRow, type ReconcileSource } from "./reconcile";
+import { agreedDecisions, confirmationPlan, isInternalTable, isOutsideReconciliation, reconcileRows, type ReconcileDecision, type ReconcileRow, type ReconcileSource } from "./reconcile";
 
 // «Сверка поставки»: reading the shipment's documents and decisions, writing decisions and confirming the documents
 // they complete. Everything runs with the employee's own session; the database checks every permission again.
@@ -14,7 +14,7 @@ type Doc = { title: string; original_filename: string | null; archived_at: strin
   links: Array<{ entity_type: string; entity_id: string; removed_at: string | null }> };
 type Row = { id: string; document_id: string; document_version_id: string; shipment_transport_id: string | null; source_kind: string; status: string;
   extracted_data: Record<string, unknown> | null; confirmed_data: Record<string, unknown> | null; document: Doc | Doc[] | null };
-export type ReconcileDocument = { id: string; documentId: string; title: string; typeName: string; status: string; internal: boolean; current: boolean };
+export type ReconcileDocument = { id: string; documentId: string; title: string; typeName: string; status: string; internal: boolean; sticker: boolean; current: boolean };
 export type Reconciliation = {
   shipment: { id: string; number: string; locked: boolean; status: string };
   vehicles: { id: string; sequence_no: number; vehicle_plate: string | null }[];
@@ -46,9 +46,11 @@ export async function loadReconciliation(supabase: SupabaseClient, shipmentId: s
     const version = document?.versions?.find(item => item.id === row.document_version_id);
     const current = currentCommoditySource(row, document, shipmentId, transportIds);
     const title = type?.name_ru ?? document?.title ?? "Документ";
-    documents.push({ id: row.id, documentId: row.document_id, title: document?.title ?? title, typeName: title, status: row.status, current,
-      internal: isInternalTable({ status: row.status, kind: row.source_kind, mimeType: version?.mime_type }) });
-    if (current) sources.push({ id: row.id, title, kind: row.source_kind, transportId: row.shipment_transport_id, status: row.status,
+    const sticker = isOutsideReconciliation(type?.code);
+    documents.push({ id: row.id, documentId: row.document_id, title: document?.title ?? title, typeName: title, status: row.status, current, sticker,
+      internal: !sticker && isInternalTable({ status: row.status, kind: row.source_kind, mimeType: version?.mime_type }) });
+    // Stickers read before 16.12.2026 keep their rows; they are listed, never compared or confirmed by the reconciliation.
+    if (current && !sticker) sources.push({ id: row.id, title, kind: row.source_kind, transportId: row.shipment_transport_id, status: row.status,
       extracted: row.extracted_data ?? {}, confirmed: row.confirmed_data ?? {}, fileTitle: document?.title ?? document?.original_filename ?? "" });
   }
   // Two documents of one type («Инвойс», «Инвойс») are told apart by their file title.

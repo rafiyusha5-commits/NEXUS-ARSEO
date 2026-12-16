@@ -50,8 +50,9 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
   const accepted = rows.filter(row => row.state === "accepted" && !conflicts.includes(row));
   const agreed = rows.filter(row => row.state === "agreed");
   const columns = sources.filter(source => conflicts.some(row => row.cells.some(cell => cell.sourceId === source.id)));
-  const reading = documents.filter(item => item.current && !item.internal && ["pending", "failed"].includes(item.status));
+  const reading = documents.filter(item => item.current && !item.internal && !item.sticker && ["pending", "failed"].includes(item.status));
   const internal = documents.filter(item => item.internal);
+  const stickers = documents.filter(item => item.current && item.sticker);
   // The value is none of the readings (all were misread): the employee types it. Also changes an accepted value.
   const manual = (row: ReconcileRow, label: string, current = "") => canReview && <details className="reconcile-edit"><summary>{label}</summary>
     <form action={acceptReconciliationAction} className="reconcile-inline">{hidden("manual", row.id)}
@@ -127,6 +128,9 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
       {internal.length > 0 && <><h3>Внутренние таблицы · {internal.length}</h3>
         <p className="form-help">План-факт, самоинспекция, расчёты для растаможки и другие таблицы. Хранятся в поставке, в сверку не входят и не считаются «непрочитанными».</p>
         <div className="reconcile-chips">{internal.map(item => <span key={item.id} className="reconcile-chip reconcile-chip-muted">{item.title}</span>)}</div></>}
+      {stickers.length > 0 && <><h3>Стикеры и фото маркировки · {stickers.length}</h3>
+        <p className="form-help">Макеты стикеров и фото коробок и этикеток. Хранятся в поставке, в сверку не входят и не распознаются.</p>
+        <div className="reconcile-chips">{stickers.map(item => <span key={item.id} className="reconcile-chip reconcile-chip-muted">{item.title}</span>)}</div></>}
     </section>
   </>, `Поставка ${shipment.number} · Документы`);
 }
