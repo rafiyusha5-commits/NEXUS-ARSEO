@@ -1,12 +1,13 @@
 // The form of «Из инвойса» → the changes for apply_invoice_goods. Pure, so it is tested without a server.
-// Every actionable row lists its fields under its key («add:<scope>:<product>», «update:<item>», «remove:<item>»);
-// the pressed button says which rows: one key, or «*» for every row of the form.
+// Every actionable row lists its fields under its key («add:<extraction>:<line>», «update:<item>», «remove:<item>»);
+// the pressed button says which rows: one key, or «*» for every row of the form. In a shipment of several orders
+// (multi_order=1) every added line gets an order: its own choice, else the one chosen for all lines (order_default).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNITS = new Set(["piece", "box", "layer", "pallet", "truck"]);
 
 export type InvoiceGoodsChange =
-  | { kind: "add"; extraction_id: string; product_id: string; transport_id: string | null; uom: string; quantity: number; price: number | null; currency_id: string | null }
+  | { kind: "add"; extraction_id: string; product_id: string; transport_id: string | null; order_code: string | null; uom: string; quantity: number; price: number | null; currency_id: string | null }
   | { kind: "update"; extraction_id: string; item_id: string; seen_quantity: number; seen_price: number | null; quantity: number; price: number | null; currency_id: string | null }
   | { kind: "remove"; item_id: string; seen_quantity: number };
 
@@ -27,6 +28,9 @@ export function parseInvoiceGoodsForm(form: FormLike): { changes: InvoiceGoodsCh
   const keys = pressed === "*" ? listed : listed.includes(pressed) ? [pressed] : [];
   if (!keys.length) return { error: "Нечего подтверждать: обновите страницу" };
   const changes: InvoiceGoodsChange[] = [];
+  const orderDefault = value(form, "order_default");
+  const needsOrder = value(form, "multi_order") === "1";
+  const placed = new Set<string>();
   for (const key of keys) {
     const kind = value(form, `kind:${key}`);
     const seen = formNumber(value(form, `seen_quantity:${key}`));
@@ -49,7 +53,14 @@ export function parseInvoiceGoodsForm(form: FormLike): { changes: InvoiceGoodsCh
       const transport = value(form, `transport:${key}`);
       const uom = value(form, `uom:${key}`);
       if (!product || (transport && !id(transport)) || !UNITS.has(uom)) return { error: "Обновите страницу и повторите" };
-      changes.push({ kind, extraction_id: extraction, product_id: product, transport_id: transport || null, uom, quantity, price, currency_id: currency });
+      const order = value(form, `order:${key}`) || orderDefault;
+      if (order.length > 40) return { error: "Обновите страницу и повторите" };
+      if (needsOrder && !order) return { error: "В поставке несколько заказов: выберите заказ для всех строк сверху или у каждой добавляемой строки" };
+      // Two lines of one product in one vehicle are two orders (e.g. two clients): the same order would be one line.
+      const place = `${product}|${transport}|${order}`;
+      if (placed.has(place)) return { error: "Строки одного товара в одном автомобиле должны относиться к разным заказам: выберите заказ у каждой из них" };
+      placed.add(place);
+      changes.push({ kind, extraction_id: extraction, product_id: product, transport_id: transport || null, order_code: order || null, uom, quantity, price, currency_id: currency });
     } else if (kind === "update") {
       const item = id(value(form, `item:${key}`));
       const seenPriceText = value(form, `seen_price:${key}`);

@@ -989,6 +989,8 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .invoice-goods-unread form,.invoice-goods>form{margin:0}
 .invoice-goods-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
 .invoice-goods-bar small{color:var(--muted);font-size:12px}
+.invoice-goods-order{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
+.invoice-goods-order select,.invoice-goods-inputs select{min-height:32px;padding:5px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
 .invoice-goods-table td{vertical-align:top}
 .invoice-goods-table td:first-child{min-width:190px}
 .invoice-goods-table td small{display:block;font-size:11px;line-height:1.4}

@@ -171,7 +171,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     </Fold>
     <LogistShipmentPanel shipmentId={shipment.id}/>
     </>
-      <>{tab==="items"&&<InvoiceGoodsPanel supabase={supabase} multiOrder={multiOrder} shipmentId={shipment.id} supplierId={shipment.supplier_id??null} shipmentCurrencyId={currency?.id??null} editable={canEdit}
+      <>{tab==="items"&&<InvoiceGoodsPanel supabase={supabase} orderCodes={orderCodes} shipmentId={shipment.id} supplierId={shipment.supplier_id??null} shipmentCurrencyId={currency?.id??null} editable={canEdit}
         products={availableProducts.map(product=>({id:product.id,sku:product.internal_sku,name:name(product.name)}))} transports={(transports??[]).map(truck=>({id:truck.id,sequence_no:truck.sequence_no}))}
         items={visibleItems.map(item=>{const product=one(item.product);return {id:item.id,productId:item.product_id,transportId:item.shipment_transport_id,quantity:Number(item.ordered_quantity),uom:item.uom,
           price:item.unit_price===null?null:Number(item.unit_price),received:item.received_quantity!=null,label:`${product?.internal_sku??""} · ${name(product?.name)}`};})}/>}
