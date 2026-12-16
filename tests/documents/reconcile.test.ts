@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { agreedDecisions, chosenDecision, confirmationPlan, isTransportDocument, keepEachDecision, manualDecision, isInternalTable, reconcileRows, reconcileSummary, type ReconcileDecision, type ReconcileSource } from "../../src/lib/documents/reconcile.ts";
+import { agreedDecisions, chosenDecision, confirmationPlan, isTransportDocument, keepEachDecision, manualDecision, isInternalTable, isOutsideReconciliation, reconcileRows, reconcileSummary, type ReconcileDecision, type ReconcileSource } from "../../src/lib/documents/reconcile.ts";
 
 // Synthetic documents of one shipment.
 const source = (id: string, kind: string, extracted: Record<string, unknown>, extra: Partial<ReconcileSource> = {}): ReconcileSource =>
@@ -159,5 +159,10 @@ describe("shipment reconciliation", () => {
     assert.ok(!isInternalTable({ status: "failed", kind: "invoice", mimeType: "application/vnd.ms-excel" }));
     assert.ok(!isInternalTable({ status: "failed", kind: "other", mimeType: "application/pdf" }));
     assert.ok(!isInternalTable({ status: "extracted", kind: "other", mimeType: "text/csv" }));
+  });
+
+  it("keeps sticker layouts and label photos out of the comparison", () => {
+    assert.ok(isOutsideReconciliation("sticker_layout"));
+    for (const code of ["invoice", "cmr", "packing_list", "other", "marking_codes_file", "", null, undefined]) assert.ok(!isOutsideReconciliation(code), String(code));
   });
 });

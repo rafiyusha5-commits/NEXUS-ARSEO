@@ -209,6 +209,14 @@ export function isInternalTable(source: { status: string; kind: string; mimeType
   return source.status === "failed" && source.kind === "other" && /spreadsheet|ms-excel|text\/csv/i.test(source.mimeType ?? "");
 }
 
+/** Document types that never take part in the comparison: sticker layouts and the photos of boxes and labels filed with
+ * them carry no requisites of the shipment (owner decision 16.12.2026). They stay with the shipment, are not read and
+ * are not «unread documents». */
+const OUTSIDE_RECONCILIATION = new Set(["sticker_layout"]);
+export function isOutsideReconciliation(typeCode: string | null | undefined) {
+  return OUTSIDE_RECONCILIATION.has(typeCode ?? "");
+}
+
 const plural = (n: number, one: string, few: string, many: string) => {
   const a = n % 10, b = n % 100;
   return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;

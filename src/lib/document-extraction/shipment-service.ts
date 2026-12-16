@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseDocumentLedger } from "@/lib/agent/server/supabase-ledger";
+import { isOutsideReconciliation } from "@/lib/documents/reconcile";
 import { DOCUMENT_BUCKET } from "@/lib/documents/files";
 import { loadDocumentReaderConfig, loadOcrConfig, loadReaderLimits, type DocumentReaderConfig } from "@/lib/ocr/config";
 import { OcrPermissionError, permissionMessage, persistOcrOutcome, recognizeDocument, type OcrDocument, type PipelineDeps, type PreparedOcr } from "@/lib/ocr/pipeline";
@@ -74,8 +75,12 @@ export async function extractShipmentSources(
   if (splitsError ? !TABLE_MISSING.has(splitsError.code ?? "") : splitsCount !== splits?.length) throw new Error("Не удалось прочитать полный список разделённых файлов");
   const splitVersions = new Set((splits ?? []).map(row => row.source_version_id as string));
   const isSplit = (document: { versions: unknown }) => (document.versions as Array<{ id: string; is_current: boolean }> | null)?.some(item => item.is_current && splitVersions.has(item.id)) ?? false;
-  const sourceDocuments = (documents ?? []).filter(document => !document.archived_at && document.status !== "rejected" && !generatedIds.has(document.id) && !isSplit(document));
-  if (!sourceDocuments.length) throw new Error("В поставке нет исходных документов для распознавания");
+  // Sticker layouts and photos of labels are not read: they carry no requisites (owner decision 16.12.2026).
+  const typeCode = (document: { type: unknown }) => one(document.type as { code: string } | Array<{ code: string }> | null)?.code;
+  const sourceDocuments = (documents ?? []).filter(document => !document.archived_at && document.status !== "rejected" && !generatedIds.has(document.id) && !isSplit(document)
+    && !isOutsideReconciliation(typeCode(document)));
+  if (!sourceDocuments.length) throw new Error(options.documentId && documents?.some(document => isOutsideReconciliation(typeCode(document)))
+    ? "Макеты стикеров и фото маркировки не распознаются и в сверку не входят" : "В поставке нет исходных документов для распознавания");
   const { data: contexts, error: contextError, count: contextCount } = await supabase.from("shipment_source_extractions")
     .select("document_id,document_version_id,shipment_transport_id,source_kind,status,extracted_data,confirmed_data,field_evidence", { count: "exact" }).eq("shipment_id", shipmentId).neq("status", "superseded").in("document_id", documentIds);
   if (contextError || contextCount !== contexts?.length) throw new Error("Не удалось прочитать полный список контекстов документов");

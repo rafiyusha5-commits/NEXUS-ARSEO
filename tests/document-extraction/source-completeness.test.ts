@@ -16,6 +16,7 @@ new Function("require","module","exports",compiled)((id:string)=>{
   if(id==="./card-fields")return {cardValues:()=>({})};
   if(id==="./comparison-scope")return requireNative("../../src/lib/document-extraction/comparison-scope.ts");
   if(id==="./vehicle-plan")return requireNative("../../src/lib/document-extraction/vehicle-plan.ts");
+  if(id==="@/lib/documents/reconcile")return requireNative("../../src/lib/documents/reconcile.ts");
   if(id.startsWith("@/")||id==="./text")return {};
   return requireNative(id);
 },service,service.exports);
@@ -60,6 +61,8 @@ test("a missing document, rejected document or mismatched current version is nev
   for(const documents of [
     {data:[],count:0,error:null},
     {data:[{id:"d1",status:"rejected"}],count:1,error:null},
+    // A sticker layout or a photo of labels is never read (owner decision 16.12.2026).
+    {data:[{id:"d1",archived_at:null,status:"approved",current_version:1,type:{code:"sticker_layout"},versions:[{id:"v1",version_number:1,is_current:true}]}],count:1,error:null},
   ]){
     const c=client({documents});
     await assert.rejects(service.exports.extractShipmentSources(c.db,"s1"));
