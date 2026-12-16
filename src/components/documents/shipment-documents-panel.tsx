@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { requireUser } from "@/lib/auth/access";
 import { documentStatusLabel, formatDate } from "@/lib/documents/labels.ts";
 import {
@@ -17,6 +16,7 @@ import { pagesText } from "@/lib/documents/split-plan";
 import { loadPermissions } from "@/lib/permissions";
 import { autofillFieldNames } from "@/lib/documents/autofill";
 import { SearchableDocumentGroups } from "./document-search";
+import { TabFold, type TabFoldState } from "./tab-fold";
 
 type LinkedDocument = {
   id: string;
@@ -38,12 +38,18 @@ type RequirementRow = DocumentRequirement & {
 };
 
 const one = <T,>(value: T | T[] | null | undefined) => (Array.isArray(value) ? value[0] : value ?? undefined);
+const documentsWord = (n: number) => {
+  const a = n % 10, b = n % 100;
+  return a === 1 && b !== 11 ? "документ" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "документа" : "документов";
+};
 
 // Self-contained block for the shipment page: loads its own data with the user's
 // session, so the shipment page only needs to render <ShipmentDocumentsPanel />.
-export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing = false }: {
+export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing = false, fold }: {
   shipmentId: string;
-  reviews?: ReadonlyMap<string, { preview: ReactNode; isPackingList: boolean }>;
+  /** By document version: the row of its reading in «Распознавание» (the «Поля» link) and whether it is a packing list. */
+  reviews?: ReadonlyMap<string, { anchor: string; isPackingList: boolean }>;
+  fold?: TabFoldState;
   /** The overview at the top of the tab already lists missing documents by stage. */
   hideMissing?: boolean;
 }) {
@@ -150,6 +156,7 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
   const groups = documentFolders(documents.map(({ document }) => ({ id: document.id, status: document.status, path: folderOf.get(document.id) ?? null })));
 
   return (
+    <TabFold fold={fold} id="shipdocs.list" title="Документы поставки" summary={`${documents.length} ${documentsWord(documents.length)}`}>
     <section className="panel admin-section">
       {heading}
 
@@ -198,8 +205,8 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
                     {file ? <a href={`${cardUrl}/download?version=${file.id}`}>Скачать</a> : <span className="form-help">Нет файла</span>}
                     {file?.mime_type === "application/pdf" && canSplit && permissions.create && !splitVersions.has(file.id) && !partPages.has(document.id)
                       && <Link href={`/shipments/${shipmentId}/split/${document.id}`} title="Если в одном файле несколько документов (CMR, инвойс, упаковочный лист)">Разделить</Link>}
+                    {review?.anchor && <a href={`#${review.anchor}`} title="Прочитанные значения документа в блоке «Распознавание»">Поля</a>}
                   </span>
-                  {review?.preview}
                 </article>
               ),
             };
@@ -207,5 +214,6 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, hideMissing 
         }))}/>
       </div>
     </section>
+    </TabFold>
   );
 }

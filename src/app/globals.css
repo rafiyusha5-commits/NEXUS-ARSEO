@@ -956,6 +956,25 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .drive-file-more{grid-column:2/-1;font-size:12px}.drive-file-more>summary{cursor:pointer;color:var(--muted)}
 .drive-batch-bar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 4px;margin-top:8px;background:var(--surface);border-top:1px solid var(--line-soft)}
 @media(max-width:900px){.doc-compact-row{grid-template-columns:36px 1fr auto}.doc-compact-actions{grid-column:2/-1}.drive-file-row{grid-template-columns:20px 1fr}.drive-file-row>label,.drive-file-actions,.drive-file-more{grid-column:2/-1}}
+/* Compact «Документы» tab (owner request 16.12.2026): a toolbar, one line «что сделать», then every block folded into
+   one line, one open at a time. A block's own panel sits flat inside its fold; its title is the fold's, not repeated. */
+.docs-tab-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.docs-tab-toolbar .doc-tab-search{flex:1 1 320px;margin:0}
+.docs-tab-toolbar form{margin:0}
+.docs-todo-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.docs-todo-line>strong{font-size:14px}
+.docs-todo-chip{display:inline-flex;align-items:center;min-height:34px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none}
+.docs-todo-chip.docs-tone-error{background:var(--danger-soft);color:var(--danger)}
+.docs-todo-chip.docs-tone-now{background:var(--warning-soft);color:var(--warning)}
+.docs-todo-chip.docs-tone-wait{background:var(--info-soft);color:var(--info)}
+.docs-todo-chip.docs-tone-ok{background:var(--success-soft);color:var(--success)}
+.docs-todo-line .docs-todo-none{color:var(--success);font-size:14px;font-weight:600}
+.fold-flat>.fold-body{padding:0}
+.fold-flat>.fold-body>.panel{margin:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+.fold-tab>.fold-body>.panel>.panel-heading:first-child>div:first-child{display:none}
+.fold-tab>.fold-body>.panel>.panel-heading:first-child:not(:has(>:nth-child(2))){display:none}
+.doc-compact-actions{flex-wrap:nowrap;white-space:nowrap}
+.operation-tab-panel:has(>.docs-tab-toolbar),.operation-tab-panel:has(>.docs-tab-toolbar) .docs-overview{gap:10px}
 
 /* Fields Nexus filled from the text of a document (202612130100), until an employee checks them. */
 .doc-autofill-mark { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--warning-soft); color: var(--warning); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }

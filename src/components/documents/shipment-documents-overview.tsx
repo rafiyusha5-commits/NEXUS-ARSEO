@@ -9,10 +9,12 @@ import { isOrderWorkbook } from "@/lib/shipments/order-workbook";
 import { supportedSource, tooLarge } from "@/lib/google/folder-reconciliation";
 import { kitRows, todoCards, type KitDocument, type KitRequirement } from "@/lib/documents/overview";
 import { isInternalTable, isOutsideReconciliation } from "@/lib/documents/reconcile";
+import { TabFold, type TabFoldState } from "./tab-fold";
 
 // The top of the «Документы» tab (2026-11-23): what to do now and the document set by stage. Display only — every
-// action stays in the blocks below; the cards only count and link to them.
-export async function ShipmentDocumentsOverview({ shipmentId }: { shipmentId: string }) {
+// action stays in the blocks below; the cards only count and link to them. Since 16.12.2026 «what to do» is one line of
+// short links and the set is a folded block (owner request: a compact tab).
+export async function ShipmentDocumentsOverview({ shipmentId, kitFold }: { shipmentId: string; kitFold?: TabFoldState }) {
   // The render's own client (requireUser is memoized per render): permissions the page already asked for are
   // answered without another round trip (src/lib/permissions.ts).
   const { supabase } = await requireUser();
@@ -85,21 +87,29 @@ export async function ShipmentDocumentsOverview({ shipmentId }: { shipmentId: st
   const ready = kit.flatMap(group => group.items).filter(item => item.tone === "ok").length;
   const total = kit.flatMap(group => group.items).filter(item => item.counted).length;
 
+  const tab = `/shipments/${shipmentId}?tab=documents#`;
+  const missingNow = kit.flatMap(group => group.items).filter(item => item.tone === "now").map(item => item.name);
+  const kitBlock = kit.length > 0 && <section className="panel docs-kit" aria-labelledby="docs-kit-title">
+    <div className="docs-kit-head"><h2 id="docs-kit-title">Комплект документов</h2><span>{total ? `Готово ${ready} из ${total}` : ""}{kit.some(group => group.items.some(item => item.tone === "later")) ? " · остальные понадобятся на следующих этапах" : ""}</span></div>
+    <div className="docs-kit-grid">{kit.map(group => <div className="docs-kit-group" key={group.stage}>
+      <span className="docs-kit-stage">{group.stage}</span>
+      {group.items.map(item => <div className={`docs-kit-item docs-tone-${item.tone}`} key={`${group.stage}-${item.name}`}><span>{item.name}</span><b>{item.state}</b></div>)}
+    </div>)}</div>
+  </section>;
+
   return <div className="docs-overview">
-    <section className="docs-todo" aria-labelledby="docs-todo-title">
-      <h2 id="docs-todo-title">Что сделать сейчас</h2>
-      {cards.length ? <div className="docs-todo-grid">{cards.map(card => <div className={`docs-todo-card docs-tone-${card.tone}`} key={card.key}>
-        <div className="docs-todo-head">{card.count !== null && <b>{card.count}</b>}<strong>{card.title}</strong></div>
-        <p>{card.hint}</p>
-        <Link className="primary button-link" href={card.href}>{card.action}</Link>
-      </div>)}</div> : <p className="docs-todo-none">Сейчас по документам делать ничего не нужно.</p>}
-    </section>
-    {kit.length > 0 && <section className="panel docs-kit" aria-labelledby="docs-kit-title">
-      <div className="docs-kit-head"><h2 id="docs-kit-title">Комплект документов</h2><span>{total ? `Готово ${ready} из ${total}` : ""}{kit.some(group => group.items.some(item => item.tone === "later")) ? " · остальные понадобятся на следующих этапах" : ""}</span></div>
-      <div className="docs-kit-grid">{kit.map(group => <div className="docs-kit-group" key={group.stage}>
-        <span className="docs-kit-stage">{group.stage}</span>
-        {group.items.map(item => <div className={`docs-kit-item docs-tone-${item.tone}`} key={`${group.stage}-${item.name}`}><span>{item.name}</span><b>{item.state}</b></div>)}
-      </div>)}</div>
-    </section>}
+    <nav className="docs-todo-line" aria-label="Что сделать сейчас">
+      <strong>Что сделать сейчас:</strong>
+      {cards.length ? cards.map(card => {
+        // A link to a block of this tab stays on the page: the block opens and the page scrolls to it.
+        const href = card.href.startsWith(tab) ? `#${card.href.slice(tab.length)}` : card.href;
+        const text = `${card.count !== null ? `${card.count} ` : ""}${card.title} — ${card.action.toLocaleLowerCase("ru")}`;
+        return href.startsWith("#") ? <a key={card.key} className={`docs-todo-chip docs-tone-${card.tone}`} href={href} title={card.hint}>{text}</a>
+          : <Link key={card.key} className={`docs-todo-chip docs-tone-${card.tone}`} href={href} title={card.hint}>{text}</Link>;
+      }) : <span className="docs-todo-none">по документам делать ничего не нужно</span>}
+    </nav>
+    {kitBlock && <TabFold fold={kitFold} id="shipdocs.kit" title="Комплект документов"
+      summary={`${total ? `готово ${ready} из ${total}` : "обязательных документов нет"}${missingNow.length ? ` · не хватает: ${missingNow.join(", ")}` : ""}`}
+      alert={missingNow.length ? <span className="doc-check-state doc-check-error">нужен сейчас: {missingNow.length}</span> : undefined}>{kitBlock}</TabFold>}
   </div>;
 }
