@@ -4,7 +4,7 @@ import {
   goodsSummary, invoiceCurrencyOf, invoiceLinesOf, lineKeyOf, matchInvoiceLine, planInvoiceGoods,
   type CatalogProduct, type InvoiceSource, type ShipmentLine,
 } from "../../src/lib/shipments/invoice-goods.ts";
-import { formNumber, parseInvoiceGoodsForm } from "../../src/lib/shipments/invoice-goods-form.ts";
+import { formNumber, missingOrders, parseInvoiceGoodsForm } from "../../src/lib/shipments/invoice-goods-form.ts";
 
 // Synthetic values only: no real products, articles, barcodes or companies.
 const P1 = "00000000-0000-4000-8000-0000000000a1", P2 = "00000000-0000-4000-8000-0000000000a2", P3 = "00000000-0000-4000-8000-0000000000a3";
@@ -129,7 +129,13 @@ describe("goods of a shipment from its invoice", () => {
     const twin = `add:${E1}:4`;
     for (const [key, value] of [["row", twin], [`kind:${twin}`, "add"], [`extraction:${twin}`, E1], [`product:${twin}`, P3], [`transport:${twin}`, ""], [`uom:${twin}`, "piece"], [`qty:${twin}`, "5"]]) form.append(key, value);
     assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /разным заказам/u);
+    // Every line with its own order and no default: nothing is missing; one without an order is named by its line.
+    form.set("order_default", ""); form.set(`order:${add}`, "AB-50");
+    assert.deepEqual(missingOrders(form), [{ key: twin, line: "4" }]);
+    assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /строки инвойса 4: выберите заказ в строке/u);
     form.set(`order:${twin}`, "CD-12");
+    assert.deepEqual(missingOrders(form), []);
+    form.set("order_default", "AB-50"); form.set(`order:${add}`, "");
     assert.deepEqual((parseInvoiceGoodsForm(form) as { changes: { order_code?: string | null }[] }).changes.map(change => change.order_code ?? "-"), ["AB-50", "-", "-", "CD-12"]);
     assert.equal(formNumber("1e5"), null);
     assert.equal(formNumber("-3"), null);

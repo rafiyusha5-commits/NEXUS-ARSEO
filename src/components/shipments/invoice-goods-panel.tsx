@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { Fold } from "@/components/fold";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
+import { InvoiceGoodsForm } from "@/components/shipments/invoice-goods-form";
 import { applyInvoiceGoodsAction, matchInvoiceLineAction } from "@/app/shipments/invoice-goods-actions";
 import { retryShipmentSourceOcrAction } from "@/app/shipments/source-document-actions";
 import { loadPermissions } from "@/lib/permissions";
@@ -87,7 +88,7 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
     <label className="document-quantity-input"><input name={`qty:${row.key}`} defaultValue={row.quantity} inputMode="decimal" aria-label="Количество"/>{UNIT[row.uom] ?? row.uom}</label>
     {canPrice && <label className="document-quantity-input"><input name={`price:${row.key}`} defaultValue={row.price ?? ""} inputMode="decimal" aria-label="Цена за единицу"/>{currencyCode(row.source.currency)}</label>}
     {row.kind === "add" && multiOrder && <select name={`order:${row.key}`} defaultValue="" aria-label="Заказ строки">
-      <option value="">как у всех</option>{orderCodes.map(code => <option key={code} value={code}>{code}</option>)}</select>}
+      <option value="">по умолчанию</option>{orderCodes.map(code => <option key={code} value={code}>{code}</option>)}</select>}
   </div>;
   const describe = (row: GoodsRow) => {
     switch (row.kind) {
@@ -111,13 +112,13 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
           <input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="document_id" value={invoice.documentId}/><input type="hidden" name="return_tab" value="items"/>
           <PendingSubmitButton className="ghost compact" pendingText="Читаем…">Прочитать строки</PendingSubmitButton></form>}
       </div>)}</div>}
-      {rows.length > 0 && <form action={applyInvoiceGoodsAction}>
+      {rows.length > 0 && <InvoiceGoodsForm action={applyInvoiceGoodsAction}>
         <input type="hidden" name="shipment_id" value={shipmentId}/>
         {canWrite && pending.length > 0 && <div className="invoice-goods-bar">
           <PendingSubmitButton className="primary compact" name="apply" value="*" pendingText="Записываем…">Подтвердить всё ({pending.length})</PendingSubmitButton>
-          {multiOrder && pending.some(row => row.kind === "add") && <label className="invoice-goods-order">Заказ для всех строк
-            <select name="order_default" defaultValue=""><option value="">выберите</option>{orderCodes.map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
-          <small>Строки «не найден» и «вручную» не меняются.{multiOrder ? " У строки, которая относится к другому заказу, выберите его в строке." : ""}</small></div>}
+          {multiOrder && pending.some(row => row.kind === "add") && <label className="invoice-goods-order">Заказ по умолчанию
+            <select name="order_default" defaultValue=""><option value="">не выбран</option>{orderCodes.map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+          <small>Строки «не найден» и «вручную» не меняются.{multiOrder ? " Заказ по умолчанию подставится в строки, где заказ не выбран. Если заказы разные, выберите их в строках, а этот можно не выбирать." : ""}</small></div>}
         {multiOrder && <input type="hidden" name="multi_order" value="1"/>}
         <div className="table-wrap"><table className="data-table invoice-goods-table">
           <thead><tr><th>Строка инвойса</th><th>Товар в Nexus</th><th>Кол-во{canPrice ? " · цена" : ""}</th><th>Что будет</th><th></th></tr></thead>
@@ -142,7 +143,7 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
             </tr>)}
           </Fragment>)}</tbody>
         </table></div>
-      </form>}
+      </InvoiceGoodsForm>}
       {/* A form may not sit inside another: each «Сопоставить» submits its own small form through the form attribute. */}
       {canWrite && rows.map(row => row.kind === "unknown" && <form key={row.key} id={matchFormId(row.key)} action={matchInvoiceLineAction} hidden>
         <input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="extraction_id" value={row.source.extractionId}/>

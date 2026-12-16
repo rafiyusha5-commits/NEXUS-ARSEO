@@ -1,7 +1,7 @@
 // The form of «Из инвойса» → the changes for apply_invoice_goods. Pure, so it is tested without a server.
 // Every actionable row lists its fields under its key («add:<extraction>:<line>», «update:<item>», «remove:<item>»);
 // the pressed button says which rows: one key, or «*» for every row of the form. In a shipment of several orders
-// (multi_order=1) every added line gets an order: its own choice, else the one chosen for all lines (order_default).
+// (multi_order=1) every added line gets an order: its own choice, else the default one chosen above (order_default).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNITS = new Set(["piece", "box", "layer", "pallet", "truck"]);
@@ -22,11 +22,32 @@ export function formNumber(raw: string) {
 }
 const id = (raw: string) => UUID.test(raw) ? raw : null;
 
-export function parseInvoiceGoodsForm(form: FormLike): { changes: InvoiceGoodsChange[] } | { error: string } {
+/** The rows the pressed button confirms: one key, or every listed row for «Подтвердить всё». */
+function pressedKeys(form: FormLike) {
   const pressed = value(form, "apply");
   const listed = form.getAll("row").map(String);
-  const keys = pressed === "*" ? listed : listed.includes(pressed) ? [pressed] : [];
+  return pressed === "*" ? listed : listed.includes(pressed) ? [pressed] : [];
+}
+
+/**
+ * In a shipment of several orders: the added lines that would go without an order (neither their own nor the default).
+ * The browser checks this before sending, so the choices made in the other rows are kept; the server checks it again.
+ */
+export function missingOrders(form: FormLike): { key: string; line: string }[] {
+  if (value(form, "multi_order") !== "1" || value(form, "order_default")) return [];
+  return pressedKeys(form).filter(key => value(form, `kind:${key}`) === "add" && !value(form, `order:${key}`))
+    .map(key => ({ key, line: key.split(":").at(-1) ?? "" }));
+}
+
+/** «Не выбран заказ у строк инвойса 5, 11…» — the same words in the browser and from the server. */
+export const missingOrdersMessage = (lines: readonly string[]) =>
+  `Не выбран заказ у ${lines.length > 1 ? "строк" : "строки"} инвойса ${lines.join(", ")}: выберите заказ в строке или заказ по умолчанию сверху`;
+
+export function parseInvoiceGoodsForm(form: FormLike): { changes: InvoiceGoodsChange[] } | { error: string } {
+  const keys = pressedKeys(form);
   if (!keys.length) return { error: "Нечего подтверждать: обновите страницу" };
+  const missing = missingOrders(form);
+  if (missing.length) return { error: missingOrdersMessage(missing.map(row => row.line)) };
   const changes: InvoiceGoodsChange[] = [];
   const orderDefault = value(form, "order_default");
   const needsOrder = value(form, "multi_order") === "1";
@@ -55,7 +76,7 @@ export function parseInvoiceGoodsForm(form: FormLike): { changes: InvoiceGoodsCh
       if (!product || (transport && !id(transport)) || !UNITS.has(uom)) return { error: "Обновите страницу и повторите" };
       const order = value(form, `order:${key}`) || orderDefault;
       if (order.length > 40) return { error: "Обновите страницу и повторите" };
-      if (needsOrder && !order) return { error: "В поставке несколько заказов: выберите заказ для всех строк сверху или у каждой добавляемой строки" };
+      if (needsOrder && !order) return { error: missingOrdersMessage([key.split(":").at(-1) ?? ""]) };
       // Two lines of one product in one vehicle are two orders (e.g. two clients): the same order would be one line.
       const place = `${product}|${transport}|${order}`;
       if (placed.has(place)) return { error: "Строки одного товара в одном автомобиле должны относиться к разным заказам: выберите заказ у каждой из них" };
