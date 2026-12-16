@@ -369,6 +369,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612130300_document_reader_ledger.sql" >/dev/null
 # Goods from the invoice (202612160500) grant their RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612160500_invoice_goods.sql" >/dev/null
+# Its line-by-line version (202612160600) replaces apply_invoice_goods again: re-applied after it. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612160600_invoice_goods_orders.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"

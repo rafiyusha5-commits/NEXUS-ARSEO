@@ -25,9 +25,11 @@ const num = (value: number | null | undefined) => value === null || value === un
 const matchFormId = (key: string) => `invoice-match-${key.replace(/[^a-z0-9-]/giu, "-")}`;
 const lineLabel = (line: InvoiceLine) => [line.sku, line.name].filter(Boolean).join(" · ");
 
-export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, shipmentCurrencyId, items, products, transports, editable, multiOrder = false }: {
+export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, shipmentCurrencyId, items, products, transports, editable, orderCodes = [] }: {
   supabase: Supabase; shipmentId: string; supplierId: string | null; shipmentCurrencyId: string | null;
-  items: InvoiceGoodsItem[]; products: InvoiceGoodsProduct[]; transports: { id: string; sequence_no: number }[]; editable: boolean; multiOrder?: boolean;
+  items: InvoiceGoodsItem[]; products: InvoiceGoodsProduct[]; transports: { id: string; sequence_no: number }[]; editable: boolean;
+  /** The orders of the shipment (its project code): with two or more, every added line gets one. */
+  orderCodes?: string[];
 }) {
   const permissions = await loadPermissions(supabase, ["shipments.update", "documents.view", "prices.purchase.view", "products.create",
     "source_documents.extract", "source_documents.review"] as const);
@@ -57,6 +59,7 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
   const manual: ManualMatch[] = (matches.data ?? []).map(row => ({ extractionId: row.extraction_id, lineNumber: row.line_number, lineKey: row.line_key, productId: row.product_id }));
   const rows = planInvoiceGoods({ invoices, products: catalog, items, matches: manual });
   const canWrite = editable && Boolean(permissions["shipments.update"]);
+  const multiOrder = orderCodes.length > 1;
   const pending = rows.filter(actionable);
   const unknown = rows.filter(row => row.kind === "unknown").length;
   const unread = invoices.filter(invoice => !invoice.lines.length);
@@ -83,10 +86,12 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
   const inputs = (row: Extract<GoodsRow, { kind: "add" | "update" }>) => <div className="invoice-goods-inputs">
     <label className="document-quantity-input"><input name={`qty:${row.key}`} defaultValue={row.quantity} inputMode="decimal" aria-label="Количество"/>{UNIT[row.uom] ?? row.uom}</label>
     {canPrice && <label className="document-quantity-input"><input name={`price:${row.key}`} defaultValue={row.price ?? ""} inputMode="decimal" aria-label="Цена за единицу"/>{currencyCode(row.source.currency)}</label>}
+    {row.kind === "add" && multiOrder && <select name={`order:${row.key}`} defaultValue="" aria-label="Заказ строки">
+      <option value="">как у всех</option>{orderCodes.map(code => <option key={code} value={code}>{code}</option>)}</select>}
   </div>;
   const describe = (row: GoodsRow) => {
     switch (row.kind) {
-      case "add": return <><strong>добавится</strong><small>найден по: {row.by}</small></>;
+      case "add": return <><strong>добавится</strong><small>найден по: {row.by}{row.several && multiOrder ? " · своя строка: укажите заказ" : ""}</small></>;
       case "update": return <><strong>изменится</strong><small>было {num(row.item.quantity)} {UNIT[row.item.uom] ?? row.item.uom}{canPrice ? ` · ${num(row.item.price)}` : ""} → станет {num(row.quantity)}{canPrice && row.price !== null ? ` · ${num(row.price)}` : ""}</small></>;
       case "same": return <><strong>совпадает</strong><small>найден по: {row.by}</small></>;
       case "remove": return <><strong>удалится</strong><small>нет в инвойсе</small></>;
@@ -110,7 +115,10 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
         <input type="hidden" name="shipment_id" value={shipmentId}/>
         {canWrite && pending.length > 0 && <div className="invoice-goods-bar">
           <PendingSubmitButton className="primary compact" name="apply" value="*" pendingText="Записываем…">Подтвердить всё ({pending.length})</PendingSubmitButton>
-          <small>Строки «не найден» и «вручную» не меняются.{multiOrder ? " В поставке несколько заказов: у добавленных строк выберите заказ в списке позиций ниже." : ""}</small></div>}
+          {multiOrder && pending.some(row => row.kind === "add") && <label className="invoice-goods-order">Заказ для всех строк
+            <select name="order_default" defaultValue=""><option value="">выберите</option>{orderCodes.map(code => <option key={code} value={code}>{code}</option>)}</select></label>}
+          <small>Строки «не найден» и «вручную» не меняются.{multiOrder ? " У строки, которая относится к другому заказу, выберите его в строке." : ""}</small></div>}
+        {multiOrder && <input type="hidden" name="multi_order" value="1"/>}
         <div className="table-wrap"><table className="data-table invoice-goods-table">
           <thead><tr><th>Строка инвойса</th><th>Товар в Nexus</th><th>Кол-во{canPrice ? " · цена" : ""}</th><th>Что будет</th><th></th></tr></thead>
           <tbody>{scopes.map(scope => <Fragment key={scope ?? "-"}>

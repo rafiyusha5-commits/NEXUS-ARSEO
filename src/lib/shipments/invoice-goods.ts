@@ -30,7 +30,8 @@ export type ManualMatch = { extractionId: string; lineNumber: number; lineKey: s
 
 type Base = { key: string; transportId: string | null };
 export type GoodsRow =
-  | Base & { kind: "add"; source: InvoiceSource; lines: InvoiceLine[]; productId: string; by: string; quantity: number; uom: string; price: number | null }
+  /** several: one of several lines of this product in the invoice — each stays its own line (owner 16.12.2026), with its order. */
+  | Base & { kind: "add"; source: InvoiceSource; lines: InvoiceLine[]; productId: string; by: string; quantity: number; uom: string; price: number | null; several: boolean }
   | Base & { kind: "update"; source: InvoiceSource; lines: InvoiceLine[]; productId: string; by: string; quantity: number; uom: string; price: number | null; item: ShipmentLine }
   | Base & { kind: "same"; source: InvoiceSource; lines: InvoiceLine[]; productId: string; by: string; item: ShipmentLine }
   | Base & { kind: "remove"; item: ShipmentLine }
@@ -114,7 +115,8 @@ const UNIT_NAMES: Record<string, string> = { piece: "штуки", box: "коро
 
 /**
  * What confirming the invoices would do with the shipment's lines. An invoice of a vehicle speaks about that vehicle's
- * cargo; an invoice without a vehicle about the rest of the shipment. Several invoices of one scope are added up.
+ * cargo; an invoice without a vehicle about the rest of the shipment. Every invoice line is its own line of the shipment:
+ * two lines of one product are not added up (owner 16.12.2026: they go to different clients, each with its order).
  * A line the shipment has but the invoices do not is removed — only once every invoice line of that scope is matched,
  * so a line that only failed to match is never removed by «Подтвердить всё».
  */
@@ -129,7 +131,7 @@ export function planInvoiceGoods(input: {
   for (const transportId of scopes) {
     const scopeKey = transportId ?? "-";
     const items = input.items.filter(item => transportId ? item.transportId === transportId : !item.transportId || !ownTrucks.has(item.transportId));
-    const groups = new Map<string, { source: InvoiceSource; by: string; lines: InvoiceLine[] }>();
+    const groups = new Map<string, { source: InvoiceSource; by: string; line: InvoiceLine }[]>();
     let unmatched = 0;
     for (const source of invoices.filter(invoice => invoice.transportId === transportId)) {
       for (const line of source.lines) {
@@ -142,24 +144,36 @@ export function planInvoiceGoods(input: {
           rows.push({ kind: "unknown", key: `line:${source.extractionId}:${line.number}`, transportId, reason: match.reason, source, line, lineKey });
           continue;
         }
-        const group = groups.get(match.id) ?? { source, by: match.by, lines: [] };
-        group.lines.push(line);
-        groups.set(match.id, group);
+        groups.set(match.id, [...(groups.get(match.id) ?? []), { source, by: match.by, line }]);
       }
     }
-    for (const [productId, { source, by, lines }] of groups) {
-      const units = new Set(lines.map(line => invoiceUnit(line.unit)));
-      const uom = units.size === 1 ? [...units][0] : null;
+    for (const [productId, entries] of groups) {
+      const lines = entries.map(entry => entry.line);
+      const { source, by } = entries[0];
       const own = items.filter(item => item.productId === productId);
-      const quantity = lines.reduce((sum, line) => sum + (line.quantity ?? 0), 0);
-      const locked = (reason: string, item?: ShipmentLine): GoodsRow => ({ kind: "locked", key: `locked:${scopeKey}:${productId}`, transportId, reason, source, lines, productId, item, quantity });
-      if (!uom) { rows.push(locked(units.size > 1 ? "строки товара в разных единицах: внесите вручную" : `единица «${lines[0].unit}» не подходит для поставки: внесите вручную`)); continue; }
-      // One price: the same in every line, else the average of the line totals.
-      const prices = lines.map(line => line.price);
-      const amounts = lines.map(line => line.amount);
-      const price = prices.every(value => value !== null && same(value, prices[0])) ? prices[0]
-        : amounts.every(value => value !== null) ? round(amounts.reduce((sum, value) => sum + value!, 0) / quantity, 4) : null;
-      if (!own.length) { rows.push({ kind: "add", key: `add:${scopeKey}:${productId}`, transportId, source, lines, productId, by, quantity, uom, price }); continue; }
+      const units = lines.map(line => invoiceUnit(line.unit));
+      const total = lines.reduce((sum, line) => sum + (line.quantity ?? 0), 0);
+      const locked = (reason: string, item?: ShipmentLine): GoodsRow => ({ kind: "locked", key: `locked:${scopeKey}:${productId}`, transportId, reason, source, lines, productId, item, quantity: total });
+      const unknownUnit = lines.find((_, index) => !units[index]);
+      if (unknownUnit) { rows.push(locked(`единица «${unknownUnit.unit}» не подходит для поставки: внесите вручную`)); continue; }
+      const add = (index: number, several: boolean): GoodsRow => ({ kind: "add", key: `add:${entries[index].source.extractionId}:${lines[index].number}`, transportId,
+        source: entries[index].source, lines: [lines[index]], productId, by: entries[index].by, quantity: lines[index].quantity!, uom: units[index]!, price: lines[index].price, several });
+      if (entries.length > 1) {
+        if (!own.length) { entries.forEach((_, index) => rows.push(add(index, true))); continue; }
+        // Already added line by line: each line has its own line in the shipment with the same quantity (and price).
+        const byQuantity = (a: number, b: number) => a - b;
+        const wanted = lines.map((line, index) => ({ line, index })).sort((a, b) => byQuantity(a.line.quantity!, b.line.quantity!));
+        const have = [...own].sort((a, b) => byQuantity(a.quantity, b.quantity));
+        if (have.length === wanted.length && wanted.every(({ line, index }, at) => same(have[at].quantity, line.quantity)
+          && have[at].uom === units[index] && (line.price === null || same(have[at].price, line.price)))) {
+          wanted.forEach(({ index }, at) => rows.push({ kind: "same", key: `same:${have[at].id}`, transportId, source: entries[index].source, lines: [lines[index]], productId, by: entries[index].by, item: have[at] }));
+          continue;
+        }
+        rows.push(locked("товар в нескольких строках инвойса и поставки: сверьте и измените вручную"));
+        continue;
+      }
+      const [line] = lines, uom = units[0]!, quantity = line.quantity!, price = line.price;
+      if (!own.length) { rows.push(add(0, false)); continue; }
       if (own.length > 1) { rows.push(locked("товар разбит на несколько строк (по автомобилям или заказам): измените вручную")); continue; }
       const [item] = own;
       // Without a price in the invoice (or without the right to see prices: the caller drops them) the price is not compared.

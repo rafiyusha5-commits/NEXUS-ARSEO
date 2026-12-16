@@ -55,7 +55,7 @@ describe("goods of a shipment from its invoice", () => {
       line(3, { ean: "4600000000031", quantity: 5, price: 2 }),
     ])], items: [item("i1", P1, 200, { price: 1.1 }), item("i2", P2, 10), item("i9", "00000000-0000-4000-8000-0000000000a9", 50)] });
     assert.deepEqual(rows.map(row => [row.kind, row.key]), [
-      ["update", "update:i1"], ["same", "same:i2"], ["add", `add:-:${P3}`], ["remove", "remove:i9"],
+      ["update", "update:i1"], ["same", "same:i2"], ["add", `add:${E1}:3`], ["remove", "remove:i9"],
     ]);
     assert.match(goodsSummary(rows), /^строк инвойса 3 · совпадает 1 · добавится 1 · изменится 1 · удалится 1$/u);
   });
@@ -89,16 +89,24 @@ describe("goods of a shipment from its invoice", () => {
     assert.deepEqual(split.map(row => row.kind), ["locked"]);
   });
 
-  it("adds up the lines of one product and leaves an invoice without lines alone", () => {
-    const rows = planInvoiceGoods({ products, invoices: [invoice([line(1, { sku: "F-100", quantity: 10, price: 1, amount: 10 }), line(2, { sku: "F-100", quantity: 30, price: 2, amount: 60 })]), invoice([], null, E2)], items: [] });
-    assert.equal(rows.length, 1);
-    assert.deepEqual(rows[0].kind === "add" && [rows[0].quantity, rows[0].price], [40, 1.75]);
+  it("keeps every line of one product as its own line (they go to different orders) and leaves an invoice without lines alone", () => {
+    const twice = [line(2, { sku: "F-100", quantity: 7105, price: 1, amount: 7105 }), line(7, { sku: "F-100", quantity: 7105, price: 1, amount: 7105 }), line(9, { sku: "F-100", quantity: 30, price: 2, amount: 60, unit: "sztuka" })];
+    const rows = planInvoiceGoods({ products, invoices: [invoice(twice), invoice([], null, E2)], items: [] });
+    assert.deepEqual(rows.map(row => row.kind === "add" && [row.key, row.quantity, row.price, row.uom, row.several]), [
+      [`add:${E1}:2`, 7105, 1, "piece", true], [`add:${E1}:7`, 7105, 1, "piece", true], [`add:${E1}:9`, 30, 2, "piece", true]]);
+    // Once added line by line, the same invoice shows them as the same; another count is left to a person.
+    const added = [item("j1", P1, 7105), item("j2", P1, 30, { price: 2 }), item("j3", P1, 7105)];
+    assert.deepEqual(planInvoiceGoods({ products, invoices: [invoice(twice)], items: added }).map(row => [row.kind, row.key]),
+      [["same", "same:j2"], ["same", "same:j1"], ["same", "same:j3"]]);
+    const changed = planInvoiceGoods({ products, invoices: [invoice(twice)], items: [item("j1", P1, 7105), item("j3", P1, 7000)] });
+    assert.deepEqual(changed.map(row => row.kind), ["locked"]);
+    assert.match((changed[0] as { reason: string }).reason, /нескольких строках/u);
     assert.deepEqual(planInvoiceGoods({ products, invoices: [invoice([])], items: [item("i", P1, 1)] }), [], "an unread invoice removes nothing");
   });
 
   it("turns the pressed row, or all of them, into checked changes", () => {
     const form = new FormData();
-    const add = `add:-:${P3}`, update = "update:00000000-0000-4000-8000-0000000000d1", remove = "remove:00000000-0000-4000-8000-0000000000d2";
+    const add = `add:${E1}:3`, update = "update:00000000-0000-4000-8000-0000000000d1", remove = "remove:00000000-0000-4000-8000-0000000000d2";
     for (const [key, value] of [["row", add], [`kind:${add}`, "add"], [`extraction:${add}`, E1], [`product:${add}`, P3], [`transport:${add}`, ""], [`uom:${add}`, "piece"], [`qty:${add}`, "1 250,5"], [`price:${add}`, "2,40"], [`currency:${add}`, ""],
       ["row", update], [`kind:${update}`, "update"], [`extraction:${update}`, E1], [`item:${update}`, update.slice(7)], [`seen_quantity:${update}`, "200"], [`seen_price:${update}`, ""], [`qty:${update}`, "240"], [`price:${update}`, ""],
       ["row", remove], [`kind:${remove}`, "remove"], [`item:${remove}`, remove.slice(7)], [`seen_quantity:${remove}`, "50"]]) form.append(key, value);
@@ -106,13 +114,23 @@ describe("goods of a shipment from its invoice", () => {
     const all = parseInvoiceGoodsForm(form);
     assert.ok("changes" in all);
     assert.deepEqual(all.changes.map(change => change.kind), ["add", "update", "remove"]);
-    assert.deepEqual(all.changes[0], { kind: "add", extraction_id: E1, product_id: P3, transport_id: null, uom: "piece", quantity: 1250.5, price: 2.4, currency_id: null });
+    assert.deepEqual(all.changes[0], { kind: "add", extraction_id: E1, product_id: P3, transport_id: null, order_code: null, uom: "piece", quantity: 1250.5, price: 2.4, currency_id: null });
     form.set("apply", remove);
     assert.deepEqual("changes" in parseInvoiceGoodsForm(form) && parseInvoiceGoodsForm(form), { changes: [{ kind: "remove", item_id: remove.slice(7), seen_quantity: 50 }] });
     form.set("apply", "remove:not-listed");
     assert.ok("error" in parseInvoiceGoodsForm(form));
     form.set("apply", add); form.set(`qty:${add}`, "0");
     assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /больше нуля/u);
+    // A shipment of several orders: the order of the line, else the one for all lines; two lines of a product need two orders.
+    form.set("apply", "*"); form.set(`qty:${add}`, "10"); form.set("multi_order", "1");
+    assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /выберите заказ/u);
+    form.set("order_default", "AB-50");
+    assert.equal((parseInvoiceGoodsForm(form) as { changes: { order_code?: string | null }[] }).changes[0].order_code, "AB-50");
+    const twin = `add:${E1}:4`;
+    for (const [key, value] of [["row", twin], [`kind:${twin}`, "add"], [`extraction:${twin}`, E1], [`product:${twin}`, P3], [`transport:${twin}`, ""], [`uom:${twin}`, "piece"], [`qty:${twin}`, "5"]]) form.append(key, value);
+    assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /разным заказам/u);
+    form.set(`order:${twin}`, "CD-12");
+    assert.deepEqual((parseInvoiceGoodsForm(form) as { changes: { order_code?: string | null }[] }).changes.map(change => change.order_code ?? "-"), ["AB-50", "-", "-", "CD-12"]);
     assert.equal(formNumber("1e5"), null);
     assert.equal(formNumber("-3"), null);
   });
