@@ -69,7 +69,7 @@ export function createSupabaseSpeechLedger(serverClient: SupabaseClient): Speech
 /**
  * Accounting of Claude's reading of shipment documents (agent_reserve_document, 202612130300), with the server key like
  * the ledgers above, for the employee who started the reading. Each model call is a run of kind 'document': it spends
- * money from the monthly budget only and never takes or returns a question of the day.
+ * money from the readings' own monthly budget only (202612160200) and never takes or returns a question of the day.
  */
 export function createSupabaseDocumentLedger(serverClient: SupabaseClient, userId: string): ReaderLedger {
   return {
