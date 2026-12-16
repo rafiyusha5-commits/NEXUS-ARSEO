@@ -247,7 +247,7 @@ describe("Claude reader of shipment documents", () => {
 
   it("sends nothing when the budget refuses, with a clear Russian message", async () => {
     const seen: Seen[] = [];
-    for (const [code, pattern] of [["AGENT_MONTHLY_BUDGET", /бюджет ИИ исчерпан/u], ["AGENT_FORBIDDEN", /Нет права/u], ["AGENT_DOCUMENT_LIMIT", /Дневной лимит/u],
+    for (const [code, pattern] of [["AGENT_MONTHLY_BUDGET", /бюджет на чтение документов исчерпан/u], ["AGENT_FORBIDDEN", /Нет права/u], ["AGENT_DOCUMENT_LIMIT", /Дневной лимит/u],
       ["AGENT_RUN_BUDGET_EXCEEDED", /разделите его/u], ["DOCUMENT_READER_NOT_READY", /ещё не включён/u], ["AGENT_LEDGER_ERROR", /учёт ИИ/u]] as const) {
       const error = await reader([reply(answer)], seen, fakeLedger({ refuse: code }).ledger).recognize(pdf, { signal }).catch(caught => caught as OcrError);
       assert.ok(error instanceof OcrError);

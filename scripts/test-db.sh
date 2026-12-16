@@ -367,6 +367,10 @@ echo "re-applying document migrations (idempotency check)"
 # Claude reading shipment documents (202612130300) replaces agent_finish_run of 202609275400 and 202612050600 re-applied
 # above and grants its reserve after the hardening. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612130300_document_reader_ledger.sql" >/dev/null
+# Separate budgets of the assistant and of the readings (202612160200) replace agent_reserve_run of 202609275200,
+# agent_reserve_speech of 202612050600 and agent_reserve_document and agent_finish_run of 202612130300 re-applied above.
+# Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612160200_document_reader_budget.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
