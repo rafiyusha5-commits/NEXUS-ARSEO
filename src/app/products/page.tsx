@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ProductSearchFieldSelect } from "@/components/product-search-field-select";
 import { requirePageUser } from "@/lib/auth/access";
 import { PRODUCT_CATEGORIES } from "@/lib/products/categories";
+import { productPrefill } from "@/lib/products/prefill";
 import { matchesProductSearch, PRODUCT_SEARCH_FIELDS, type ProductSearchField } from "@/lib/products/search";
 import Link from "next/link";
 import { createProduct } from "./actions";
@@ -28,7 +29,7 @@ function unique(values: (string | null | undefined)[]) {
   return [...new Set(values.filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b, "ru"));
 }
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{error?:string;success?:string;q?:string;search_by?:string;manufacturer?:string;supplier?:string;brand?:string;category?:string}> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{error?:string;success?:string;q?:string;search_by?:string;manufacturer?:string;supplier?:string;brand?:string;category?:string;name_ru?:string;supplier_sku?:string;gtin?:string;manufacturer_id?:string;return_shipment?:string}> }) {
   const { profile, roles, supabase } = await requirePageUser();
   const params = await searchParams;
   // Factories and suppliers are the same list (counterparties with the manufacturer role): read once.
@@ -37,6 +38,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     selectAll((from,to)=>supabase.from("counterparties").select("id, legal_name").contains("roles", ["manufacturer"]).eq("status","active").order("legal_name").order("id").range(from,to)),
   ]);
   const suppliers = manufacturers;
+  const prefill = productPrefill(params, (manufacturers ?? []).map(m=>m.id));
   const products = ((data ?? []) as ProductRow[]).sort((a,b) => {
     const ma=manufacturerOf(a)?.legal_name ?? ""; const mb=manufacturerOf(b)?.legal_name ?? "";
     return ma.localeCompare(mb,"ru") || (a.brand??"").localeCompare(b.brand??"","ru") || a.category.localeCompare(b.category,"ru") || (a.name.ru??"").localeCompare(b.name.ru??"","ru");
@@ -78,13 +80,15 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </form>
       </section>
 
-      <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Новая карточка</p><h2>Добавить товар</h2></div></div>
+      <section className="panel admin-section" id="new-product"><div className="panel-heading"><div><p className="eyebrow">Новая карточка</p><h2>Добавить товар</h2></div></div>
+        {prefill.returnShipment && <p className="form-help">Строка из инвойса поставки. После создания вернём вас к товарам поставки.</p>}
         <form action={createProduct} className="reference-form product-form">
-          <label>Внутренний артикул<input name="internal_sku" required /></label><label>Название RU<input name="name_ru" required /></label>
+          {prefill.returnShipment && <input type="hidden" name="return_shipment" value={prefill.returnShipment} />}
+          <label>Внутренний артикул<input name="internal_sku" required /></label><label>Название RU<input name="name_ru" required defaultValue={prefill.nameRu} /></label>
           <label>Название EN<input name="name_en" /></label><label>Название KZ<input name="name_kk" /></label>
-          <label>Завод-поставщик<select name="manufacturer_id" required defaultValue=""><option value="" disabled>Выберите</option>{(manufacturers ?? []).map(m=><option value={m.id} key={m.id}>{m.legal_name}</option>)}</select></label>
+          <label>Завод-поставщик<select name="manufacturer_id" required defaultValue={prefill.manufacturerId}><option value="" disabled>Выберите</option>{(manufacturers ?? []).map(m=><option value={m.id} key={m.id}>{m.legal_name}</option>)}</select></label>
           <label>Бренд<input name="brand" /></label><label>Категория<select name="category" required defaultValue=""><option value="" disabled>Выберите</option>{PRODUCT_CATEGORIES.map(value=><option key={value}>{value}</option>)}</select></label>
-          <label>Артикул поставщика<input name="supplier_sku" /></label><label>GTIN<input name="gtin" /></label>
+          <label>Артикул поставщика<input name="supplier_sku" defaultValue={prefill.supplierSku} /></label><label>GTIN<input name="gtin" defaultValue={prefill.gtin} /></label>
           <label>ШК единицы<input name="unit_barcode" /></label><label>ШК короба<input name="box_barcode" /></label><label>ТН ВЭД<input name="hs_code" /></label>
           <label>Срок годности, дней<input name="shelf_life_days" type="number" min="1" /></label><label>Страна происхождения<input name="country_of_origin" maxLength={2} placeholder="FI" /></label>
           <label className="check-label"><input name="requires_sticker" type="checkbox" /> Нужна стикеровка</label><label className="check-label"><input name="requires_marking" type="checkbox" /> Нужен Честный знак</label>

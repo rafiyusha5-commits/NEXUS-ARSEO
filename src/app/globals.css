@@ -980,3 +980,27 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .doc-autofill-mark { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--warning-soft); color: var(--warning); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .doc-autofill-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .doc-autofill-notice form { margin: 0; }
+/* «Товары из инвойса» on the «Товары» tab: one compact table, the status word coloured, actions on the right. */
+.invoice-goods{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.invoice-goods>.form-help{margin:0}
+.invoice-goods-unread{display:grid;gap:6px}
+.invoice-goods-unread .shipment-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.invoice-goods-unread .shipment-row small{display:block;color:var(--muted);font-size:12px}
+.invoice-goods-unread form,.invoice-goods>form{margin:0}
+.invoice-goods-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+.invoice-goods-bar small{color:var(--muted);font-size:12px}
+.invoice-goods-table td{vertical-align:top}
+.invoice-goods-table td:first-child{min-width:190px}
+.invoice-goods-table td small{display:block;font-size:11px;line-height:1.4}
+.invoice-goods-table td:last-child{text-align:right;white-space:nowrap}
+.invoice-goods-scope th{padding-top:12px;color:var(--muted);font-size:12px;text-align:left}
+.invoice-goods-add td:nth-child(4) strong{color:var(--success)}
+.invoice-goods-update td:nth-child(4) strong{color:var(--info)}
+.invoice-goods-remove td:nth-child(4) strong{color:var(--danger)}
+.invoice-goods-unknown td:nth-child(4) strong,.invoice-goods-locked td:nth-child(4) strong{color:var(--warning)}
+.invoice-goods-same td{color:var(--muted)}
+.invoice-goods-match,.invoice-goods-inputs{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.invoice-goods-match select{width:220px;max-width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
+.invoice-goods-match select:focus{outline:3px solid var(--focus-ring)}
+.invoice-goods-inputs{flex-wrap:nowrap}
+.invoice-goods-inputs .document-quantity-input input{width:76px;min-height:32px;padding:5px 8px}

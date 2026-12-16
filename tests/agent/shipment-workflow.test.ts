@@ -19,6 +19,9 @@ test("native redirects remain native; workflow destination is closed and anchore
   const f = new FormData();
   f.set("return_to", "https://evil.example");
   assert.equal(documentActionReturn(f, id, "success", "done"), `/shipments/${id}?tab=documents&success=done#drive-folder`);
+  const items = new FormData(); items.set("return_tab", "items");
+  assert.equal(documentActionReturn(items, id, "success", "done", true), `/shipments/${id}?tab=items&success=done#invoice-goods`, "«Прочитать строки» of the goods tab");
+  assert.equal(documentActionReturn(items, id, "success", "done"), `/shipments/${id}?tab=documents&success=done#drive-folder`, "only a recognition returns there");
   assert.equal(documentActionReturn(f, id, "success", "done", "check"), `/shipments/${id}?tab=documents&check_success=done#document-check`);
   f.set("assistant_workflow", "1");
   assert.equal(documentActionReturn(f, id, "error", "check", true), `/assistant/shipments/${id}?step=review&source_error=check#source-documents`);

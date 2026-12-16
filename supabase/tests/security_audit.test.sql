@@ -141,6 +141,7 @@ select 'authenticated', unnest(array[
   'public.link_bank_line_to_payment', 'public.ignore_bank_outgoing_line', 'public.reset_bank_outgoing_line',
   'public.record_shipment_document_split',
   'public.set_shipment_item_order',
+  'public.match_invoice_line', 'public.apply_invoice_goods',
   'private.drive_gateway_allowed', 'private.barcode_key', 'private.can_access_counterparty', 'private.can_access_counterparty_record',
   'private.can_write_shipments', 'private.document_is_active', 'private.has_active_deny', 'private.bank_outgoing_line_visible',
   'private.has_permission', 'private.is_employee', 'private.is_own_new_document', 'private.is_own_new_template',

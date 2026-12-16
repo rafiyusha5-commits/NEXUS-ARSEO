@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { publicErrorMessage } from "@/lib/errors/public-message";
 import { PRODUCT_CATEGORIES } from "@/lib/products/categories";
+import { productCreatedTarget, productErrorTarget } from "@/lib/products/prefill";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const identifierTypes = new Set(["supplier_sku", "gtin", "unit_barcode", "box_barcode"]);
@@ -18,7 +19,7 @@ export async function createProduct(formData: FormData) {
   const nameRu = String(formData.get("name_ru") ?? "").trim();
   const manufacturerId = String(formData.get("manufacturer_id") ?? "");
   const category = String(formData.get("category") ?? "");
-  if (!sku || !nameRu || !uuidPattern.test(manufacturerId) || !PRODUCT_CATEGORIES.includes(category as (typeof PRODUCT_CATEGORIES)[number])) redirect("/products?error=" + encodeURIComponent("Заполните артикул, название, завод-поставщик и категорию."));
+  if (!sku || !nameRu || !uuidPattern.test(manufacturerId) || !PRODUCT_CATEGORIES.includes(category as (typeof PRODUCT_CATEGORIES)[number])) redirect(productErrorTarget(formData, "Заполните артикул, название, завод-поставщик и категорию."));
 
   const { data: product, error } = await supabase.from("products").insert({
     internal_sku: sku,
@@ -34,7 +35,7 @@ export async function createProduct(formData: FormData) {
     requires_sticker: formData.get("requires_sticker") === "on",
     status: "active",
   }).select("id").single();
-  if (error || !product) redirect("/products?error=" + encodeURIComponent(publicErrorMessage(error,"Товар не создан.")));
+  if (error || !product) redirect(productErrorTarget(formData, publicErrorMessage(error,"Товар не создан.")));
 
   const identifiers = [
     { type: "supplier_sku", value: String(formData.get("supplier_sku") ?? "").trim(), counterparty_id: manufacturerId },
@@ -47,7 +48,7 @@ export async function createProduct(formData: FormData) {
     if (identifierError) redirect("/products?error=" + encodeURIComponent(publicErrorMessage(identifierError,"Товар создан, но идентификаторы требуют проверки.")));
   }
   revalidatePath("/products");
-  redirect("/products?success=" + encodeURIComponent("Карточка товара создана."));
+  redirect(productCreatedTarget(formData, "Карточка товара создана."));
 }
 
 export async function addProductIdentifier(formData: FormData) {
