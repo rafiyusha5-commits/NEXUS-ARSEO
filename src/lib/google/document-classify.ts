@@ -11,7 +11,9 @@ const normalize = (value: string) => value.normalize("NFKC").toLocaleLowerCase("
 const NAME_RULES: { code: string; reason: string; pattern: RegExp }[] = [
   { code: "transport_order", reason: "в имени «договор-заявка»", pattern: /договор[\s-]*заявк|заявк[аи]?\s+на\s+перевоз|transport\s*order/ },
   { code: "cmr", reason: "в имени «CMR»", pattern: /(?<![\p{L}])(cmr|смр)(?![\p{L}])/u },
-  { code: "certificate", reason: "в имени сертификат или декларация о соответствии", pattern: /сертификат|certificate|декларац\p{L}*\s+о\s+соответстви|(?<![\p{L}])(еаэс|eac)(?![\p{L}])/u },
+  // «ДС» in a file name is a declaration of conformity (owner, 16.12.2026), not a supplementary agreement.
+  { code: "conformity_declaration", reason: "в имени «ДС» или декларация о соответствии", pattern: /(?<![\p{L}])дс(?![\p{L}])|декларац\p{L}*\s+о\s+соответстви|declaration\s+of\s+conformity/u },
+  { code: "certificate", reason: "в имени сертификат", pattern: /сертификат|certificate|(?<![\p{L}])(еаэс|eac)(?![\p{L}])/u },
   { code: "customs_declaration", reason: "в имени «ДТ» или декларация", pattern: /(?<![\p{L}])(дт|гтд)(?![\p{L}])|декларац|declaration/u },
   { code: "packing_list", reason: "в имени упаковочный лист", pattern: /упаковочн|packing/ },
   { code: "specification", reason: "в имени спецификация", pattern: /специфик|specification/ },
