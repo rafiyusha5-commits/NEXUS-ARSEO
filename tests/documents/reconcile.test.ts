@@ -163,6 +163,7 @@ describe("shipment reconciliation", () => {
 
   it("keeps sticker layouts and label photos out of the comparison", () => {
     assert.ok(isOutsideReconciliation("sticker_layout"));
-    for (const code of ["invoice", "cmr", "packing_list", "other", "marking_codes_file", "", null, undefined]) assert.ok(!isOutsideReconciliation(code), String(code));
+    assert.ok(isOutsideReconciliation("conformity_declaration"));
+    for (const code of ["invoice", "cmr", "packing_list", "other", "marking_codes_file", "certificate", "", null, undefined]) assert.ok(!isOutsideReconciliation(code), String(code));
   });
 });

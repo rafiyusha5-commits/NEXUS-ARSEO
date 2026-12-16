@@ -14,7 +14,8 @@ describe("suggested document type of a Drive file", () => {
     assert.equal(code("Закуп / Спецификация 3.pdf"), "specification");
     assert.equal(code("Растаможка / ДТ 10228010.pdf"), "customs_declaration");
     assert.equal(code("Закуп / Сертификат соответствия.pdf"), "certificate");
-    assert.equal(code("Закуп / Декларация о соответствии ЕАЭС.pdf"), "certificate");
+    assert.equal(code("Закуп / Декларация о соответствии ЕАЭС.pdf"), "conformity_declaration");
+    assert.equal(code("Закуп / Сертификат ЕАЭС.pdf"), "certificate");
     assert.equal(code("Контракт поставки.pdf"), "supplier_contract");
     assert.equal(code("Гарантийное письмо.docx"), "guarantee_letter");
     assert.equal(code("СНТ_45.pdf"), "snt");
@@ -24,6 +25,13 @@ describe("suggested document type of a Drive file", () => {
     assert.equal(code("Растаможка / Результат растаможки / скан 001.pdf"), "customs_declaration");
     assert.equal(code("Растаможка / ЧЗ / 4600000000001.csv"), "marking_codes_file");
     assert.equal(code("Стикеры / товар 1.pdf"), "sticker_layout");
+  });
+
+  it("takes «ДС» for a declaration of conformity, also in the «Стикеры» folder", () => {
+    assert.equal(code("Стикеры / ДС конфеты (2).pdf"), "conformity_declaration");
+    assert.equal(code("Стикеры / ДС_батончики.docx"), "conformity_declaration");
+    assert.equal(code("Закуп / ДС-шоколад.pdf"), "conformity_declaration");
+    assert.equal(code("Стикеры / Sticker 4000 ДСП.docx"), "sticker_layout");
   });
 
   it("suggests nothing it cannot tell", () => {

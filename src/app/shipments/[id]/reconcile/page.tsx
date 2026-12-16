@@ -128,8 +128,8 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
       {internal.length > 0 && <><h3>Внутренние таблицы · {internal.length}</h3>
         <p className="form-help">План-факт, самоинспекция, расчёты для растаможки и другие таблицы. Хранятся в поставке, в сверку не входят и не считаются «непрочитанными».</p>
         <div className="reconcile-chips">{internal.map(item => <span key={item.id} className="reconcile-chip reconcile-chip-muted">{item.title}</span>)}</div></>}
-      {stickers.length > 0 && <><h3>Стикеры и фото маркировки · {stickers.length}</h3>
-        <p className="form-help">Макеты стикеров и фото коробок и этикеток. Хранятся в поставке, в сверку не входят и не распознаются.</p>
+      {stickers.length > 0 && <><h3>Не участвуют в сверке · {stickers.length}</h3>
+        <p className="form-help">Макеты стикеров, фото коробок и этикеток, декларации о соответствии. Хранятся в поставке, в сверку не входят и не распознаются.</p>
         <div className="reconcile-chips">{stickers.map(item => <span key={item.id} className="reconcile-chip reconcile-chip-muted">{item.title}</span>)}</div></>}
     </section>
   </>, `Поставка ${shipment.number} · Документы`);

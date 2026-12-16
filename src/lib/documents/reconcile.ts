@@ -209,10 +209,10 @@ export function isInternalTable(source: { status: string; kind: string; mimeType
   return source.status === "failed" && source.kind === "other" && /spreadsheet|ms-excel|text\/csv/i.test(source.mimeType ?? "");
 }
 
-/** Document types that never take part in the comparison: sticker layouts and the photos of boxes and labels filed with
- * them carry no requisites of the shipment (owner decision 16.12.2026). They stay with the shipment, are not read and
- * are not «unread documents». */
-const OUTSIDE_RECONCILIATION = new Set(["sticker_layout"]);
+/** Document types that never take part in the comparison (owner decisions 16.12.2026): sticker layouts with the photos
+ * of boxes and labels filed with them, and declarations of conformity, carry no requisites of the shipment. They stay
+ * with the shipment, are not read and are not «unread documents». */
+const OUTSIDE_RECONCILIATION = new Set(["sticker_layout", "conformity_declaration"]);
 export function isOutsideReconciliation(typeCode: string | null | undefined) {
   return OUTSIDE_RECONCILIATION.has(typeCode ?? "");
 }
