@@ -4,7 +4,7 @@ import {
   goodsSummary, invoiceCurrencyOf, invoiceLinesOf, lineKeyOf, matchInvoiceLine, planInvoiceGoods,
   type CatalogProduct, type InvoiceSource, type ShipmentLine,
 } from "../../src/lib/shipments/invoice-goods.ts";
-import { formNumber, missingOrders, parseInvoiceGoodsForm } from "../../src/lib/shipments/invoice-goods-form.ts";
+import { CHOOSE, formNumber, missingOrders, parseInvoiceGoodsForm } from "../../src/lib/shipments/invoice-goods-form.ts";
 
 // Synthetic values only: no real products, articles, barcodes or companies.
 const P1 = "00000000-0000-4000-8000-0000000000a1", P2 = "00000000-0000-4000-8000-0000000000a2", P3 = "00000000-0000-4000-8000-0000000000a3";
@@ -114,7 +114,7 @@ describe("goods of a shipment from its invoice", () => {
     const all = parseInvoiceGoodsForm(form);
     assert.ok("changes" in all);
     assert.deepEqual(all.changes.map(change => change.kind), ["add", "update", "remove"]);
-    assert.deepEqual(all.changes[0], { kind: "add", extraction_id: E1, product_id: P3, transport_id: null, order_code: null, uom: "piece", quantity: 1250.5, price: 2.4, currency_id: null });
+    assert.deepEqual(all.changes[0], { kind: "add", extraction_id: E1, line_number: 3, product_id: P3, transport_id: null, order_code: null, uom: "piece", quantity: 1250.5, price: 2.4, currency_id: null });
     form.set("apply", remove);
     assert.deepEqual("changes" in parseInvoiceGoodsForm(form) && parseInvoiceGoodsForm(form), { changes: [{ kind: "remove", item_id: remove.slice(7), seen_quantity: 50 }] });
     form.set("apply", "remove:not-listed");
@@ -131,7 +131,7 @@ describe("goods of a shipment from its invoice", () => {
     assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /разным заказам/u);
     // Every line with its own order and no default: nothing is missing; one without an order is named by its line.
     form.set("order_default", ""); form.set(`order:${add}`, "AB-50");
-    assert.deepEqual(missingOrders(form), [{ key: twin, line: "4" }]);
+    assert.deepEqual(missingOrders(form), [{ key: twin, line: "4", inLine: false }]);
     assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /строки инвойса 4: выберите заказ в строке/u);
     form.set(`order:${twin}`, "CD-12");
     assert.deepEqual(missingOrders(form), []);
@@ -139,5 +139,50 @@ describe("goods of a shipment from its invoice", () => {
     assert.deepEqual((parseInvoiceGoodsForm(form) as { changes: { order_code?: string | null }[] }).changes.map(change => change.order_code ?? "-"), ["AB-50", "-", "-", "CD-12"]);
     assert.equal(formNumber("1e5"), null);
     assert.equal(formNumber("-3"), null);
+  });
+
+  it("matches a line split between orders with the shipment's lines that add up to it", () => {
+    const split = [line(3, { sku: "F-100", quantity: 44000, price: 1, amount: 44000 })];
+    const parts = [item("k1", P1, 20000, { transportId: T1, orderCode: "AB-50" }), item("k2", P1, 24000, { transportId: T1, orderCode: "CD-12" })];
+    const rows = planInvoiceGoods({ products, invoices: [invoice(split, T1)], items: parts });
+    assert.deepEqual(rows.map(row => row.kind === "same" && [row.key, row.items?.map(part => part.orderCode)]), [["same:k1", ["AB-50", "CD-12"]]]);
+    const short = planInvoiceGoods({ products, invoices: [invoice(split, T1)], items: [parts[0], { ...parts[1], quantity: 20000 }] });
+    assert.match((short[0] as { reason: string }).reason, /не совпадает с инвойсом/u);
+    const sameOrder = planInvoiceGoods({ products, invoices: [invoice(split, T1)], items: [parts[0], { ...parts[1], orderCode: "AB-50" }] });
+    assert.equal(sameOrder[0].kind, "locked", "two lines of one order are not a split");
+  });
+
+  it("sends the parts of a split line, each with its order, only when they add up to the line", () => {
+    const key = `add:${E1}:3`;
+    const form = new FormData();
+    for (const [name, value] of [["apply", key], ["multi_order", "1"], ["order_default", "EF-6"], ["row", key], [`kind:${key}`, "add"], [`extraction:${key}`, E1], [`product:${key}`, P1],
+      [`transport:${key}`, T1], [`uom:${key}`, "piece"], [`price:${key}`, "1,5"], [`currency:${key}`, ""], [`total:${key}`, "44000"],
+      [`order:${key}`, "AB-50"], [`qty:${key}`, "20 000"], [`order:${key}`, CHOOSE], [`qty:${key}`, "24000"]]) form.append(name, value);
+    // A part whose column names two orders waits for a choice: the default does not fill it.
+    assert.deepEqual(missingOrders(form), [{ key, line: "3", inLine: true }]);
+    const waiting = parseInvoiceGoodsForm(form) as { error: string; field?: string };
+    assert.equal(waiting.error, "Не выбран заказ у строки инвойса 3: выберите заказ в строке");
+    assert.equal(waiting.field, `order:${key}`);
+    const set = (name: string, values: string[]) => { form.delete(name); values.forEach(value => form.append(name, value)); };
+    set(`order:${key}`, ["AB-50", "CD-12"]);
+    const sent = parseInvoiceGoodsForm(form);
+    assert.ok("changes" in sent);
+    assert.deepEqual(sent.changes.map(change => change.kind === "add" && [change.line_number, change.order_code, change.quantity, change.price, change.transport_id]),
+      [[3, "AB-50", 20000, 1.5, T1], [3, "CD-12", 24000, 1.5, T1]]);
+    set(`order:${key}`, ["AB-50", ""]);
+    assert.deepEqual((parseInvoiceGoodsForm(form) as { changes: { order_code: string | null }[] }).changes.map(change => change.order_code), ["AB-50", "EF-6"], "an empty part takes the default");
+    set(`qty:${key}`, ["20000", "23000"]);
+    const off = parseInvoiceGoodsForm(form) as { error: string; field?: string };
+    assert.match(off.error, /^Строка инвойса 3: части по заказам дают 43\s000, а в инвойсе 44\s000/u);
+    assert.equal(off.field, `qty:${key}`);
+    set(`qty:${key}`, ["20000", "24000"]); set(`order:${key}`, ["AB-50", "AB-50"]);
+    assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /заказ AB-50 выбран у двух частей/u);
+    set(`qty:${key}`, ["20000", "0"]); set(`order:${key}`, ["AB-50", "CD-12"]);
+    assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /строке инвойса 3 должно быть числом больше нуля/u);
+    // Parts only in a shipment of several orders, one order per part.
+    set(`qty:${key}`, ["20000", "24000"]); set(`order:${key}`, ["AB-50"]);
+    assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /Обновите страницу/u);
+    form.delete("multi_order"); set(`order:${key}`, []);
+    assert.match((parseInvoiceGoodsForm(form) as { error: string }).error, /Обновите страницу/u);
   });
 });

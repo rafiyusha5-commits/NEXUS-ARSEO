@@ -24,6 +24,8 @@ export type ShipmentLine = {
   id: string; productId: string; transportId: string | null; quantity: number; uom: string;
   /** null — no price, or the employee may not see purchase prices. */
   price: number | null; received: boolean;
+  /** The order of the line in a shipment of several orders (its project code). */
+  orderCode?: string | null;
 };
 /** A line matched by hand (shipment_invoice_line_matches): used while the line still reads the same. */
 export type ManualMatch = { extractionId: string; lineNumber: number; lineKey: string; productId: string };
@@ -33,7 +35,8 @@ export type GoodsRow =
   /** several: one of several lines of this product in the invoice — each stays its own line (owner 16.12.2026), with its order. */
   | Base & { kind: "add"; source: InvoiceSource; lines: InvoiceLine[]; productId: string; by: string; quantity: number; uom: string; price: number | null; several: boolean }
   | Base & { kind: "update"; source: InvoiceSource; lines: InvoiceLine[]; productId: string; by: string; quantity: number; uom: string; price: number | null; item: ShipmentLine }
-  | Base & { kind: "same"; source: InvoiceSource; lines: InvoiceLine[]; productId: string; by: string; item: ShipmentLine }
+  /** items: every line of the shipment it matches when the invoice line was split between orders. */
+  | Base & { kind: "same"; source: InvoiceSource; lines: InvoiceLine[]; productId: string; by: string; item: ShipmentLine; items?: ShipmentLine[] }
   | Base & { kind: "remove"; item: ShipmentLine }
   /** Shown, not changed here: a received, split or differently counted line, or a removal waiting for unmatched lines. */
   | Base & { kind: "locked"; reason: string; source?: InvoiceSource; lines: InvoiceLine[]; productId: string | null; item?: ShipmentLine; quantity?: number; price?: number | null }
@@ -117,6 +120,8 @@ const UNIT_NAMES: Record<string, string> = { piece: "штуки", box: "коро
  * What confirming the invoices would do with the shipment's lines. An invoice of a vehicle speaks about that vehicle's
  * cargo; an invoice without a vehicle about the rest of the shipment. Every invoice line is its own line of the shipment:
  * two lines of one product are not added up (owner 16.12.2026: they go to different clients, each with its order).
+ * One line may be split between orders (added part by part, see order-distribution.ts): it then matches the shipment's
+ * lines of the product that add up to it.
  * A line the shipment has but the invoices do not is removed — only once every invoice line of that scope is matched,
  * so a line that only failed to match is never removed by «Подтвердить всё».
  */
@@ -158,6 +163,11 @@ export function planInvoiceGoods(input: {
       if (unknownUnit) { rows.push(locked(`единица «${unknownUnit.unit}» не подходит для поставки: внесите вручную`)); continue; }
       const add = (index: number, several: boolean): GoodsRow => ({ kind: "add", key: `add:${entries[index].source.extractionId}:${lines[index].number}`, transportId,
         source: entries[index].source, lines: [lines[index]], productId, by: entries[index].by, quantity: lines[index].quantity!, uom: units[index]!, price: lines[index].price, several });
+      // Split between orders: lines of one vehicle, each in its own order, adding up to the invoice's; unit and price the same.
+      const splitSame = () => own.length > 1 && new Set(own.map(item => item.transportId)).size === 1
+        && own.every(item => item.orderCode) && new Set(own.map(item => item.orderCode)).size === own.length
+        && own.every(item => item.uom === units[0]) && units.every(unit => unit === units[0]) && same(own.reduce((sum, item) => sum + item.quantity, 0), total)
+        && lines.every(line => line.price === null || own.every(item => same(item.price, line.price)));
       if (entries.length > 1) {
         if (!own.length) { entries.forEach((_, index) => rows.push(add(index, true))); continue; }
         // Already added line by line: each line has its own line in the shipment with the same quantity (and price).
@@ -169,12 +179,17 @@ export function planInvoiceGoods(input: {
           wanted.forEach(({ index }, at) => rows.push({ kind: "same", key: `same:${have[at].id}`, transportId, source: entries[index].source, lines: [lines[index]], productId, by: entries[index].by, item: have[at] }));
           continue;
         }
+        if (splitSame()) { rows.push({ kind: "same", key: `same:${own[0].id}`, transportId, source, lines, productId, by, item: own[0], items: own }); continue; }
         rows.push(locked("товар в нескольких строках инвойса и поставки: сверьте и измените вручную"));
         continue;
       }
       const [line] = lines, uom = units[0]!, quantity = line.quantity!, price = line.price;
       if (!own.length) { rows.push(add(0, false)); continue; }
-      if (own.length > 1) { rows.push(locked("товар разбит на несколько строк (по автомобилям или заказам): измените вручную")); continue; }
+      if (own.length > 1) {
+        if (splitSame()) rows.push({ kind: "same", key: `same:${own[0].id}`, transportId, source, lines, productId, by, item: own[0], items: own });
+        else rows.push(locked("товар разбит на несколько позиций (по автомобилям или заказам) и не совпадает с инвойсом: измените вручную"));
+        continue;
+      }
       const [item] = own;
       // Without a price in the invoice (or without the right to see prices: the caller drops them) the price is not compared.
       const priceSame = price === null || same(item.price, price);
