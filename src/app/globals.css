@@ -990,7 +990,7 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .invoice-goods-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
 .invoice-goods-bar small{color:var(--muted);font-size:12px}
 .invoice-goods-missing{margin:0 0 8px;padding:8px 12px;border:1px solid var(--danger-line);border-radius:8px;background:var(--danger-soft);color:var(--danger);font-size:13px}
-.invoice-goods-inputs select[aria-invalid="true"]{border-color:var(--danger);outline:2px solid var(--danger-line)}
+.invoice-goods-inputs select[aria-invalid="true"],.invoice-goods-inputs input[aria-invalid="true"]{border-color:var(--danger);outline:2px solid var(--danger-line)}
 .invoice-goods-order{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
 .invoice-goods-order select,.invoice-goods-inputs select{min-height:32px;padding:5px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
 .invoice-goods-table td{vertical-align:top}
@@ -1008,3 +1008,13 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .invoice-goods-match select:focus{outline:3px solid var(--focus-ring)}
 .invoice-goods-inputs{flex-wrap:nowrap}
 .invoice-goods-inputs .document-quantity-input input{width:76px;min-height:32px;padding:5px 8px}
+.invoice-goods-inputs:has(.invoice-goods-parts){flex-direction:column;align-items:flex-start}
+.invoice-goods-parts{display:grid;gap:4px;min-width:250px}
+.invoice-goods-part{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.invoice-goods-part small{flex-basis:100%;color:var(--muted)}
+.invoice-goods-inputs .invoice-goods-part select{width:112px}
+.invoice-goods-part .document-quantity-input input{width:86px}
+.invoice-goods-parts-foot{display:flex;align-items:center;gap:8px}
+.invoice-goods-parts-foot button{white-space:nowrap}
+.invoice-goods-parts-foot small{color:var(--muted)}
+.invoice-goods-parts-foot small.invoice-goods-parts-off{color:var(--danger);font-weight:700}

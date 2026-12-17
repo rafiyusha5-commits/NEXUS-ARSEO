@@ -2,20 +2,25 @@ import { Fragment } from "react";
 import { Fold } from "@/components/fold";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { InvoiceGoodsForm } from "@/components/shipments/invoice-goods-form";
+import { InvoiceLineParts, type LinePart } from "@/components/shipments/invoice-line-parts";
 import { applyInvoiceGoodsAction, matchInvoiceLineAction } from "@/app/shipments/invoice-goods-actions";
 import { retryShipmentSourceOcrAction } from "@/app/shipments/source-document-actions";
 import { loadPermissions } from "@/lib/permissions";
 import { selectAll } from "@/lib/supabase/select-all";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  actionable, goodsSummary, invoiceCurrencyOf, invoiceLinesOf, planInvoiceGoods,
+  actionable, goodsSummary, invoiceCurrencyOf, invoiceLinesOf, matchInvoiceLine, planInvoiceGoods,
   type CatalogProduct, type GoodsRow, type InvoiceLine, type InvoiceSource, type ManualMatch, type ShipmentLine,
 } from "@/lib/shipments/invoice-goods";
+import { suggestParts } from "@/lib/shipments/order-distribution";
+import { readShipmentDistribution } from "@/lib/shipments/order-distribution-server";
 
 // «Из инвойса» on the «Товары» tab (owner decision 16.12.2026): the goods of the shipment come from the supplier's invoice.
 // One line folded: how many invoice lines match, change, are added, removed or not found. Open: every line with what
 // confirming it does; «Подтвердить» on a line and «Подтвердить всё». A line the catalog did not find is matched by hand
-// (or a new product is created first); the shipment's lines the invoice does not have are removed.
+// (or a new product is created first); the shipment's lines the invoice does not have are removed. In a shipment of
+// several orders each added line gets its order, or is split between orders: «Распределение заказов» of the folder
+// suggests the orders and quantities of each truck's lines (order-distribution.ts), the employee checks and confirms.
 
 type Supabase = SupabaseClient;
 export type InvoiceGoodsItem = ShipmentLine & { label: string };
@@ -32,7 +37,7 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
   /** The orders of the shipment (its project code): with two or more, every added line gets one. */
   orderCodes?: string[];
 }) {
-  const permissions = await loadPermissions(supabase, ["shipments.update", "documents.view", "prices.purchase.view", "products.create",
+  const permissions = await loadPermissions(supabase, ["shipments.update", "documents.view", "documents.drive.view", "prices.purchase.view", "products.create",
     "source_documents.extract", "source_documents.review"] as const);
   if (!permissions["documents.view"]) return null;
   const [sources, identifiers, matches, currencies] = await Promise.all([
@@ -69,6 +74,34 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
   const productLabel = (productId: string | null) => { const product = products.find(row => row.id === productId); return product ? `${product.sku} · ${product.name}` : "—"; };
   const truckLabel = (transportId: string | null) => { const truck = transports.find(row => row.id === transportId); return truck ? `Автомобиль №${truck.sequence_no}` : "Вся поставка"; };
   const scopes = [...new Set(rows.map(row => row.transportId))];
+
+  // The orders and quantities of the lines to add, from «Распределение заказов» (read only when there are such lines).
+  const toAdd = rows.filter((row): row is Extract<GoodsRow, { kind: "add" }> => row.kind === "add");
+  const distribution = canWrite && multiOrder && toAdd.length && permissions["documents.drive.view"] ? await readShipmentDistribution(supabase, shipmentId, orderCodes) : null;
+  const suggested = new Map<string, LinePart[]>();
+  if (distribution && "trucks" in distribution) {
+    const productOf = (row: { sku: string; name: string }) => {
+      const match = matchInvoiceLine({ number: 0, sku: row.sku, ean: "", name: row.name, quantity: 1, unit: "", price: null, amount: null, certain: true }, catalog);
+      return "id" in match ? match.id : null;
+    };
+    for (const scope of scopes) {
+      const number = scope ? transports.find(truck => truck.id === scope)?.sequence_no : distribution.trucks.length === 1 ? distribution.trucks[0].number : undefined;
+      const truck = distribution.trucks.find(block => block.number === number);
+      if (!truck) continue;
+      // Every line of the truck's invoices, added or not, in invoice order: lines and rows of a product pair in order.
+      const lines = rows.filter(row => row.transportId === scope).flatMap(row => row.kind === "unknown" || row.kind === "remove" || !row.source || !row.productId ? []
+        : row.lines.map(line => ({ key: `${row.source!.extractionId}:${line.number}`, productId: row.productId!, quantity: line.quantity ?? 0,
+          order: invoices.findIndex(invoice => invoice.extractionId === row.source!.extractionId) * 100000 + line.number })))
+        .sort((a, b) => a.order - b.order);
+      const parts = suggestParts(lines, truck, productOf);
+      for (const row of toAdd.filter(row => row.transportId === scope)) {
+        const found = parts.get(`${row.source.extractionId}:${row.lines[0].number}`);
+        if (found) suggested.set(row.key, found.map(part => ({ order: part.orders.length === 1 ? part.orders[0] : "", quantity: part.quantity,
+          choices: part.orders.length > 1 ? part.orders : undefined,
+          hint: `по распределению ${num(part.amount)}${truck.unit ? ` ${truck.unit}` : ""}${part.orders.length > 1 ? ` · «${part.label}»: выберите заказ` : ""}` })));
+      }
+    }
+  }
   const summary = invoices.length ? rows.length ? goodsSummary(rows) : "строки инвойса не прочитаны" : "инвойса нет";
   const alert = pending.length ? <span className="doc-check-state doc-check-warning">к подтверждению: {pending.length}</span>
     : unknown ? <span className="doc-check-state doc-check-error">не найдено: {unknown}</span> : undefined;
@@ -85,16 +118,17 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
     return <><input type="hidden" name="row" value={row.key}/>{fields.map(([name, value]) => <input key={name} type="hidden" name={`${name}:${row.key}`} value={value}/>)}</>;
   };
   const inputs = (row: Extract<GoodsRow, { kind: "add" | "update" }>) => <div className="invoice-goods-inputs">
-    <label className="document-quantity-input"><input name={`qty:${row.key}`} defaultValue={row.quantity} inputMode="decimal" aria-label="Количество"/>{UNIT[row.uom] ?? row.uom}</label>
+    {row.kind === "add" && multiOrder
+      ? <InvoiceLineParts rowKey={row.key} unit={UNIT[row.uom] ?? row.uom} total={row.quantity} orderCodes={orderCodes}
+          initial={suggested.get(row.key) ?? [{ order: "", quantity: row.quantity }]}/>
+      : <label className="document-quantity-input"><input name={`qty:${row.key}`} defaultValue={row.quantity} inputMode="decimal" aria-label="Количество"/>{UNIT[row.uom] ?? row.uom}</label>}
     {canPrice && <label className="document-quantity-input"><input name={`price:${row.key}`} defaultValue={row.price ?? ""} inputMode="decimal" aria-label="Цена за единицу"/>{currencyCode(row.source.currency)}</label>}
-    {row.kind === "add" && multiOrder && <select name={`order:${row.key}`} defaultValue="" aria-label="Заказ строки">
-      <option value="">по умолчанию</option>{orderCodes.map(code => <option key={code} value={code}>{code}</option>)}</select>}
   </div>;
   const describe = (row: GoodsRow) => {
     switch (row.kind) {
       case "add": return <><strong>добавится</strong><small>найден по: {row.by}{row.several && multiOrder ? " · своя строка: укажите заказ" : ""}</small></>;
       case "update": return <><strong>изменится</strong><small>было {num(row.item.quantity)} {UNIT[row.item.uom] ?? row.item.uom}{canPrice ? ` · ${num(row.item.price)}` : ""} → станет {num(row.quantity)}{canPrice && row.price !== null ? ` · ${num(row.price)}` : ""}</small></>;
-      case "same": return <><strong>совпадает</strong><small>найден по: {row.by}</small></>;
+      case "same": return <><strong>совпадает</strong><small>{row.items ? `по заказам: ${row.items.map(item => `${item.orderCode ?? "без заказа"} ${num(item.quantity)}`).join(", ")}` : `найден по: ${row.by}`}</small></>;
       case "remove": return <><strong>удалится</strong><small>нет в инвойсе</small></>;
       case "locked": return <><strong>вручную</strong><small>{row.reason}</small></>;
       case "unknown": return <><strong>не найден</strong><small>{row.reason}</small></>;
@@ -105,6 +139,8 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
     title="Товары из инвойса" summary={summary} alert={alert}>
     <section className="invoice-goods" id="invoice-goods">
       <p className="form-help">Товары поставки берутся из инвойса поставщика: строки инвойса заменяют позиции поставки. Проверьте строку с оригиналом и нажмите «Подтвердить» или подтвердите всё сразу. «Вн расчеты» — только для сверки.</p>
+      {distribution && "trucks" in distribution && suggested.size > 0 && <p className="form-help">Заказы и количества строк подставлены из таблицы «{distribution.name}»: проверьте их перед подтверждением. Где в таблице один столбец на два заказа, выберите заказ в строке.</p>}
+      {distribution && "error" in distribution && <p className="form-help">Таблица распределения заказов не прочитана ({distribution.error}): заказы выберите вручную.</p>}
       {!invoices.length && <p className="form-help">В поставке нет прочитанного инвойса: загрузите его на вкладке «Документы» и нажмите «Распознать и сверить».</p>}
       {unread.length > 0 && <div className="invoice-goods-unread">{unread.map(invoice => <div key={invoice.extractionId} className="shipment-row">
         <div><strong>{invoice.title}</strong><small>строки товаров не прочитаны{status.get(invoice.extractionId) === "confirmed" ? " · реквизиты подтверждены, при повторном чтении их нужно будет подтвердить снова" : ""}</small></div>
@@ -136,6 +172,7 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
                 : row.kind === "remove" || (row.kind === "locked" && row.item && !row.lines.length) ? (row.item ? items.find(item => item.id === row.item!.id)?.label : "—") : productLabel(row.productId)}</td>
               <td>{row.kind === "add" || row.kind === "update" ? canWrite ? inputs(row) : <>{num(row.quantity)} {UNIT[row.uom] ?? row.uom}</>
                 : row.kind === "unknown" ? <>{num(row.line.quantity)} {row.line.unit}{canPrice && row.line.price !== null ? ` · ${num(row.line.price)}` : ""}</>
+                : row.kind === "same" && row.items ? <>{num(row.items.reduce((sum, item) => sum + item.quantity, 0))} {UNIT[row.item.uom] ?? row.item.uom}</>
                 : row.kind === "remove" || row.kind === "same" ? <>{num(row.item.quantity)} {UNIT[row.item.uom] ?? row.item.uom}</>
                 : <>{num(row.quantity ?? row.item?.quantity)}{row.item ? ` ${UNIT[row.item.uom] ?? row.item.uom}` : ""}</>}</td>
               <td>{describe(row)}</td>
