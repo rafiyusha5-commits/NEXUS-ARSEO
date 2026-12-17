@@ -40,7 +40,7 @@ const sourceLabel: Record<string, string> = {
   driver_document: "Документы водителя", waybill: "Накладная", other: "Прочий источник",
 };
 
-export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readiness, workspace = false, showDocumentList = false, hideMissing = false, listFold, readingFold }: { shipmentId: string; workspace?: boolean; showDocumentList?: boolean; hideMissing?: boolean; listFold?: TabFoldState; readingFold?: TabFoldState; notice?: { kind: "error" | "success"; message: string }; readiness?: ReturnType<typeof buildShipmentDocumentReadiness> | null }) {
+export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readiness, workspace = false, showDocumentList = false, listFold, readingFold }: { shipmentId: string; workspace?: boolean; showDocumentList?: boolean; listFold?: TabFoldState; readingFold?: TabFoldState; notice?: { kind: "error" | "success"; message: string }; readiness?: ReturnType<typeof buildShipmentDocumentReadiness> | null }) {
   // The render's own client (requireUser is memoized per render): permissions the page already asked for are
   // answered without another round trip (src/lib/permissions.ts).
   const { supabase } = await requireUser();
@@ -103,7 +103,7 @@ export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readine
   const unread = currentRows.filter(row => row.status === "failed").length;
   const readingSummary = rows.length ? [`подтверждено ${reviewedCount}`, toCheck ? `проверить ${toCheck}` : ""].filter(Boolean).join(" · ") : "документы ещё не распознавались";
   return <>
-  {showDocumentList && <ShipmentDocumentsPanel shipmentId={shipmentId} hideMissing={hideMissing} fold={listFold} reviews={new Map(rows
+  {showDocumentList && <ShipmentDocumentsPanel shipmentId={shipmentId} fold={listFold} reviews={new Map(rows
     .filter(current)
     .map(row => {
       const lots = row.extracted_data?.supplier_lots;

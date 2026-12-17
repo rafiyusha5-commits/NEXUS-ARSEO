@@ -1,25 +1,41 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { documentFolders, kitRows, todoCards, typeTag } from "../../src/lib/documents/overview.ts";
+import { kitJournal, todoCards, typeTag } from "../../src/lib/documents/overview.ts";
 
 const rule = (typeId: string, typeName: string, stageOrder: number | null, mandatory = true, stageName = `Этап ${stageOrder}`) => ({ typeId, typeName, mandatory, stageName, stageOrder });
 
 describe("documents tab overview", () => {
-  it("shows the document set by stage: ready, waiting, needed now, needed later", () => {
-    const groups = kitRows(
+  it("lists the required documents by stage with their state, then the other documents", () => {
+    const kit = kitJournal(
       [rule("inv", "Инвойс", 2), rule("pl", "Упаковочный лист", 2), rule("cmr", "CMR", 6), rule("dt", "Таможенная декларация", 8), rule("cert", "Сертификат", 2, false)],
-      [{ id: "d1", typeId: "inv", typeName: "Инвойс", status: "approved" }, { id: "d2", typeId: "pl", typeName: "Упаковочный лист", status: "uploaded" },
-       { id: "d3", typeId: "st", typeName: "Макет стикера", status: "uploaded" }, { id: "d4", typeId: "st", typeName: "Макет стикера", status: "uploaded" }],
-      3);
-    assert.deepEqual(groups.map(group => group.stage), ["Этап 2", "Этап 6", "Этап 8", "Другие документы"]);
-    assert.deepEqual(groups[0].items.map(item => [item.name, item.tone]), [["Инвойс", "ok"], ["Упаковочный лист", "wait"], ["Сертификат", "optional"]]);
-    assert.equal(groups[1].items[0].tone, "later");
-    assert.deepEqual(groups[3].items, [{ name: "Макет стикера", state: "2 документа", tone: "optional", counted: false }]);
+      [{ id: "d1", typeId: "inv", status: "approved" }, { id: "d2", typeId: "pl", status: "uploaded" },
+       { id: "d3", typeId: "st", status: "uploaded" }, { id: "d4", typeId: "st", status: "uploaded" }],
+      [], 3);
+    assert.deepEqual(kit.groups.map(group => group.stage), ["Этап 2", "Этап 6", "Этап 8"]);
+    assert.deepEqual(kit.groups[0].lines.map(line => [line.name, line.tone, line.documentIds]),
+      [["Инвойс", "ok", ["d1"]], ["Упаковочный лист", "wait", ["d2"]], ["Сертификат", "optional", []]]);
+    assert.equal(kit.groups[1].lines[0].tone, "later");
+    assert.deepEqual(kit.other, ["d3", "d4"]);
+    assert.deepEqual([kit.ready, kit.total, kit.missingNow], [1, 4, []]);
   });
 
-  it("says «needed now» for a mandatory document of a stage already reached", () => {
-    const [group] = kitRows([rule("cmr", "CMR", 4)], [], 5);
-    assert.deepEqual(group.items[0], { name: "CMR", state: "Нужен сейчас", tone: "now", counted: true });
+  it("says «needed now» for a mandatory document of a stage already reached, also when the only one is rejected", () => {
+    const [group] = kitJournal([rule("cmr", "CMR", 4)], [], [], 5).groups;
+    assert.deepEqual(group.lines[0], { key: "cmr|", typeId: "cmr", name: "CMR", transportId: null, state: "Нужен сейчас", tone: "now", counted: true, documentIds: [] });
+    const rejected = kitJournal([rule("cmr", "CMR", 4)], [{ id: "x", typeId: "cmr", status: "rejected" }], [], 5);
+    assert.deepEqual([rejected.groups[0].lines[0].tone, rejected.groups[0].lines[0].documentIds, rejected.missingNow], ["now", ["x"], ["CMR"]]);
+  });
+
+  it("asks for a per-vehicle document once per vehicle, like the «Сверка» agent", () => {
+    const cmr = { ...rule("cmr", "CMR", 2), perVehicle: true };
+    const trucks = [{ id: "t2", sequenceNo: 2 }, { id: "t1", sequenceNo: 1 }];
+    const kit = kitJournal([cmr], [{ id: "c1", typeId: "cmr", status: "approved", transportIds: ["t1"] }, { id: "c0", typeId: "cmr", status: "uploaded", onShipment: true }], trucks, 3);
+    assert.deepEqual(kit.groups[0].lines.map(line => [line.name, line.tone, line.documentIds]),
+      [["CMR · машина №1", "ok", ["c1"]], ["CMR · машина №2", "now", []]]);
+    assert.deepEqual(kit.other, ["c0"], "a document of the whole shipment does not answer one of several vehicles");
+    const single = kitJournal([cmr], [{ id: "c0", typeId: "cmr", status: "uploaded", onShipment: true }], [{ id: "t1", sequenceNo: 1 }], 3);
+    assert.deepEqual(single.groups[0].lines.map(line => [line.name, line.tone]), [["CMR · машина №1", "wait"]]);
+    assert.deepEqual(kitJournal([cmr], [], [], 3).groups[0].lines.map(line => line.name), ["CMR"], "without vehicles: one line for the shipment");
   });
 
   it("shows only the cards with something to do", () => {
@@ -30,18 +46,6 @@ describe("documents tab overview", () => {
       ["confirm", 3, "документа ждут сверки"], ["workbook", null, "Сверка с «Вн расчетами»"]]);
     assert.equal(cards[1].href, "/shipments/s?tab=documents#drive-folder");
     assert.equal(cards[2].href, "/shipments/s/reconcile", "documents to check open the reconciliation");
-  });
-
-  it("groups documents by their Drive folder and folds the large groups", () => {
-    const docs = [
-      ...Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, status: "uploaded", path: `Продажа / Стикеры / ${i}.jpg` })),
-      { id: "a", status: "approved", path: "Закуп / invoice.pdf" }, { id: "b", status: "under_review", path: "Закуп / pl.pdf" },
-      { id: "c", status: "uploaded", path: null }, { id: "d", status: "uploaded", path: "readme.pdf" },
-    ];
-    const groups = documentFolders(docs);
-    assert.deepEqual(groups.map(group => [group.name, group.ids.length, group.open]), [["Закуп", 2, true], ["Корень папки", 1, true], ["Продажа", 8, false], ["Загружены в Nexus вручную", 1, true]]);
-    assert.equal(groups[0].summary, "1 утверждён · 1 на проверке");
-    assert.equal(documentFolders([{ id: "x", status: "uploaded", path: null }])[0].open, true);
   });
 
   it("gives every document type a short tag", () => {
