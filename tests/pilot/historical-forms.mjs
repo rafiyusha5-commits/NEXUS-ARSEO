@@ -405,7 +405,8 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await submit(f,'Добавить автомобиль');
     const paidVehicle=q(`select to_jsonb(id) from public.shipment_transports where shipment_id='${paidShipment}';`);
     await go(`/shipments/${paidShipment}?tab=items`);
-    f=page.locator('form.allocation-form');await fill(f,{transport_id:paidVehicle,quantity:100});await submit(f,'Распределить');
+    await page.locator('details.item-line > summary').first().click();
+    f=page.locator('details.item-line[open] form.allocation-form');await fill(f,{transport_id:paidVehicle,quantity:100});await submit(f,'Распределить');
     for(const status of ['in_transit','arrived']){
       await go(`/shipments/${paidShipment}?tab=delivery`);
       f=formWith('transport_id',paidVehicle).filter({has:page.locator('select[name="status"]')});
