@@ -1018,3 +1018,34 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .invoice-goods-parts-foot button{white-space:nowrap}
 .invoice-goods-parts-foot small{color:var(--muted)}
 .invoice-goods-parts-foot small.invoice-goods-parts-off{color:var(--danger);font-weight:700}
+
+/* Positions of a shipment as a goods table (1C receipt): ✎ opens the fields to change a line under it. */
+.shipment-add-item{margin-bottom:10px}
+.shipment-add-item>summary{display:inline-flex;align-items:center;min-height:34px;padding:6px 14px;border:1px solid var(--line-strong);border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;list-style:none}
+.shipment-add-item>summary::-webkit-details-marker{display:none}
+.shipment-add-item[open]>summary{margin-bottom:10px}
+.items-compact{display:grid;gap:0}
+.items-compact .item-row{display:grid;grid-template-columns:32px minmax(0,1fr) 110px 44px 100px 130px 28px;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.items-compact.no-price .item-row{grid-template-columns:32px minmax(0,1fr) 110px 44px 28px}
+.items-compact .item-head{color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.items-compact .num{text-align:right;font-variant-numeric:tabular-nums}
+.items-compact .item-no{color:var(--muted);font-size:12px}
+.items-compact .item-name{display:grid;min-width:0}
+.items-compact .item-name strong{font-size:13px;overflow-wrap:anywhere}
+.items-compact .item-name small{color:var(--muted);font-size:11px}
+.items-compact summary.item-row{cursor:pointer;list-style:none}
+.items-compact summary.item-row::-webkit-details-marker{display:none}
+.items-compact summary.item-row:hover,.items-compact .item-line[open]>summary.item-row{background:var(--surface-2)}
+.items-compact .item-edit{justify-self:end;color:var(--muted);font-size:15px}
+.items-compact .item-line[open]>summary .item-edit{color:var(--ink)}
+.items-compact .item-edit-panel{display:grid;gap:8px;padding:10px 10px 14px 52px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.items-compact .item-total{border-bottom:0;font-size:13px}
+.items-compact .shipment-item-group{margin:16px 0 2px}
+@media(max-width:700px){
+  .items-compact .item-row.item-head{display:none}
+  .items-compact .item-row,.items-compact.no-price .item-row{display:flex;flex-wrap:wrap;gap:4px 12px}
+  .items-compact .item-name{flex:1 1 calc(100% - 70px)}
+  .items-compact .item-edit{margin-left:auto}
+  .items-compact .item-row>[data-label]::before{content:attr(data-label) " ";color:var(--muted);font-size:11px}
+  .items-compact .item-edit-panel{padding-left:10px}
+}
