@@ -609,7 +609,7 @@ a:is([download], [href^="/documents/"][href*="/download"], [href^="/portal/docum
 /* «Документы» tab (2026-11-23): what to do now, the document set by stage, documents by Drive folder. */
 .docs-overview{display:grid;gap:18px}
 .docs-todo{display:grid;gap:12px}
-.docs-todo h2,.docs-kit h2{margin:0;font-size:20px;font-weight:600}
+.docs-todo h2{margin:0;font-size:20px;font-weight:600}
 .docs-todo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
 .docs-todo-card{display:flex;flex-direction:column;gap:10px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .docs-todo-head{display:flex;align-items:baseline;gap:10px}
@@ -620,18 +620,6 @@ a:is([download], [href^="/documents/"][href*="/download"], [href^="/portal/docum
 .docs-todo-card.docs-tone-now b{color:var(--warning)}.docs-todo-card.docs-tone-wait b{color:var(--info)}.docs-todo-card.docs-tone-ok b{color:var(--success)}
 .docs-todo-card.docs-tone-error{border-color:var(--danger-line);background:var(--danger-soft)}.docs-todo-card.docs-tone-error b{color:var(--danger)}
 .docs-todo-none{margin:0;padding:14px 18px;border-radius:12px;background:var(--success-soft);color:var(--success);font-size:14px;font-weight:600}
-.docs-kit{display:grid;gap:14px}
-.docs-kit-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
-.docs-kit-head span{color:var(--muted);font-size:13px}
-.docs-kit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
-.docs-kit-group{display:grid;align-content:start;gap:8px}
-.docs-kit-stage{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-.docs-kit-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;font-size:14px}
-.docs-kit-item b{font-size:12px;font-weight:600;white-space:nowrap}
-.docs-kit-item.docs-tone-ok{background:var(--success-soft)}.docs-kit-item.docs-tone-ok b{color:var(--success)}
-.docs-kit-item.docs-tone-wait{background:var(--info-soft)}.docs-kit-item.docs-tone-wait b{color:var(--info)}
-.docs-kit-item.docs-tone-now{background:var(--warning-soft)}.docs-kit-item.docs-tone-now b{color:var(--danger)}
-.docs-kit-item.docs-tone-later,.docs-kit-item.docs-tone-optional{background:var(--surface-2)}.docs-kit-item.docs-tone-later b,.docs-kit-item.docs-tone-optional b{color:var(--muted)}
 .docs-agent h2{font-size:16px;font-weight:600;overflow-wrap:anywhere}
 .docs-agent-warning{border-color:var(--warning-line);background:var(--warning-soft)}.docs-agent-error{border-color:var(--danger-line);background:var(--danger-soft)}
 .docs-collapse{margin-top:8px}.docs-collapse>summary{padding:6px 0;color:var(--green);font-size:13px;font-weight:600;cursor:pointer;width:fit-content}
@@ -1048,4 +1036,33 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
   .items-compact .item-edit{margin-left:auto}
   .items-compact .item-row>[data-label]::before{content:attr(data-label) " ";color:var(--muted);font-size:11px}
   .items-compact .item-edit-panel{padding-left:10px}
+}
+/* Documents of a shipment as one table, like the documents of a receipt in 1C (owner 17.12.2026): the required set by
+   stage, a missing document as a line with «Загрузить», then the other documents; ✎ opens the file and actions. */
+.doc-journal .doc-grid{display:grid;grid-template-columns:minmax(220px,1.6fr) minmax(110px,.8fr) 104px minmax(140px,.8fr) 72px;gap:12px;align-items:center;padding:7px 6px}
+.doc-journal-head{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.doc-journal .doc-line{border-top:1px solid var(--line-soft)}
+.doc-journal details.doc-line>summary{cursor:pointer;list-style:none}.doc-journal details.doc-line>summary::-webkit-details-marker{display:none}
+.doc-journal details.doc-line>summary:hover{background:var(--surface-2)}
+.doc-journal .doc-kind{display:flex;align-items:center;gap:10px;min-width:0}.doc-journal .doc-kind>span:last-child{min-width:0}
+.doc-journal .doc-kind strong{display:block;font-size:13px}
+.doc-journal .doc-kind small{display:block;overflow:hidden;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.doc-journal .docs-type-tag{flex:none;width:30px;height:30px;font-size:9px;border-radius:7px}
+.doc-journal .doc-number{font-size:12px;overflow-wrap:anywhere}
+.doc-journal .doc-date{font-size:12px}.doc-journal .doc-date small{display:block;color:var(--muted)}.doc-journal .doc-date .doc-expired{color:var(--danger)}
+.doc-journal .doc-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.doc-journal .doc-state b{font-size:12px}
+.doc-journal .item-edit{justify-self:end;color:var(--muted);font-size:15px}.doc-journal .doc-line[open]>summary .item-edit{color:var(--ink)}
+.doc-journal .doc-needed.docs-tone-now{background:var(--warning-soft)}.doc-journal .doc-needed.docs-tone-now b{color:var(--danger)}
+.doc-journal .doc-needed.docs-tone-later b,.doc-journal .doc-needed.docs-tone-optional b{color:var(--muted);font-weight:600}
+.doc-journal .doc-needed .doc-number,.doc-journal .doc-needed .doc-date{color:var(--muted)}
+.doc-journal .doc-upload{justify-self:end;font-size:12px}.doc-journal .doc-upload a{color:var(--primary);font-weight:800;text-decoration:none}
+.doc-journal .doc-line-panel{display:grid;gap:8px;padding:8px 10px 12px 46px;border-bottom:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-size:12px}
+.doc-journal .doc-line-panel p{margin:0;overflow-wrap:anywhere}
+@media(max-width:700px){
+  .doc-journal .doc-journal-head{display:none}
+  .doc-journal .doc-grid{grid-template-columns:1fr 1fr auto;gap:6px 10px}
+  .doc-journal .doc-kind{grid-column:1/-1}
+  .doc-journal .doc-state{grid-column:1/3}
+  .doc-journal .doc-number::before,.doc-journal .doc-date::before{content:attr(data-label) ": ";color:var(--muted)}
+  .doc-journal .doc-line-panel{padding-left:10px}
 }
