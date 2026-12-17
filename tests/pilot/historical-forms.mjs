@@ -103,8 +103,10 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     assert.equal(await page.getByRole('dialog',{name:'Карточка поставки'}).count(),0,'a tab of the full card opens no panel');
     step('shipment card in a panel from the list, full page on request');
     await go(`/shipments/${shipment}?tab=items`);
+    // Positions are a goods table (17.12.2026): the manual form opens from «+ Добавить вручную», a line's fields by ✎.
     for(const [product,quantity,price] of [[refs.a,100,2],[refs.b,50,3]]){
-      const f=page.locator('form').filter({has:page.locator('select[name="product_id"]')});
+      await page.locator('details.shipment-add-item > summary').click();
+      const f=page.locator('details.shipment-add-item form').filter({has:page.locator('select[name="product_id"]')});
       await fill(f,{product_id:product,ordered_quantity:quantity,unit_price:price});await submit(f,'Добавить');
       await go(`/shipments/${shipment}?tab=items`);
     }
@@ -120,7 +122,9 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     for(const [sku,qty,vehicle]of [['990001',60,vehicles[0]],['990001',40,vehicles[1]],['990002',50,vehicles[1]]]){
       await go(`/shipments/${shipment}?tab=items`);
       const item=items().find(i=>i.sku===sku&&!i.transport);assert.ok(item);
-      const f=formWith('item_id',item.id).filter({has:page.locator('select[name="transport_id"]')});
+      const line=page.locator('details.item-line').filter({has:page.locator(`input[name="item_id"][value="${item.id}"]`)});
+      await line.locator('summary').click();
+      const f=line.locator('form').filter({has:page.locator(`input[name="item_id"][value="${item.id}"]`)}).filter({has:page.locator('select[name="transport_id"]')});
       await fill(f,{transport_id:vehicle.id,quantity:qty});await submit(f,'Распределить');
     }
     assert.equal(items().reduce((n,i)=>n+Number(i.qty),0),150);step('two vehicles and cargo allocation');
@@ -394,7 +398,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     f=page.locator('form.shipment-form');await fill(f,{project_code:'BROWSER-PAID-100-98',supplier_id:refs.supplier,
       route_id:refs.route,warehouse_id:refs.warehouse,currency_id:refs.eur});await submit(f,'Создать поставку');
     const paidShipment=new URL(page.url()).pathname.split('/').at(-1);assert.match(paidShipment,/^[0-9a-f-]{36}$/);
-    await go(`/shipments/${paidShipment}?tab=items`);f=buttonForm('Добавить');
+    await go(`/shipments/${paidShipment}?tab=items`);await page.locator('details.shipment-add-item > summary').click();f=buttonForm('Добавить');
     await fill(f,{product_id:refs.costProduct,ordered_quantity:100,unit_price:10});await submit(f,'Добавить');
     await go(`/shipments/${paidShipment}?tab=delivery`);await page.locator('details.transport-add > summary').click();
     f=page.locator('details.transport-add form');await fill(f,{vehicle_plate:'COST-100',driver_name:'Synthetic Cost Driver'});
