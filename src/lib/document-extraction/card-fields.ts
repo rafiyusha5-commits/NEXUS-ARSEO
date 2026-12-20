@@ -3,7 +3,9 @@
 // (202612130100) writes them into the empty fields of the card with a «проверьте» mark. Labels in Russian, English
 // and German (the languages of the suppliers' documents); dates as 01.12.2026, 2026-12-01, 1 December 2026, Dec 1, 2026.
 
-export type CardValue = { value: string; confidence: number; currency?: string };
+// `rule` marks an amount read outside an invoice (a transport order, a payment invoice, an act — 20.12.2026): cardValues
+// keeps it only for those document types.
+export type CardValue = { value: string; confidence: number; currency?: string; rule?: "freight" | "payable" };
 export type CardFields = Partial<Record<"document_number" | "document_date" | "valid_until" | "amount" | "language", CardValue>>;
 
 const MONTHS: Array<[RegExp, number]> = [
@@ -69,6 +71,35 @@ export function parseCardAmount(raw: string): string | null {
 const CURRENCY_SIGNS: Record<string, string> = { "€": "EUR", "$": "USD", "₽": "RUB", "₸": "KZT", "¥": "CNY", "£": "GBP" };
 const CURRENCY = String.raw`(EUR|USD|RUB|KZT|CNY|GBP|TRY|PLN|€|\$|₽|₸|¥|£)`;
 const currencyCode = (value: string | undefined) => value ? CURRENCY_SIGNS[value] ?? value.toUpperCase() : undefined;
+// Currency words of Russian payment documents («100 000 тенге»), for the amounts outside invoices only.
+const CURRENCY_WORDS: Array<[RegExp, string]> = [[/^(?:тенге|тг)/iu, "KZT"], [/^(?:руб)/iu, "RUB"], [/^(?:евро)/iu, "EUR"], [/^(?:долл)/iu, "USD"], [/^(?:юан)/iu, "CNY"]];
+// A whole word only: «тг» is not the one inside «отгрузка».
+const CURRENCY_ANY = String.raw`(?<!\p{L})(EUR|USD|RUB|KZT|CNY|GBP|TRY|PLN|€|\$|₽|₸|¥|£|тенге|тг|руб\p{L}*|евро|долл\p{L}*|юан\p{L}*)(?!\p{L})`;
+const anyCurrencyCode = (value: string | undefined) => value ? CURRENCY_WORDS.find(([word]) => word.test(value))?.[1] ?? currencyCode(value) : undefined;
+const PAYABLE = String.raw`(?:итого\s+к\s+оплате|всего\s+к\s+оплате|сумма\s+к\s+оплате|к\s+оплате|итого|всего|grand\s+total|total\s+amount(?:\s+due)?|amount\s+due|total)`;
+const FREIGHT = String.raw`(?:стоимость\s+(?:перевозки|транспортн\S*\s+услуг|услуг)|сумма\s+договора|ставка|фрахт|freight(?:\s+(?:rate|charge|cost))?|transport\s+(?:price|cost|rate))`;
+
+/** The amount of a payment document outside an invoice: the first freight line (transport order), else the largest
+ *  «итого/к оплате» line. The currency is the one on the line, else the most frequent in the text. */
+function payableAmount(text: string, kind: string): CardValue | undefined {
+  const line = (label: string) => new RegExp(String.raw`(?:^|[^\p{L}])${label}[^\n\d€$₽₸¥£]{0,30}?(?:${CURRENCY_ANY})?\s*([0-9][0-9 .,' ]*[0-9])\s*(?:${CURRENCY_ANY})?`, "giu");
+  const mentioned = [...text.matchAll(new RegExp(CURRENCY_ANY, "giu"))].map(match => anyCurrencyCode(match[1])).filter(Boolean);
+  const common = mentioned.sort((a, b) => mentioned.filter(x => x === b).length - mentioned.filter(x => x === a).length)[0];
+  const value = (match: RegExpMatchArray, rule: "freight" | "payable"): CardValue | undefined => {
+    // «к оплате до 25.12.2026» is a date, not an amount.
+    const amount = parseCardDate((match[2] ?? "").trim()) ? null : parseCardAmount(match[2] ?? ""), currency = anyCurrencyCode(match[1] ?? match[3]) ?? common;
+    return amount && currency ? { value: amount, currency, confidence: 0.5, rule } : undefined;
+  };
+  if (kind === "transport_order") {
+    for (const match of text.matchAll(line(FREIGHT))) { const found = value(match, "freight"); if (found) return found; }
+  }
+  let best: CardValue | undefined;
+  for (const match of text.matchAll(line(PAYABLE))) {
+    const found = value(match, "payable");
+    if (found && (!best || Number(found.value) > Number(best.value))) best = found;
+  }
+  return best;
+}
 
 // Title words of a document whose number follows «No.» / «Nr.» / «№»: the number of the document itself, not of an
 // order or a contract it refers to.
@@ -132,6 +163,9 @@ export function readCardFields(rawText: string, kind = "other"): CardFields {
       if (!best || Number(amount) > Number(best.value)) best = { value: amount, currency, confidence: 0.6 };
     }
     if (best) fields.amount = best;
+  } else if (kind === "transport_order" || kind === "other") {
+    const amount = payableAmount(text, kind);
+    if (amount) fields.amount = amount;
   }
 
   // Language by letters: Kazakh letters, else Cyrillic, else Latin.
@@ -157,6 +191,9 @@ const DATE_BY_TYPE: Record<string, string[]> = {
   cmr: ["shipping_date"], ttn: ["shipping_date"], waybill: ["shipping_date"],
 };
 
+// Document types whose amount may come from the reading outside invoices (expenses from documents, 20.12.2026).
+const PAYABLE_TYPES = new Set(["transport_order", "payment_invoice", "act"]);
+
 /** The values for the card of a document of type `typeCode` from what its recognition stored. */
 export function cardValues(data: Record<string, unknown> | null | undefined, typeCode: string): CardFields {
   const stored = data?.document_card && typeof data.document_card === "object" ? data.document_card as CardFields : {};
@@ -165,6 +202,7 @@ export function cardValues(data: Record<string, unknown> | null | undefined, typ
     const value = stored[key];
     if (value && typeof value === "object" && typeof value.value === "string") result[key] = value;
   }
+  if (result.amount?.rule && !PAYABLE_TYPES.has(typeCode)) delete result.amount;
   const pick = (fields: string[] | undefined) => fields?.map(field => data?.[field]).find(value => typeof value === "string" && value.trim());
   const number = pick(NUMBER_BY_TYPE[typeCode]);
   if (typeof number === "string" && /\d/u.test(number)) result.document_number = { value: number.trim().slice(0, 120), confidence: 0.85 };

@@ -71,7 +71,7 @@ select 'authenticated', unnest(array[
   'public.reserve_customer_order_item_fefo', 'public.reserve_customer_order_item_override', 'public.set_task_status', 'public.submit_document_for_review', 'public.submit_listing_card',
   'public.update_shipment_item', 'public.apply_shipment_document_quantities', 'public.shipment_quantity_provenance',
   'public.decide_sticker_template_version', 'public.record_sticker_application', 'public.submit_sticker_template_version', 'public.update_marking_code_order',
-  'public.add_exchange_rate', 'public.create_expense', 'public.confirm_expense', 'public.allocate_expense', 'public.mark_expense_paid', 'public.calculate_shipment_cost', 'public.approve_shipment_cost',
+  'public.add_exchange_rate', 'public.create_expense', 'public.create_confirmed_expense', 'public.skip_expense_document', 'public.confirm_expense', 'public.allocate_expense', 'public.mark_expense_paid', 'public.calculate_shipment_cost', 'public.approve_shipment_cost',
   'public.customer_return_options', 'public.assistant_customer_return_options', 'public.assistant_return_decision_options', 'public.assistant_return_cancellation_options', 'public.create_customer_return', 'public.decide_customer_return_item', 'public.cancel_customer_return',
   'public.configure_integration', 'public.resolve_synchronization_error',
   'public.create_forecast', 'public.create_forecast_version', 'public.upsert_forecast_line', 'public.remove_forecast_line',

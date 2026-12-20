@@ -335,10 +335,10 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await fill(f,{decision:'restock',note:'Synthetic inspection: intact'});await submit(f,'Принять решение');
     checkpoint('returned',{stock:{piece:77,box:1},reserved:0,movements:8,receipts:2});
     assert.deepEqual(provenance(),receivedBatches);
-    await go(`/finance?shipment=${shipment}`);f=buttonForm('Сохранить черновик');
+    // Created confirmed (owner 20.12.2026: no drafts).
+    await go(`/finance?shipment=${shipment}`);f=buttonForm('Создать расход');
     await fill(f,{shipment_id:shipment,expense_type:'transport',amount:50,currency_id:refs.eur,notes:'Synthetic actual freight'});
-    await submit(f,'Сохранить черновик');
-    await go(`/finance?shipment=${shipment}`);await submit(buttonForm('Подтвердить'),'Подтвердить');
+    await submit(f,'Создать расход');
     await go(`/finance?shipment=${shipment}`);f=buttonForm('Распределить');
     await fill(f,{method:'by_quantity',target_currency_id:refs.eur});await submit(f,'Распределить');
     await go(`/finance?shipment=${shipment}`);f=buttonForm('Рассчитать новую версию');
@@ -416,10 +416,10 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await fill(f,{accepted_quantity:98,damaged_quantity:0,batch_number:'BROWSER-PAID-98',
       manufacture_date:date(-30),expiry_date:date(370),discrepancy_reason:'Synthetic shortfall of two units',performed_by_name:'Synthetic Receiver'});
     await submit(f,'Завершить приёмку');
-    await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Сохранить черновик');
+    // Created confirmed (owner 20.12.2026: no drafts).
+    await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Создать расход');
     await fill(f,{shipment_id:paidShipment,expense_type:'goods_cost',amount:1000,currency_id:refs.eur,notes:'Synthetic paid 100 at 10'});
-    await submit(f,'Сохранить черновик');
-    await go(`/finance?shipment=${paidShipment}`);await submit(buttonForm('Подтвердить'),'Подтвердить');
+    await submit(f,'Создать расход');
     await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Распределить');
     await fill(f,{method:'by_quantity',target_currency_id:refs.eur});await submit(f,'Распределить');
     await go(`/finance?shipment=${paidShipment}`);await submit(buttonForm('Оплачен'),'Оплачен');
