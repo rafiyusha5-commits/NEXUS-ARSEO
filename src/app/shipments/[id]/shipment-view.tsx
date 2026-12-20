@@ -1,8 +1,6 @@
 import { Fragment } from "react";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
-import { loadDocumentActions } from "@/lib/documents/load-actions";
-import { DocumentActions } from "@/components/documents/document-actions";
 import Link from "next/link";
 import { cargoOperation } from "@/lib/shipments/pallet-weight";
 import { QuantityProvenancePanel } from "@/components/shipments/quantity-provenance-panel";
@@ -21,6 +19,7 @@ import { ShipmentSourceDocumentsPanel } from "@/components/documents/shipment-so
 import { ShipmentDocumentReadiness } from "@/components/documents/shipment-document-readiness";
 import { ShipmentDocumentCheckPanel } from "@/components/documents/shipment-document-check-panel";
 import { ShipmentDocumentsOverview } from "@/components/documents/shipment-documents-overview";
+import { ShipmentExpensesPanel } from "@/components/finance/shipment-expenses-panel";
 import { LogistShipmentPanel } from "@/components/logist/logist-shipment-panel";
 import { OperationTabs } from "@/components/operation-tabs";
 import { ShipmentRelatedDocuments } from "@/components/related/shipment-related-documents";
@@ -46,7 +45,6 @@ import {
 
 const shipmentStatus:Record<string,string>={planning:"Планирование",in_production:"У производителя",preparing_transport:"Подготовка перевозки",in_transit:"В пути",customs:"Таможня",receiving:"Приёмка",sales:"Реализация",closed:"Закрыта",on_hold:"Приостановлена",cancelled:"Отменена"};
 const stageStatus:Record<string,string>={pending:"Ожидает",in_progress:"В работе",blocked:"Заблокирован",completed:"Завершён",skipped:"Пропущен",not_applicable:"Не требуется"};
-const expenseType:Record<string,string>={goods_cost:"Стоимость товара",transport:"Перевозка",logistics:"Логистика",broker_fee:"Брокер",customs_duty:"Пошлина",tax:"НДС",stickering:"Стикеровка",marking:"Маркировка",bank_fee:"Банк",promo:"Промо",return:"Возврат",other:"Прочее"};
 const UNIT_SHORT:Record<string,string>={piece:"шт",box:"кор",layer:"слой",pallet:"пал",truck:"маш"};
 function name(value:unknown){if(!value||typeof value!=="object")return "—";const v=value as Record<string,unknown>;return String(v.ru??v.en??"—");}
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
@@ -79,7 +77,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     supabase.from("shipment_items").select("id,product_id,shipment_transport_id,order_code,uom,ordered_quantity,confirmed_quantity,shipped_quantity,received_quantity,item_currency:currencies(code),product:products(id,internal_sku,name,brand,packaging:product_packaging(uom,units_per_parent,gross_weight_kg,net_weight_kg)),transport:shipment_transports(sequence_no)").eq("shipment_id",id).order("created_at"),
     supabase.from("shipment_transports").select("id,sequence_no,status,planned_loading_date,planned_arrival_date,temperature_setpoint,notes,driver_name,driver_phone,driver_document,vehicle_plate,vehicle_make,trailer_plate,trailer_make,carrier_name,purchase_pallet_tare_kg,sale_pallet_tare_kg").eq("shipment_id",id).order("sequence_no"),
     supabase.from("shipment_transport_receipts").select("shipment_transport_id").eq("shipment_id",id),
-    supabase.from("expenses").select("id,document_id,expense_type,amount,incurred_at,is_planned,status,currency:currencies(code),payee:counterparties!expenses_payee_counterparty_id_fkey(short_name,legal_name)").eq("shipment_id",id).order("incurred_at",{ascending:false}),
+    supabase.from("expenses").select("id").eq("shipment_id",id),
     supabase.from("shipment_stage_history").select("id,from_status,to_status,performed_by_name,reason,created_at,run:shipment_stage_runs(stage:shipment_stages(name),transport:shipment_transports(sequence_no)),user:profiles!shipment_stage_history_changed_by_fkey(full_name)").eq("shipment_id",id).order("created_at",{ascending:false}),
     permissions["prices.purchase.view"]?supabase.rpc("my_shipment_item_purchase_prices",{p_shipment_id:id}):none,
     tab==="documents"&&permissions["templates.generate"]&&permissions["documents.create"]?supabase.from("document_templates").select("id,name,flow_direction,counterparty_id,type:document_types(name_ru),current:document_template_versions(mime_type,is_current)").eq("status","approved").eq("is_active",true).eq("current.is_current",true).order("name"):none,
@@ -128,7 +126,6 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     :documentBlocks.find(block=>foldOpen(folds,block,false))??(foldOpen(folds,"shipdocs.list",true)?"shipdocs.list":null);
   const documentFold=(block:string)=>({open:openDocumentBlock===block,defaultOpen:block==="shipdocs.list"});
   const readinessDone=documentReadiness?documentReadiness.items.filter(item=>item.ready).length:0;
-  const expenseDocuments = await loadDocumentActions(supabase, notices.tab === "expenses" && permissions["finance.view"] ? (expenses ?? []).map(row => row.document_id) : []);
   const card=<section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · {shipment.type}</p><h1>{shipment.shipment_number}</h1></div><div className="topbar-actions"><span className={`status shipment-${shipment.status}`}>{shipmentStatus[shipment.status]??shipment.status}</span><Link className="ghost button-link" href={`/shipments/${shipment.id}/batches`}>Партии и наклейки</Link><Link className="ghost button-link" href={`/shipments/${shipment.id}/report`}>Отчёт</Link><Link className="ghost button-link" href={`/tasks?view=all&shipment=${shipment.id}`}>Задачи поставки</Link><Link className="ghost button-link" href="/shipments">К реестру</Link></div></header>
     <WorkflowHelp section="shipments"/>
@@ -247,9 +244,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} prefetch={embedded?false:undefined} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}<p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></Fold>}
     <ShipmentDriveFolderPanel shipmentId={shipment.id} ownSearch={false} fold={documentFold("shipdocs.drive")}/>
     </>
-    <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Финансы поставки</p><h2>Расходы</h2></div><span className="page-count">{expenses?.length??0}</span></div>
-      {permissions["finance.view"]?<><div className="compact-list">{expenses?.map(expense=>{const expenseCurrency=one(expense.currency);const payee=one(expense.payee);return <article className="operation-history-row" key={expense.id}><div><strong>{expenseType[expense.expense_type]??expense.expense_type}</strong>{expense.document_id && <DocumentActions document={expenseDocuments[expense.document_id]}/>}<small>{expense.incurred_at} · {expense.is_planned?"план":"факт"} · {expense.status}</small></div><strong>{Number(expense.amount).toLocaleString("ru-RU")} {expenseCurrency?.code}</strong><small>{payee?.short_name||payee?.legal_name||"Получатель не указан"}</small></article>})}{!expenses?.length&&<div className="empty-state">Расходов по этой поставке пока нет.</div>}</div><div className="panel-footer-actions"><Link className="primary button-link" href={`/finance?shipment=${shipment.id}`}>Открыть расходы и себестоимость</Link></div></>:<div className="empty-state">Для просмотра расходов требуется право «Финансы: просмотр».</div>}
-    </section>
+    <ShipmentExpensesPanel shipmentId={shipment.id}/>
     {/* «Связанные документы» (owner decision 09.12.2026): always present, the tab children go by position. */}
     <ShipmentRelatedDocuments shipmentId={shipment.id} itemIds={visibleItems.map(item=>item.id)} transports={transports??[]} receivedTransportIds={[...receivedTransports]}/>
     <>

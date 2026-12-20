@@ -106,3 +106,34 @@ test("cardValues prefers the specific fields of the recognition", () => {
   assert.deepEqual(cardValues(null, "invoice"), {});
   assert.deepEqual(cardValues({ cmr_number: "no digits" }, "cmr"), {});
 });
+
+test("a transport order gives the freight, not the value of the goods", () => {
+  const fields = readCardFields(`Договор-заявка № 77 от 02.12.2026 на перевозку груза
+Стоимость груза: 48 000 EUR
+Стоимость перевозки: 2 600 EUR, оплата в течение 10 банковских дней после выгрузки
+Отгрузка 05.12.2026, водитель и номер машины будут указаны дополнительно`, "transport_order");
+  assert.deepEqual(fields.amount, { value: "2600", currency: "EUR", confidence: 0.5, rule: "freight" });
+  assert.equal(fields.document_number?.value, "77");
+});
+
+test("a payment invoice gives the largest payable line, a payment date is not an amount", () => {
+  const fields = readCardFields(`Счёт на оплату № 15 от 03.12.2026
+Услуги таможенного представителя, 1 шт, 90 000,00
+Итого: 100 000,00
+В том числе НДС: 10 714,29
+Всего к оплате: 112 000,00 тенге
+Итого к оплате до 25.12.2026`, "other");
+  assert.deepEqual(fields.amount, { value: "112000", currency: "KZT", confidence: 0.5, rule: "payable" });
+  assert.equal(readCardFields("Акт выполненных работ\nИтого 5 000 тг без НДС, отгрузка не требуется\nСпасибо за сотрудничество с нами всегда", "other").amount?.currency, "KZT");
+  assert.equal(readCardFields("Отгрузка товара по договору\nИтого 12 мест, вес 1 200 кг, отправитель тестовый склад", "other").amount, undefined,
+    "no currency, no amount («тг» inside «отгрузка» is not tenge)");
+});
+
+test("cardValues keeps an amount read outside invoices only for payment document types", () => {
+  const data = { document_card: { amount: { value: "2600", currency: "EUR", confidence: 0.5, rule: "freight" } } };
+  assert.equal(cardValues(data, "transport_order").amount?.value, "2600");
+  assert.equal(cardValues(data, "payment_invoice").amount?.value, "2600");
+  assert.equal(cardValues(data, "act").amount?.value, "2600");
+  assert.equal(cardValues(data, "certificate").amount, undefined);
+  assert.equal(cardValues({ document_card: { amount: { value: "10", currency: "USD", confidence: 0.6 } } }, "proforma").amount?.value, "10", "invoice amounts as before");
+});
