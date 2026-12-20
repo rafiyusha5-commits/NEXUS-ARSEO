@@ -29,7 +29,7 @@ type LinkedDocument = {
   archived_at: string | null;
   current_version: number;
   versions: { id: string; version_number: number; is_current: boolean; original_filename: string; mime_type: string }[];
-  type: { name_ru: string } | { name_ru: string }[] | null;
+  type: { name_ru: string; code: string } | { name_ru: string; code: string }[] | null;
 };
 
 type RequirementRow = DocumentRequirement & {
@@ -43,6 +43,8 @@ const documentsWord = (n: number) => {
   return a === 1 && b !== 11 ? "документ" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "документа" : "документов";
 };
 const OTHER = "Прочие документы";
+/** Types whose document moves the stages of a vehicle (private.document_stage_target, 202612200100). */
+const VEHICLE_STAGE_TYPES = new Set(["cmr", "customs_declaration"]);
 
 // The documents of a shipment as one table, like the documents of a receipt in 1C (owner request 17.12.2026): a line
 // per required document type — per vehicle where the rule asks for it per vehicle — with its number, date and status,
@@ -98,7 +100,7 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, fold }: {
   const [linksResult, requirementsResult] = await Promise.all([
     supabase
       .from("document_links")
-      .select("entity_type, entity_id, document:documents(id, document_type_id, document_number, title, document_date, valid_until, status, archived_at, current_version, type:document_types(name_ru), versions:document_versions!document_versions_document_id_fkey(id,version_number,is_current,original_filename,mime_type))")
+      .select("entity_type, entity_id, document:documents(id, document_type_id, document_number, title, document_date, valid_until, status, archived_at, current_version, type:document_types(name_ru,code), versions:document_versions!document_versions_document_id_fkey(id,version_number,is_current,original_filename,mime_type))")
       .is("removed_at", null)
       .eq("document.versions.is_current", true)
       .or(linkFilter),
@@ -179,6 +181,10 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, fold }: {
       !line && !onShipment && !vehicleNames.length ? "по перевозке" : "",
       !line && onShipment && vehicles.length > 1 && rules.some(rule => rule.perVehicle && rule.typeId === document.document_type_id)
         ? "привязан ко всей поставке: укажите машину в карточке, чтобы он вошёл в комплект" : "",
+      // Stages move by documents (202612200100): a CMR or a declaration of the whole shipment moves the vehicle stages
+      // only when the shipment has one vehicle.
+      onShipment && !links.length && vehicles.length > 1 && VEHICLE_STAGE_TYPES.has(one(document.type)?.code ?? "")
+        ? "привязан ко всей поставке: этапы машин сдвинутся, когда в карточке документа укажете машину" : "",
       path ? `Папка Drive: ${path}` : "Загружен в Nexus вручную",
       file && splitVersions.has(file.id) ? "разделён на отдельные документы" : "",
       partPages.has(document.id) ? `часть общего скана, ${partPages.get(document.id)}` : "",
