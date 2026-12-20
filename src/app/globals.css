@@ -1070,7 +1070,7 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .shipment-expenses .expense-table{display:grid;margin-top:12px}
 .expense-row{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(200px,1.6fr) minmax(130px,1fr) 92px minmax(120px,.8fr) minmax(110px,.7fr);gap:12px;align-items:center;padding:9px 6px;border-top:1px solid var(--line-soft);font-size:12px}
 .expense-row strong{font-size:13px}.expense-row .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.expense-row a{color:var(--primary);font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+.expense-row a{color:var(--success);font-weight:700;text-decoration:none;overflow-wrap:anywhere}
 .expense-head{border-top:0;border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .expense-proposals{display:grid;gap:8px;margin-top:20px;padding:14px;border:1px solid var(--warning-line);border-radius:12px;background:var(--warning-soft)}
 .expense-proposals h3{margin:0;font-size:14px}.expense-proposals h3 small{margin-left:6px;color:var(--muted);font-weight:700}
@@ -1079,7 +1079,7 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .expense-proposal>form:first-child{display:none}
 .expense-proposal label{display:grid;gap:4px;color:var(--muted);font-size:11px;font-weight:700}
 .expense-proposal input,.expense-proposal select{width:100%;min-height:36px;padding:7px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
-.expense-proposal-doc{align-self:center;font-size:12px}.expense-proposal-doc a{color:var(--primary);font-weight:800;text-decoration:none;overflow-wrap:anywhere}
+.expense-proposal-doc{align-self:center;font-size:12px}.expense-proposal-doc a{color:var(--success);font-weight:800;text-decoration:none;overflow-wrap:anywhere}
 .expense-proposal-actions{display:flex;gap:6px;align-items:center}.expense-proposal-actions form{display:contents}
 .expense-proposal-actions button{min-height:36px;white-space:nowrap}
 .expense-add{margin-top:18px}
