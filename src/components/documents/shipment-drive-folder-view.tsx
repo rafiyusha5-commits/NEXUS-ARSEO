@@ -82,7 +82,7 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
             </form>}
             {file.candidates?.map(candidate => <aside className="panel" key={candidate.id}>
               <strong>{candidate.title}</strong><DocumentActions document={documentActions[candidate.id]} version={candidate.version}/>
-              <p>{candidate.type} · версия {candidate.version} · {({ approved: "Документ одобрен сотрудником", uploaded: "Документ не подтверждён", under_review: "Документ на проверке" } as Record<string, string>)[candidate.status] ?? "Проверка требуется"}</p>
+              <p>{candidate.type} · версия {candidate.version} · {candidate.status === "rejected" ? "Документ отклонён" : "Документ загружен в Nexus"}</p>
               {candidate.review && <p>{candidate.review}</p>}
               <p>Основание: {candidate.basis === "checksum" ? "Совпадает проверенное содержимое файлов" : candidate.basis === "linked" ? "Действующая связь с поставкой" : "Совпадает имя — проверьте содержимое файлов"}. Подтверждение прочитанных реквизитов проверяется отдельно в документе.</p>
               {candidate.basis === "checksum" && file.present && !file.imported_document_id && canImport && actions.link && <form action={actions.link}>

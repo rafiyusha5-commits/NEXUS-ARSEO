@@ -203,7 +203,10 @@ export async function ShipmentDocumentsPanel({ shipmentId, reviews, fold }: {
             <span className="doc-date" data-label="Дата">{document.document_date ? formatDate(document.document_date) : "—"}
               {document.valid_until && <small className={expiry.state === "expired" ? "doc-expired" : undefined}>до {formatDate(document.valid_until)}{expiry.state === "expired" ? " · истёк" : expiry.state === "expiring" ? ` · ${expiry.daysLeft} дн.` : ""}</small>}</span>
             <span className="doc-state">
-              <span className={`doc-badge doc-status-${document.status}`}>{document.status === "approved" ? "✓ " : ""}{documentStatusLabel[document.status] ?? document.status}</span>
+              {/* No approval step (21.12.2026): a loaded document is ready; only an old rejection is still shown. */}
+              {document.status === "rejected"
+                ? <span className="doc-badge doc-status-rejected">{documentStatusLabel.rejected}</span>
+                : <span className="doc-badge doc-status-approved">✓ Загружен</span>}
               {checked.length > 0 && <span className="doc-autofill-mark" title={`Заполнено по тексту документа: ${checked.join(", ")}. Проверьте и нажмите «Проверено» в карточке.`}>проверьте</span>}
             </span>
             <span className="item-edit" title="Подробнее и действия" aria-label="Подробнее и действия">✎</span>
