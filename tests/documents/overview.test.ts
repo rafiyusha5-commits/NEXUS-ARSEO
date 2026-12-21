@@ -13,10 +13,11 @@ describe("documents tab overview", () => {
       [], 3);
     assert.deepEqual(kit.groups.map(group => group.stage), ["Этап 2", "Этап 6", "Этап 8"]);
     assert.deepEqual(kit.groups[0].lines.map(line => [line.name, line.tone, line.documentIds]),
-      [["Инвойс", "ok", ["d1"]], ["Упаковочный лист", "wait", ["d2"]], ["Сертификат", "optional", []]]);
+      [["Инвойс", "ok", ["d1"]], ["Упаковочный лист", "ok", ["d2"]], ["Сертификат", "optional", []]]);
     assert.equal(kit.groups[1].lines[0].tone, "later");
     assert.deepEqual(kit.other, ["d3", "d4"]);
-    assert.deepEqual([kit.ready, kit.total, kit.missingNow], [1, 4, []]);
+    assert.deepEqual([kit.ready, kit.total, kit.missingNow], [2, 4, []], "a loaded document is ready without approval");
+    assert.deepEqual(kit.groups[0].lines.slice(0, 2).map(line => line.state), ["Загружен", "Загружен"]);
   });
 
   it("says «needed now» for a mandatory document of a stage already reached, also when the only one is rejected", () => {
@@ -34,7 +35,7 @@ describe("documents tab overview", () => {
       [["CMR · машина №1", "ok", ["c1"]], ["CMR · машина №2", "now", []]]);
     assert.deepEqual(kit.other, ["c0"], "a document of the whole shipment does not answer one of several vehicles");
     const single = kitJournal([cmr], [{ id: "c0", typeId: "cmr", status: "uploaded", onShipment: true }], [{ id: "t1", sequenceNo: 1 }], 3);
-    assert.deepEqual(single.groups[0].lines.map(line => [line.name, line.tone]), [["CMR · машина №1", "wait"]]);
+    assert.deepEqual(single.groups[0].lines.map(line => [line.name, line.tone]), [["CMR · машина №1", "ok"]]);
     assert.deepEqual(kitJournal([cmr], [], [], 3).groups[0].lines.map(line => line.name), ["CMR"], "without vehicles: one line for the shipment");
   });
 

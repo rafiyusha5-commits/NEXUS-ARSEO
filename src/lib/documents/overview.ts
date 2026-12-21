@@ -42,11 +42,11 @@ export function kitJournal(requirements: readonly KitRequirement[], documents: r
       const present = documents.filter(document => document.typeId === rule.typeId && (!vehicle
         || (document.transportIds ?? []).includes(vehicle.id) || (Boolean(document.onShipment) && vehicles.length === 1)));
       const answering = present.filter(document => document.status !== "rejected");
-      const approved = answering.filter(document => document.status === "approved").length;
       const base = { counted: rule.mandatory, documentIds: present.map(document => document.id) };
       let line: Pick<KitLine, "state" | "tone">;
-      if (answering.length && approved === answering.length) line = { state: answering.length > 1 ? `${answering.length} утверждено` : "Утверждён", tone: "ok" };
-      else if (answering.length) line = { state: answering.length > 1 ? `${answering.length} ${plural(answering.length, "загружен", "загружено", "загружено")} · ждёт проверки` : "Ждёт проверки", tone: "wait" };
+      // A loaded document is ready (owner decision 21.12.2026: no approval step — «если документ загружен, то он
+      // автоматом правильный»). A document rejected before that decision does not answer the line.
+      if (answering.length) line = { state: answering.length > 1 ? `${answering.length} ${plural(answering.length, "загружен", "загружено", "загружено")}` : "Загружен", tone: "ok" };
       else if (!rule.mandatory) line = { state: "Необязательный", tone: "optional" };
       else if (rule.stageOrder !== null && rule.stageOrder > currentStageOrder) line = { state: "Понадобится позже", tone: "later" };
       else line = { state: "Нужен сейчас", tone: "now" };
