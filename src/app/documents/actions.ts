@@ -138,18 +138,20 @@ export async function updateDocumentAction(formData: FormData) {
   const documentId = text(formData, "document_id");
   if (!isUuid(documentId)) redirect(withMessage("/documents", "error", "Некорректный документ"));
   const back = `/documents/${documentId}`;
+  // A refused save opens the requisites (behind the ✎ of the current version) again.
+  const retry = `${back}?edit=requisites`;
 
   const metadata = readMetadata(formData);
   const error = validateDocumentMetadata(metadata);
-  if (error) redirect(withMessage(back, "error", error));
+  if (error) redirect(withMessage(retry, "error", error));
 
   const { data, error: updateError } = await supabase
     .from("documents")
     .update({ ...metadata, title: metadata.title.trim() })
     .eq("id", documentId)
     .select("id");
-  if (updateError) redirect(withMessage(back, "error", publicErrorMessage(updateError,"Не удалось сохранить реквизиты документа.")));
-  if (!data?.length) redirect(withMessage(back, "error", "Изменения не сохранены: нет права или документ в архиве"));
+  if (updateError) redirect(withMessage(retry, "error", publicErrorMessage(updateError,"Не удалось сохранить реквизиты документа.")));
+  if (!data?.length) redirect(withMessage(retry, "error", "Изменения не сохранены: нет права или документ в архиве"));
   revalidatePath(back);
   revalidatePath("/documents");
   redirect(withMessage(back, "success", "Реквизиты сохранены"));
