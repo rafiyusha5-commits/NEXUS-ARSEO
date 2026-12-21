@@ -1,6 +1,7 @@
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
 import { DocumentActions } from "@/components/documents/document-actions";
+import { RequisitesVersionRow } from "@/components/documents/requisites-version-row";
 import { loadDocumentActions } from "@/lib/documents/load-actions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -34,7 +35,7 @@ export default async function DocumentPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; success?: string }>;
+  searchParams: Promise<{ error?: string; success?: string; edit?: string }>;
 }) {
   const { id } = await params;
   const notices = await searchParams;
@@ -115,6 +116,31 @@ export default async function DocumentPage({
   const generations = doc.generations ?? [];
   const canOfferExternalShare = doc.source === "external_upload" || (safeExternalTypes.has(type?.code ?? "") && generations.length > 0 && generations.every((generation) => !generation.contains_prices));
 
+  const requisitesForm = canEdit ? (
+    <form action={updateDocumentAction} className="doc-form">
+      <input type="hidden" name="document_id" value={doc.id} />
+      <label>Тип документа<select name="document_type_id" defaultValue={doc.document_type_id} required>
+        {(types ?? []).filter((item) => item.is_active || item.id === doc.document_type_id).map((item) => <option value={item.id} key={item.id}>{item.name_ru}</option>)}
+      </select></label>
+      <label className="doc-form-wide">Название<input name="title" required maxLength={300} defaultValue={doc.title} /></label>
+      <label>Номер<input name="document_number" maxLength={120} defaultValue={doc.document_number ?? ""} /></label>
+      <label>Статус<input value={documentStatusLabel[doc.status] ?? doc.status} readOnly /></label>
+      <label>Дата документа<input name="document_date" type="date" defaultValue={doc.document_date ?? ""} /></label>
+      <label>Срок действия<input name="valid_until" type="date" defaultValue={doc.valid_until ?? ""} /></label>
+      <label>Язык<select name="language" defaultValue={doc.language ?? ""}>
+        <option value="">Не указан</option>
+        {Object.entries(languageLabel).map(([code, label]) => <option value={code} key={code}>{label}</option>)}
+      </select></label>
+      <label>Сумма<input name="amount" inputMode="decimal" defaultValue={doc.amount ?? ""} /></label>
+      <label>Валюта<select name="currency_id" defaultValue={currency?.id ?? ""}>
+        <option value="">—</option>
+        {(currencies ?? []).map((item) => <option value={item.id} key={item.id}>{item.code}</option>)}
+      </select></label>
+      <label className="doc-form-full">Описание<textarea name="description" maxLength={4000} rows={2} defaultValue={doc.description ?? ""} /></label>
+      <PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Сохранить</PendingSubmitButton>
+    </form>
+  ) : null;
+
   return (
     <main className="app-shell">
       <AppSidebar profile={profile} roles={roles} active="documents" />
@@ -147,7 +173,7 @@ export default async function DocumentPage({
 
         {autofilled.length > 0 && !archived && (
           <div className="setup-notice doc-autofill-notice">
-            <span><strong>Заполнено по тексту документа — проверьте:</strong> {autofilled.join(", ")}. Сверьте с оригиналом; неверное исправьте в «Изменить данные документа».</span>
+            <span><strong>Заполнено по тексту документа — проверьте:</strong> {autofilled.join(", ")}. Сверьте с оригиналом; неверное исправьте по ✎ у актуальной версии файла.</span>
             {permissions.update && <form action={clearDocumentAutofillAction}><input type="hidden" name="document_id" value={doc.id} /><PendingSubmitButton className="secondary" type="submit" pendingText="Сохраняем…">Проверено</PendingSubmitButton></form>}
           </div>
         )}
@@ -296,47 +322,26 @@ export default async function DocumentPage({
         <section className="panel admin-section">
           <div className="panel-heading"><div><p className="eyebrow">История</p><h2>Версии файла</h2></div><span className="page-count">{versions?.length ?? 0}</span></div>
           <div className="doc-version-list">
-            {(versions ?? []).map((version) => (
-              <div className={`doc-version-row${version.is_current ? " is-current" : ""}`} key={version.id}>
+            {(versions ?? []).map((version) => {
+              const cells = <>
                 <span className="stage-number">v{version.version_number}</span>
                 <div><strong>{version.original_filename}</strong><small>{formatFileSize(version.file_size_bytes)} · {version.comment || "Без комментария"}</small></div>
                 <div><strong>{one(version.uploader as Named)?.full_name ?? "—"}</strong><small>{formatDateTime(version.uploaded_at)}</small></div>
-                <div className="doc-version-actions">
-                  {version.is_current && <span className="doc-badge doc-status-approved">Актуальная</span>}
-                  <a className="ghost button-link compact" href={`/documents/${doc.id}/download?version=${version.id}`}>Скачать оригинал</a>
-                </div>
-              </div>
-            ))}
+              </>;
+              const actions = <>
+                {version.is_current && <span className="doc-badge doc-status-approved">Актуальная</span>}
+                <a className="ghost button-link compact" href={`/documents/${doc.id}/download?version=${version.id}`}>Скачать оригинал</a>
+              </>;
+              // The requisites open by the ✎ of the current version (owner request 21.12.2026). A save changes updated_at
+              // and remounts the row closed; a refused save comes back with edit=requisites and opens it again.
+              if (version.is_current && requisitesForm) {
+                return <RequisitesVersionRow key={`${version.id}-${doc.updated_at}-${notices.edit === "requisites"}`} cells={cells} actions={actions}
+                  form={requisitesForm} defaultOpen={notices.edit === "requisites"} />;
+              }
+              return <div className={`doc-version-row${version.is_current ? " is-current" : ""}`} key={version.id}>{cells}<div className="doc-version-actions">{actions}</div></div>;
+            })}
           </div>
         </section>
-
-        {canEdit && (
-          <section className="panel admin-section">
-            <div className="panel-heading"><div><p className="eyebrow">Реквизиты</p><h2>Изменить данные документа</h2></div></div>
-            <form action={updateDocumentAction} className="doc-form">
-              <input type="hidden" name="document_id" value={doc.id} />
-              <label>Тип документа<select name="document_type_id" defaultValue={doc.document_type_id} required>
-                {(types ?? []).filter((item) => item.is_active || item.id === doc.document_type_id).map((item) => <option value={item.id} key={item.id}>{item.name_ru}</option>)}
-              </select></label>
-              <label className="doc-form-wide">Название<input name="title" required maxLength={300} defaultValue={doc.title} /></label>
-              <label>Номер<input name="document_number" maxLength={120} defaultValue={doc.document_number ?? ""} /></label>
-              <label>Статус<input value={documentStatusLabel[doc.status] ?? doc.status} readOnly /></label>
-              <label>Дата документа<input name="document_date" type="date" defaultValue={doc.document_date ?? ""} /></label>
-              <label>Срок действия<input name="valid_until" type="date" defaultValue={doc.valid_until ?? ""} /></label>
-              <label>Язык<select name="language" defaultValue={doc.language ?? ""}>
-                <option value="">Не указан</option>
-                {Object.entries(languageLabel).map(([code, label]) => <option value={code} key={code}>{label}</option>)}
-              </select></label>
-              <label>Сумма<input name="amount" inputMode="decimal" defaultValue={doc.amount ?? ""} /></label>
-              <label>Валюта<select name="currency_id" defaultValue={currency?.id ?? ""}>
-                <option value="">—</option>
-                {(currencies ?? []).map((item) => <option value={item.id} key={item.id}>{item.code}</option>)}
-              </select></label>
-              <label className="doc-form-full">Описание<textarea name="description" maxLength={4000} rows={2} defaultValue={doc.description ?? ""} /></label>
-              <PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Сохранить</PendingSubmitButton>
-            </form>
-          </section>
-        )}
 
         {permissions.archive && !archived && (
           <section className="panel admin-section doc-danger-zone">
