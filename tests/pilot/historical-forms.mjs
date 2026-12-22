@@ -326,9 +326,11 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     // The same list in the other sections (22.12.2026): a file added in place, its term, the order's own file.
     const pdf=name=>({name,mimeType:'application/pdf',buffer:Buffer.from(`%PDF-1.4\n% ${name}\n%%EOF\n`)});
     await go(`/products/${refs.a}?tab=documents`);await page.getByRole('link',{name:'+ Добавить',exact:true}).click();
+    // Next names a loopback server «localhost», so its same-origin check sees another site at 127.0.0.1. A real host has one name.
+    await page.route('**/api/documents/upload',route=>route.continue({headers:{...route.request().headers(),origin:new URL(route.request().url()).origin.replace('127.0.0.1','localhost')}}));
     await page.locator('.doc-drawer input[type="file"]').setInputFiles(pdf('Synthetic certificate.pdf'));
     await page.locator('.doc-drawer').getByRole('button',{name:'Загрузить отмеченные (1)',exact:true}).click();
-    await page.locator('.doc-drawer .bulk-done').waitFor();
+    await page.locator('.doc-drawer').locator('.bulk-done,.bulk-error').waitFor();assert.equal(await page.locator('.doc-drawer').locator('.bulk-done,.bulk-error').innerText(),'Загружен');
     const certificate=q(`select to_jsonb(document_id) from public.document_links where entity_type='product' and entity_id='${refs.a}' and removed_at is null;`);
     await go(`/documents/${certificate}`);await page.locator('.document-page .doc-card-edit>summary').click();
     f=page.locator('.document-page form').filter({has:page.locator('[name="valid_until"]')});await fill(f,{valid_until:'2020-01-31'});await submit(f,'Сохранить');
