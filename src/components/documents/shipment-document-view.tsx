@@ -30,17 +30,19 @@ export async function ShipmentDocumentView({ shipmentId, document, findings, nex
   ]);
   const card = data as Card | null;
   const own = findings.filter(finding => finding.documentId === document.id);
-  const errors = own.filter(finding => finding.severity === "error");
+  const errors = own.filter(finding => finding.severity === "error"), warnings = own.filter(finding => finding.severity !== "error");
+  const line = (finding: CheckFinding) => <div key={finding.key} className={`doc-finding doc-finding-${finding.severity}`}>
+    <div><strong>{finding.message}</strong><small>{[finding.field && FIELD_LABELS[finding.field], describeValues(finding)].filter(Boolean).join(" · ")}</small></div>
+    {permissions["tasks.create"] && <form action={createDocumentCheckTaskAction}><input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="finding_key" value={finding.key}/>
+      <PendingSubmitButton className="ghost compact" pendingText="Создаём…">Создать задачу</PendingSubmitButton></form>}
+  </div>;
   const download = document.file && `/documents/${document.id}/download?version=${document.file.id}`;
   const requisites: [string, string][] = card ? [["Вид", document.typeName], ["Номер", card.document_number ?? ""], ["Дата", card.document_date ? formatDate(card.document_date) : ""],
     ["Действует до", card.valid_until ? formatDate(card.valid_until) : ""], ["Название", card.title]] : [];
   return <DocumentScope shipmentId={shipmentId} documentId={document.id}>
-    {own.map(finding => <div key={finding.key} className={`doc-finding doc-finding-${finding.severity}`}>
-      <div><strong>{finding.message}</strong><small>{[finding.field && FIELD_LABELS[finding.field], describeValues(finding)].filter(Boolean).join(" · ")}</small></div>
-      {permissions["tasks.create"] && <form action={createDocumentCheckTaskAction}><input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="finding_key" value={finding.key}/>
-        <PendingSubmitButton className="ghost compact" pendingText="Создаём…">Создать задачу</PendingSubmitButton></form>}
-    </div>)}
+    {errors.map(line)}
     {errors.length > 0 && <p className="form-help">Замечание уйдёт, когда данные документа и карточки поставки совпадут: исправьте то, что неверно.</p>}
+    {warnings.length > 0 && <details className="docs-collapse doc-warnings"><summary>Предупреждения Nexus: {warnings.length}</summary>{warnings.map(line)}</details>}
     <div className="doc-two">
       <DocumentSheet documentId={document.id} file={document.file} title={`${document.typeName}${document.number ? ` № ${document.number}` : ""}`}/>
       <div className="doc-side">

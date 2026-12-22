@@ -1035,7 +1035,7 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
 .doc-drawer:focus{outline:none}
 .doc-drawer>*{min-width:0}
 .doc-drawer>.admin-section{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
-.doc-drawer .admin-message{margin:0}
+.doc-drawer .admin-message,.doc-side :is(.login-error,.login-success,.setup-notice){margin:0}
 .doc-drawer-head{position:sticky;top:0;z-index:6;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-inline:-24px;padding:18px 24px 14px;border-bottom:1px solid var(--line-soft);background:var(--surface)}
 .doc-drawer-head h2{margin:0;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
 .doc-drawer-head p{margin:4px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
@@ -1057,6 +1057,7 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
 .doc-sheet-none p{margin:0;overflow-wrap:anywhere}
 .doc-finding{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;border-radius:12px;background:var(--warning-soft);color:var(--warning);font-size:14px}
 .doc-finding-error{background:var(--danger-soft);color:var(--danger)}
+.doc-warnings{margin:0}.doc-warnings>summary{min-height:36px;padding:0;color:var(--warning);font-size:14px}.doc-warnings>.doc-finding{margin-top:8px}
 .doc-finding form{margin:0}.doc-finding strong{display:block;font-weight:600}.doc-finding small{display:block;font-size:13px;overflow-wrap:anywhere}
 .doc-actions{display:flex;flex-wrap:wrap;gap:8px}
 .doc-autofill{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;color:var(--muted);font-size:14px}
