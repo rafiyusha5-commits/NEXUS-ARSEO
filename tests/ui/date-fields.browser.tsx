@@ -27,7 +27,7 @@ const kinds: Kind[] = [
     "src/app/portal/documents/page.tsx", "src/app/trade-spend/page.tsx"],
     body: <ExpiryRegradePanel batchId="b1" expiry="2027-11-30" data={{ can_regrade: true, regrades: [] }} regradeAction={noop} cancelAction={noop}
       balances={[{ id: "bal1", warehouse: "ALM", location: "A-01-03", uom: "piece", on_hand: 1200, reserved: 400 }]}/> },
-  { name: "Документ", sources: ["src/app/documents/page.tsx", "src/app/documents/[id]/page.tsx", "src/components/documents/shipment-document-view.tsx", "src/components/listing-card-create-form.tsx",
+  { name: "Документ", sources: ["src/components/documents/document-requisites.tsx", "src/components/listing-card-create-form.tsx",
     "src/components/listing-card-edit-form.tsx", "src/app/tasks/page.tsx"],
     body: <form className="doc-form" onSubmit={event => event.preventDefault()}><label>Название<input name="title" defaultValue="Сертификат соответствия"/></label>
       <label>Дата документа<input name="document_date" type="date" defaultValue="2026-11-28"/></label><label>Срок действия<input name="valid_until" type="date"/></label>

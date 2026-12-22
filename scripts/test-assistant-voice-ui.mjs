@@ -106,7 +106,9 @@ try {
     await dock.waitFor();
     await recording.waitFor();
     assert.equal(await live(), 1, 'the microphone is on while recording');
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Готово', '«Готово» takes the focus');
+    // React moves the focus just after it draws the buttons (1–145 ms measured), so wait for it instead of reading once.
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Готово', null, { timeout: 5000 })
+      .catch(() => assert.fail('«Готово» takes the focus'));
     await page.waitForTimeout(1300);
     assert.match(await recording.innerText(), /Идёт запись 0:01 из 1:00/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${width}px: no horizontal scroll while recording`);
