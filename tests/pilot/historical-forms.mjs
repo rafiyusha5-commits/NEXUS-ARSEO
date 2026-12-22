@@ -298,9 +298,9 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await assert.rejects(()=>submit(buttonForm('Подтвердить заказ'),'Подтвердить заказ'),/error: ОСГ ниже требования клиента/);
     assert.equal(q(`select to_jsonb(status) from public.sales where id='${sale}';`),'reserved');
     assert.ok(q(`select min(remaining_shelf_life_pct) from public.inventory_reservations r join public.sale_items i on i.id=r.sale_item_id where i.sale_id='${sale}' and r.status='active';`)<60);
-    await go(`/sales/${sale}?tab=documents`);
+    await go(`/sales/${sale}?tab=documents`);await page.locator('a.todo-row').filter({hasText:'Гарантийное письмо'}).first().click();await page.locator('.doc-drawer').waitFor();
     await submit(buttonForm('Проверить ОСГ и подготовить письмо'),'Проверить ОСГ и подготовить письмо');
-    await go(`/sales/${sale}?tab=documents`);
+    await go(`/sales/${sale}?tab=documents`);await page.locator('a.todo-row').filter({hasText:'Гарантийное письмо'}).first().click();await page.locator('.doc-drawer').waitFor();
     await submit(buttonForm('Утвердить'),'Утвердить');
     await go(`/sales/${sale}?tab=main`);await submit(buttonForm('Подтвердить заказ'),'Подтвердить заказ');
     checkpoint('reserved',{stock:{piece:147},reserved:70,movements:3,receipts:2});
