@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { kitJournal } from "../../src/lib/documents/overview.ts";
-import { documentGroup, expiryItems, nextToCheck, readingState, shipmentDocumentList, todoTitle, type ListedDocument } from "../../src/lib/documents/todo-list.ts";
+import { documentGroup, objectDocumentList, nextToCheck, readingState, shipmentDocumentList, todoTitle, type ListedDocument } from "../../src/lib/documents/todo-list.ts";
 
 const doc = (id: string, patch: Partial<ListedDocument> = {}): ListedDocument => ({ id, typeName: "Инвойс", category: "commercial", title: `Файл ${id}`, number: null,
   date: null, validUntil: null, vehicles: [], rejected: false, reading: "confirmed", autofilled: [], notes: [], ...patch });
@@ -106,10 +106,11 @@ describe("documents as a list of things to do (owner decision 22.12.2026)", () =
 
 describe("documents of other records", () => {
   it("asks only for a document whose term is over or about to be", () => {
-    const list = expiryItems([doc("a", { validUntil: "2026-12-01" }), doc("b", { validUntil: "2026-12-30" }), doc("c", { validUntil: "2027-12-30" }), doc("d", { reading: "none" })],
+    const list = objectDocumentList([doc("a", { validUntil: "2026-12-01" }), doc("b", { validUntil: "2026-12-30" }), doc("c", { validUntil: "2027-12-30" }), doc("d", { reading: "none" })],
       { today: "2026-12-22", href: id => `?doc=${id}` });
     assert.deepEqual(list.todo.map(item => [item.documentId, item.mark, item.action, item.href]), [["a", "need", "Обновить", "?doc=a"], ["b", "check", "Открыть", "?doc=b"]]);
     assert.deepEqual(list.todo.map(item => item.why), [["Срок действия истёк 01.12.2026"], ["Срок действия истекает 30.12.2026, осталось 8 дн."]]);
+    assert.ok(list.todo.every(item => !/срок/.test(item.line)), "the term is said once");
     assert.deepEqual(list.ready.flatMap(group => group.items.map(item => item.documentId)), ["c", "d"]);
   });
 });

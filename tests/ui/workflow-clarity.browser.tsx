@@ -14,7 +14,7 @@ const files: FolderFile[] = [
   { file_id: "Invoice_example", name: "Инвойс производителя.pdf", path: "Закупка/Инвойс производителя.pdf", revision: "r1", present: true, imported_document_id: null, imported_revision: null, state: "new" },
   { file_id: "Packing_example", name: "Упаковочный лист.pdf", path: "Закупка/Упаковочный лист.pdf", revision: "r2", present: true, imported_document_id: shipmentId, imported_revision: "r2", state: "linked" },
 ];
-const exampleDocument = { id: shipmentId, current: 1, files: { 1: "00000000-0000-4000-8000-000000000002" }, reviews: [{ href: "/shipments/synthetic?tab=documents#source-documents", shipment: "Проверочная поставка" }] };
+const exampleDocument = { id: shipmentId, current: 1, files: { 1: "00000000-0000-4000-8000-000000000002" }, reviews: [{ checked: true, href: "/shipments/synthetic?tab=documents#source-documents", shipment: "Проверочная поставка" }] };
 
 function Example() {
   const [section, setSection] = useState<WorkflowSection>("shipments");

@@ -32,6 +32,17 @@ function Row({ item, busy, onOpen }: { item: DocumentItem; busy: boolean; onOpen
     : <div className={className}>{body}</div>;
 }
 
+/** The same rows without «дела» and «Готово»: a shelf of the journal, results of a search. */
+export function DocumentRows({ items }: { items: readonly DocumentItem[] }) {
+  const [opening, setOpening] = useState<string | null>(null);
+  useEffect(() => {
+    const clear = () => setOpening(null);
+    window.addEventListener("pageshow", clear);
+    return () => window.removeEventListener("pageshow", clear);
+  }, []);
+  return <>{items.map(item => <Row key={item.key} item={item} busy={opening === item.key} onOpen={setOpening}/>)}</>;
+}
+
 /** One list for every place with documents: what to do, then «Готово» folded, with a search over both. */
 export function DocumentTodoListView({ list, scope, menus, shown, notice, empty = "Документов пока нет." }: {
   list: DocumentTodoList; /** «в поставке», «клиента» — after the number of documents. */ scope: string;
