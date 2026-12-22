@@ -9,16 +9,9 @@ import { notFound } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ShipmentTransportsPanel } from "@/components/shipments/shipment-transports-panel";
 import { ShipmentActualDatesPanel } from "@/components/shipments/shipment-actual-dates-panel";
-import { ShipmentDriveFolderPanel } from "@/components/documents/shipment-drive-folder-panel";
-import { DocumentSearchBox } from "@/components/documents/document-search";
-import { SHIPMENT_DOCUMENTS_GROUP } from "@/components/documents/tab-fold";
-import { extractShipmentSourcesAction } from "@/app/shipments/source-document-actions";
-import { AutoExtractAfterImport } from "@/components/documents/auto-extract-after-import";
 import { InvoiceGoodsPanel } from "@/components/shipments/invoice-goods-panel";
-import { ShipmentSourceDocumentsPanel } from "@/components/documents/shipment-source-documents-panel";
 import { ShipmentDocumentReadiness } from "@/components/documents/shipment-document-readiness";
-import { ShipmentDocumentCheckPanel } from "@/components/documents/shipment-document-check-panel";
-import { ShipmentDocumentsOverview } from "@/components/documents/shipment-documents-overview";
+import { ShipmentDocumentsTab, type DocumentsTabQuery } from "@/components/documents/shipment-documents-tab";
 import { ShipmentExpensesPanel } from "@/components/finance/shipment-expenses-panel";
 import { LogistShipmentPanel } from "@/components/logist/logist-shipment-panel";
 import { OperationTabs } from "@/components/operation-tabs";
@@ -59,7 +52,7 @@ const PANEL_PERMISSIONS={
 const loadNumber=(value:number|null,maximumFractionDigits=3)=>value===null?"—":value.toLocaleString("ru-RU",{maximumFractionDigits});
 const uomLabel:Record<string,string>={piece:"шт.",box:"кор.",layer:"слой",pallet:"пал.",truck:"маш."};
 
-export type ShipmentPageProps={params:Promise<{id:string}>;searchParams:Promise<{error?:string;success?:string;source_error?:string;source_success?:string;check_error?:string;check_success?:string;tab?:string;extract?:string}>};
+export type ShipmentPageProps={params:Promise<{id:string}>;searchParams:Promise<{error?:string;success?:string;source_error?:string;source_success?:string;check_error?:string;check_success?:string;tab?:string}&DocumentsTabQuery>};
 
 // The shipment card. It is the page /shipments/[id] (./page.tsx) and, opened from the list of shipments, the panel on the
 // right over the list (../@panel/(.)[id]/page.tsx, owner decision of 05.12.2026): `embedded` leaves out the menu, and
@@ -118,18 +111,12 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   const held=shipment.status==="on_hold";const manageId=held?"shipment.manage.hold":"shipment.manage";
   const loadLinesId=loadSummary.warnings.length?"shipment.load-lines.warn":"shipment.load-lines";
   const canGenerate=!!(permissions["templates.generate"]&&permissions["documents.create"]);
-  const foldTabs=["main","load","related","documents"];
-  // «Документы»: every block is one line and one is open at a time (owner request 16.12.2026). Open is the block a
-  // notice belongs to, else the one this device kept open, else the documents table (owner 17.12.2026: like 1C).
-  const documentBlocks=["shipdocs.check","shipdocs.list","shipdocs.reading","shipment.generate","shipdocs.drive"];
-  const openDocumentBlock=notices.check_error||notices.check_success?"shipdocs.check":notices.source_error||notices.source_success||notices.extract==="1"?"shipdocs.reading"
-    :documentBlocks.find(block=>foldOpen(folds,block,false))??(foldOpen(folds,"shipdocs.list",true)?"shipdocs.list":null);
-  const documentFold=(block:string)=>({open:openDocumentBlock===block,defaultOpen:block==="shipdocs.list"});
-  const readinessDone=documentReadiness?documentReadiness.items.filter(item=>item.ready).length:0;
+  const foldTabs=["main","load","related"];
   const card=<section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · {shipment.type}</p><h1>{shipment.shipment_number}</h1></div><div className="topbar-actions"><span className={`status shipment-${shipment.status}`}>{shipmentStatus[shipment.status]??shipment.status}</span><Link className="ghost button-link" href={`/shipments/${shipment.id}/batches`}>Партии и наклейки</Link><Link className="ghost button-link" href={`/shipments/${shipment.id}/report`}>Отчёт</Link><Link className="ghost button-link" href={`/tasks?view=all&shipment=${shipment.id}`}>Задачи поставки</Link><Link className="ghost button-link" href="/shipments">К реестру</Link></div></header>
     <WorkflowHelp section="shipments"/>
-    {notices.error&&<div className="login-error admin-message">{notices.error}</div>}{notices.success&&<div className="login-success admin-message">{notices.success}</div>}
+    {/* «Документы» says it where it happened: at the list or in the open document. */}
+    {tab!=="documents"&&notices.error&&<div className="login-error admin-message">{notices.error}</div>}{tab!=="documents"&&notices.success&&<div className="login-success admin-message">{notices.success}</div>}
     {shipment.status==="on_hold"&&shipment.hold_reason&&<div className="setup-notice"><strong>Поставка приостановлена:</strong> {shipment.hold_reason}</div>}
     {shipment.status==="closed"&&<section className="setup-notice shipment-closed-notice"><div><strong>Поставка закрыта</strong>{shipment.closed_at?` ${new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Qyzylorda"}).format(new Date(shipment.closed_at))}`:""}{one(shipment.closer)?.full_name?` · ${one(shipment.closer)?.full_name}`:""}. Изменения позиций, автомобилей и этапов недоступны.</div>{permissions["shipments.reopen"]&&<form action={reopenShipment} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input name="reason" required maxLength={500} placeholder="Причина повторного открытия" aria-label="Причина повторного открытия"/><PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Открыть повторно</PendingSubmitButton></form>}</section>}
     {shipment.status==="cancelled"&&shipment.cancel_reason&&<div className="login-error admin-message"><strong>Поставка отменена:</strong> {shipment.cancel_reason}</div>}
@@ -140,7 +127,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       {label:"Этапы",value:`${completedStages} из ${runs?.length??0}`,note:blockedStages?`заблокировано ${blockedStages}`:"завершено",tone:blockedStages?"warning":undefined},
       {label:"Ответственный",value:responsible?.full_name||"—",note:`валюта ${currency?.code||"—"}`},
     ]}/>
-    <OperationTabs activeTab={notices.tab} defaultTab="main" prefetch={embedded?false:undefined} tools={foldTabs.includes(tab??"main")?<FoldControls openLabel={tab==="documents"?null:undefined}/>:undefined} tabs={[
+    <OperationTabs activeTab={notices.tab} defaultTab="main" prefetch={embedded?false:undefined} tools={foldTabs.includes(tab??"main")?<FoldControls/>:undefined} tabs={[
       {id:"main",label:"Основное"},
       {id:"items",label:"Товары",badge:visibleItems.length},
       {id:"quantities",label:"Откуда количество"},
@@ -231,19 +218,8 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       </Fold>}
       </>
       <ShipmentTransportsPanel shipmentId={shipment.id} transports={transports??[]} receivedIds={[...receivedTransports]} canEdit={canEdit} canReceive={!!permissions["inventory.receive"]&&shipment.type==="import"} loadLines={loadSummary.lines} operation={cargoOperation(shipment.type)}/>
-    <>
-    {notices.extract==="1"&&permissions["source_documents.extract"]&&<AutoExtractAfterImport shipmentId={shipment.id}/>}
-    <div className="docs-tab-toolbar"><DocumentSearchBox/>
-      {permissions["source_documents.extract"]&&<form action={extractShipmentSourcesAction}><input type="hidden" name="shipment_id" value={shipment.id}/><PendingSubmitButton className="primary compact" pendingText="Распознаём…">Распознать и сверить</PendingSubmitButton></form>}
-      <Link className="ghost button-link compact" href={`/shipments/${shipment.id}/reconcile`}>Сверка поставки</Link></div>
-    <ShipmentDocumentsOverview shipmentId={shipment.id}/>
-    <ShipmentDocumentCheckPanel shipmentId={shipment.id} fold={documentFold("shipdocs.check")} notice={notices.check_error?{kind:"error",message:notices.check_error}:notices.check_success?{kind:"success",message:notices.check_success}:undefined}/>
-    <ShipmentSourceDocumentsPanel showDocumentList listFold={documentFold("shipdocs.list")} readingFold={documentFold("shipdocs.reading")} readiness={documentReadiness} shipmentId={shipment.id} notice={notices.source_error?{kind:"error",message:notices.source_error}:notices.source_success?{kind:"success",message:notices.source_success}:undefined}/>
-    {canGenerate&&<Fold id="shipment.generate" group={SHIPMENT_DOCUMENTS_GROUP} className="fold-flat" defaultOpen={false} open={openDocumentBlock==="shipment.generate"} title="Сформировать документы перевозки"
-      summary={`${documentReadiness?`данные готовы: ${readinessDone} из ${documentReadiness.items.length} · `:""}${generationTemplates.length?`шаблонов: ${generationTemplates.length} · ${generationTemplates.slice(0,3).map(template=>template.name).join(", ")}${generationTemplates.length>3?"…":""}`:"нет подходящих утверждённых шаблонов"}`}>
-      {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} prefetch={embedded?false:undefined} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}<p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></Fold>}
-    <ShipmentDriveFolderPanel shipmentId={shipment.id} ownSearch={false} fold={documentFold("shipdocs.drive")}/>
-    </>
+    <ShipmentDocumentsTab shipmentId={shipment.id} query={notices} readiness={documentReadiness} templates={canGenerate?<>
+      {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} prefetch={embedded?false:undefined} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}<p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></>:undefined}/>
     <ShipmentExpensesPanel shipmentId={shipment.id}/>
     {/* «Связанные документы» (owner decision 09.12.2026): always present, the tab children go by position. */}
     <ShipmentRelatedDocuments shipmentId={shipment.id} itemIds={visibleItems.map(item=>item.id)} transports={transports??[]} receivedTransportIds={[...receivedTransports]}/>

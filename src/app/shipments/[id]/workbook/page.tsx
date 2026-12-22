@@ -32,7 +32,7 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
   if (!isUuid(id)) redirect("/shipments");
   const { profile, roles, supabase } = await requirePageUser();
   const shell = (body: React.ReactNode, title = "Сверка с «Вн расчетами»") => <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="shipments"/><section className="workspace admin-workspace">
-    <header className="topbar"><div><p className="eyebrow">Поставка · Google Таблицы только чтение</p><h1>{title}</h1></div><div className="topbar-actions"><Link className="ghost button-link" href={`/shipments/${id}?tab=documents#drive-folder`}>К поставке</Link></div></header>
+    <header className="topbar"><div><p className="eyebrow">Поставка · Google Таблицы только чтение</p><h1>{title}</h1></div><div className="topbar-actions"><Link className="ghost button-link" href={`/shipments/${id}?tab=documents&panel=drive`}>К поставке</Link></div></header>
     {query.error && <div className="login-error admin-message">{query.error}</div>}{query.success && <div className="login-success admin-message">{query.success}</div>}
     {body}</section></main>;
   const permissions = await loadPermissions(supabase, [...REQUIRED, ...OPTIONAL]);
@@ -67,7 +67,7 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
     distributions = (files.data ?? []).filter(file => isDistributionSheet(file.name, file.mime_type)).sort((a, b) => a.name.localeCompare(b.name, "ru"));
   } catch { return shell(<div className="setup-notice">Привязка Google Drive сейчас недоступна.</div>, title); }
   if (!folderId) return shell(<div className="setup-notice">К поставке не привязана папка Google Drive.</div>, title);
-  if (!allWorkbooks.length) return shell(<div className="setup-notice">В сохранённом списке папки нет таблицы «Вн расчеты». Нажмите «Обновить из Drive» на вкладке «Документы» и откройте эту страницу снова.</div>, title);
+  if (!allWorkbooks.length) return shell(<div className="setup-notice">В сохранённом списке папки нет таблицы «Вн расчеты». На вкладке «Документы» нажмите «+ Добавить» → «Из папки Google Drive» → «Обновить из Drive» и откройте эту страницу снова.</div>, title);
   const orderQuery = orderCode ? `order=${encodeURIComponent(orderCode)}&` : "";
   if (multi && !orderCode) {
     const { data: lines } = await supabase.from("shipment_items").select("order_code").eq("shipment_id", id);

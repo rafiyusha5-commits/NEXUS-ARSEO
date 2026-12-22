@@ -84,8 +84,9 @@ async function operation(form: FormData, kind: Kind, work: Work) {
 /** After «Загрузить папку» / «Загрузить отмеченные» the documents tab reads the files at once (AutoExtractAfterImport).
  *  A single file from «Подробнее» is read by «Распознать и сверить», as before. */
 function recogniseAfterImport(back: string) {
-  const at = back.indexOf("#");
-  return at < 0 ? `${back}&extract=1` : `${back.slice(0, at)}&extract=1${back.slice(at)}`;
+  // The files are in Nexus: the tab opens as the list, not as the folder they came from (22.12.2026).
+  const [path, anchor] = back.replace("&panel=drive", "").split("#");
+  return `${path}&extract=1${anchor ? `#${anchor}` : ""}`;
 }
 export async function bindShipmentDriveFolder(form: FormData) {
   await operation(form, "bind", async ({ id, db, drive, signal, report }) => {
@@ -252,7 +253,7 @@ async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: st
       // The truck of the file's folder (or the one chosen): the document is linked to it, so recognition and the
       // reconciliation compare it with the other documents of that truck only.
       const link = await supabase.from("document_links").insert({ document_id: result.data, entity_type: "shipment_transport", entity_id: transportId, link_role: "related" });
-      truck = !link.error || link.error.code === "23505" ? " Привязан к автомобилю." : " К автомобилю не привязан: сделайте это в блоке исходных документов.";
+      truck = !link.error || link.error.code === "23505" ? " Привязан к автомобилю." : " К автомобилю не привязан: выберите машину, открыв документ.";
     }
     revalidatePath("/documents");
     return (result.data === document ? "Документ загружен для проверки. Распознавание и подтверждение выполняются отдельно." : "Этот файл уже есть в Nexus. Добавлена связь с существующим документом, дубль не создан.") + detected + truck;

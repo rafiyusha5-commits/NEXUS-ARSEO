@@ -4,7 +4,7 @@
 
 - Миграция: `supabase/migrations/202609276400_document_check_agent.sql`. Применяется после `202609276300_telegram_delivery_authorization.sql`, повторное применение безопасно.
 - Тесты: `supabase/tests/document_check_agent.test.sql`, `tests/document-check/rules.test.ts`, ссылка уведомления — `tests/notifications/rules.test.ts`.
-- Экран: карточка поставки → вкладка «Документы» → блок «Сверка документов с карточкой» (`src/components/documents/shipment-document-check-panel.tsx`).
+- Экран: карточка поставки → вкладка «Документы». Замечание показано у самого документа: ошибкой в строке списка и внутри открытого документа. Все замечания вместе, «Проверить сейчас» и описание проверок — «⋯» → «Замечания Nexus» (`src/components/documents/shipment-document-check-panel.tsx`).
 
 ## Принципы
 

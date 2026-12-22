@@ -6,13 +6,12 @@ import { CHECK_STATE_LABEL, FIELD_LABELS, describeValues, parseDocumentCheck, su
 import { createDocumentCheckTaskAction, runDocumentCheckAction } from "@/app/shipments/document-check-actions";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { loadShipmentDocumentCheck } from "@/lib/document-check/load";
-import { TabFold, type TabFoldState } from "./tab-fold";
 
 const sourceLabel: Record<string, string> = { recognition: "после распознавания или по кнопке", manual: "по кнопке", daily: "ежедневная проверка" };
 
 // Agent «Сверка» (shipment documents against the card). The findings are calculated by the database for the signed-in
 // employee each time the card opens; the agent itself changes nothing in the shipment.
-export async function ShipmentDocumentCheckPanel({ shipmentId, notice, fold }: { shipmentId: string; notice?: { kind: "error" | "success"; message: string }; fold?: TabFoldState }) {
+export async function ShipmentDocumentCheckPanel({ shipmentId, notice }: { shipmentId: string; notice?: { kind: "error" | "success"; message: string } }) {
   // The render's own client (requireUser is memoized per render): permissions the page already asked for are
   // answered without another round trip (src/lib/permissions.ts).
   const { supabase } = await requireUser();
@@ -30,12 +29,7 @@ export async function ShipmentDocumentCheckPanel({ shipmentId, notice, fold }: {
   // Compact by default (2026-11-23): one line with the result; the findings open by themselves when there are errors.
   const headline = error ? "Проверка недоступна" : !check.findings.length ? "Замечаний нет"
     : `${check.findings[0].message}${check.findings.length > 1 ? ` и ещё ${check.findings.length - 1}` : ""}`;
-  const checkedAt = check.lastRunAt ? new Intl.DateTimeFormat("ru-RU", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Qyzylorda" }).format(new Date(check.lastRunAt)) : null;
-  const foldSummary = error ? "проверка недоступна" : !check.findings.length ? "замечаний нет"
-    : [summary.errors ? `ошибок ${summary.errors}` : "", summary.warnings ? `предупреждений ${summary.warnings}` : ""].filter(Boolean).join(" · ");
-  return <TabFold fold={fold} id="shipdocs.check" title="Агент «Сверка»" summary={`${foldSummary}${checkedAt ? ` · проверено ${checkedAt}` : ""}`}
-    alert={!error && summary.errors ? <span className="doc-check-state doc-check-error">ошибок: {summary.errors}</span> : undefined}>
-  <section className={`panel admin-section docs-agent docs-agent-${error ? "warning" : summary.state}`} id="document-check">
+  return <section className={`panel admin-section docs-agent docs-agent-${error ? "warning" : summary.state}`} id="document-check">
     <div className="panel-heading"><div><p className="eyebrow">Агент «Сверка»</p><h2>{headline}</h2></div><div className="topbar-actions">
       {!error && <span className={`doc-check-state doc-check-${summary.state}`}>{CHECK_STATE_LABEL[summary.state]}{summary.state !== "ok" ? ` · ${summary.errors ? `ошибок ${summary.errors}` : ""}${summary.errors && summary.warnings ? ", " : ""}${summary.warnings ? `предупреждений ${summary.warnings}` : ""}` : ""}</span>}
       <form action={runDocumentCheckAction}><input type="hidden" name="shipment_id" value={shipmentId}/><PendingSubmitButton className="ghost compact doc-check-button" pendingText="Проверяем…">Проверить сейчас</PendingSubmitButton></form>
@@ -68,6 +62,5 @@ export async function ShipmentDocumentCheckPanel({ shipmentId, notice, fold }: {
     <details className="docs-collapse"><summary>Что проверяет агент</summary>
     <p className="form-help">Сверяет документы с карточкой поставки: госномера, вес и паллеты (допуск по весу — 2 % или 50 кг, что больше), номера договора и инвойса, обязательные документы по поставке и каждому автомобилю, сроки действия до планового прибытия. Проверка идёт после каждого распознавания и раз в день; о новых проблемах приходят уведомления в Nexus. Агент ничего не исправляет сам.</p>
     </details>
-  </section>
-  </TabFold>;
+  </section>;
 }

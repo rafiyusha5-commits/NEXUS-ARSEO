@@ -35,8 +35,6 @@ function load(relative: string): Record<string, unknown> {
   const mod = { exports: {} };
   new Function("require", "module", "exports", code)((id: string) => {
     if (id === "./processing-status") return load("../src/components/documents/processing-status.tsx");
-    // Without a fold (other pages) the block renders as before; the compact tab passes one.
-    if (id === "./tab-fold") return load("../src/components/documents/tab-fold.tsx");
     if (id === "@/lib/documents/processing-status") return status;
     if (id === "@/lib/documents/processing-clock") return { loadProcessingClock: async () => now };
     if (id === "@/lib/supabase/server") return { createClient: async () => ({ from: query }) };

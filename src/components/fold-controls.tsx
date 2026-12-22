@@ -29,8 +29,7 @@ function revealClicked(event: MouseEvent) {
   if (link) window.setTimeout(() => reveal(decodeURIComponent(link.hash.slice(1))), 0);
 }
 
-/** `openLabel={null}` where blocks open one at a time: «open all» would leave only the last one open. */
-export function FoldControls({ openLabel = "Развернуть всё", closeLabel = "Свернуть всё" }: { openLabel?: string | null; closeLabel?: string }) {
+export function FoldControls({ openLabel = "Развернуть всё", closeLabel = "Свернуть всё" }: { openLabel?: string; closeLabel?: string }) {
   useEffect(() => {
     // "toggle" does not bubble: it is caught on its way down.
     document.addEventListener("toggle", remember, true);
@@ -45,7 +44,7 @@ export function FoldControls({ openLabel = "Развернуть всё", closeL
   }, []);
   const all = (open: boolean) => document.querySelectorAll<HTMLDetailsElement>("details[data-fold]").forEach(details => { details.open = open; });
   return <div className="fold-controls">
-    {openLabel !== null && <button type="button" className="ghost" onClick={() => all(true)}>{openLabel}</button>}
+    <button type="button" className="ghost" onClick={() => all(true)}>{openLabel}</button>
     <button type="button" className="ghost" onClick={() => all(false)}>{closeLabel}</button>
   </div>;
 }

@@ -45,7 +45,7 @@ export async function createShipmentFromDrive(form: FormData) {
   } catch { redirect(back("error", "Папка не найдена в разрешённых папках Google Drive или Drive недоступен", folder)); }
   const bound = await gateway.from("shipment_drive_folders").select("shipment_id").eq("folder_id", folder).limit(1);
   if (bound.error) redirect(back("error", "Не удалось проверить, привязана ли папка", folder));
-  if (bound.data?.length) redirect(`/shipments/${bound.data[0].shipment_id}?tab=documents&error=${encodeURIComponent("Эта папка уже привязана к поставке")}#drive-folder`);
+  if (bound.data?.length) redirect(`/shipments/${bound.data[0].shipment_id}?tab=documents&panel=drive&error=${encodeURIComponent("Эта папка уже привязана к поставке")}`);
 
   const responsible = optionalUuid(form, "responsible_user_id") ?? profile.id;
   const { data: id, error } = await supabase.rpc("create_shipment_with_stages", {
@@ -56,8 +56,8 @@ export async function createShipmentFromDrive(form: FormData) {
   if (error || !id) redirect(back("error", publicErrorMessage(error, "Не удалось создать поставку."), folder));
   revalidatePath("/shipments"); revalidatePath("/");
   const bind = await gateway.rpc("bind_shipment_drive_folder", { p_shipment_id: id, p_folder_id: folder, p_name: name });
-  if (bind.error) redirect(`/shipments/${id}?tab=documents&error=${encodeURIComponent("Поставка создана, но папку привязать не удалось. Привяжите её здесь по ссылке на папку")}#drive-folder`);
-  redirect(`/shipments/${id}?tab=documents&success=${encodeURIComponent("Поставка создана, папка Drive привязана. Нажмите «Проверить папку», чтобы увидеть документы")}#drive-folder`);
+  if (bind.error) redirect(`/shipments/${id}?tab=documents&panel=drive&error=${encodeURIComponent("Поставка создана, но папку привязать не удалось. Привяжите её здесь по ссылке на папку")}`);
+  redirect(`/shipments/${id}?tab=documents&panel=drive&success=${encodeURIComponent("Поставка создана, папка Drive привязана. Нажмите «Проверить папку», чтобы увидеть документы")}`);
 }
 
 export async function saveOrderPrefix(form: FormData) {

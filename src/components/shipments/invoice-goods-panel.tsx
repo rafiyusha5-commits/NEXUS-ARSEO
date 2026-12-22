@@ -141,7 +141,7 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
       <p className="form-help">Товары поставки берутся из инвойса поставщика: строки инвойса заменяют позиции поставки. Проверьте строку с оригиналом и нажмите «Подтвердить» или подтвердите всё сразу. «Вн расчеты» — только для сверки.</p>
       {distribution && "trucks" in distribution && suggested.size > 0 && <p className="form-help">Заказы и количества строк подставлены из таблицы «{distribution.name}»: проверьте их перед подтверждением. Где в таблице один столбец на два заказа, выберите заказ в строке.</p>}
       {distribution && "error" in distribution && <p className="form-help">Таблица распределения заказов не прочитана ({distribution.error}): заказы выберите вручную.</p>}
-      {!invoices.length && <p className="form-help">В поставке нет прочитанного инвойса: загрузите его на вкладке «Документы» и нажмите «Распознать и сверить».</p>}
+      {!invoices.length && <p className="form-help">В поставке нет прочитанного инвойса: загрузите его на вкладке «Документы» — Nexus сам его прочитает.</p>}
       {unread.length > 0 && <div className="invoice-goods-unread">{unread.map(invoice => <div key={invoice.extractionId} className="shipment-row">
         <div><strong>{invoice.title}</strong><small>строки товаров не прочитаны{status.get(invoice.extractionId) === "confirmed" ? " · реквизиты подтверждены, при повторном чтении их нужно будет подтвердить снова" : ""}</small></div>
         {permissions["source_documents.extract"] && (status.get(invoice.extractionId) !== "confirmed" || permissions["source_documents.review"]) && <form action={retryShipmentSourceOcrAction}>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { agreedDecisions, chosenDecision, confirmationPlan, isTransportDocument, keepEachDecision, manualDecision, isInternalTable, isOutsideReconciliation, reconcileRows, reconcileSummary, type ReconcileDecision, type ReconcileSource } from "../../src/lib/documents/reconcile.ts";
+import { agreedDecisions, chosenDecision, confirmationPlan, isTransportDocument, keepEachDecision, manualDecision, ownDecisions, isInternalTable, isOutsideReconciliation, reconcileRows, reconcileSummary, type ReconcileDecision, type ReconcileSource } from "../../src/lib/documents/reconcile.ts";
 
 // Synthetic documents of one shipment.
 const source = (id: string, kind: string, extracted: Record<string, unknown>, extra: Partial<ReconcileSource> = {}): ReconcileSource =>
@@ -49,6 +49,14 @@ describe("shipment reconciliation", () => {
     assert.deepEqual(decisions.map(decision => decision.field), ["invoice_number", "gross_weight_kg"]);
     assert.ok(decisions.every(decision => decision.auto));
     assert.deepEqual(decisions[1].basis, { inv: "20450", pack: "20 450,0", cmr: "20450" });
+  });
+
+  it("«Всё верно» in a document accepts only what no other document says", () => {
+    const rows = reconcileRows([invoice, packing, cmr], [], 1);
+    assert.deepEqual(ownDecisions(rows, "cmr").map(decision => [decision.field, decision.value, decision.auto]), [["seals", "S-100", false]], "a disagreement stays with «Сверка поставки»");
+    assert.deepEqual(ownDecisions(rows, "inv").map(decision => decision.field), ["incoterms"]);
+    assert.deepEqual(ownDecisions(rows, "pack"), []);
+    assert.deepEqual(ownDecisions(reconcileRows([invoice, source("inv2", "Инвойс", { ...invoice.extracted })], [], 1), "inv"), [], "a copy has the values too");
   });
 
   it("lets the employee choose only a value one of the documents gives", () => {

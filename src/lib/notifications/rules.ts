@@ -45,7 +45,7 @@ export function notificationLink(target: NotificationTarget): NotificationLink |
       case "shipment":
         return { href: `/shipments/${entity}`, label: "Открыть поставку" };
       case "shipment_document_check":
-        return { href: `/shipments/${entity}?tab=documents#document-check`, label: "Открыть «Сверку»" };
+        return { href: `/shipments/${entity}?tab=documents&panel=check`, label: "Открыть «Сверку»" };
       case "document":
         return { href: `/documents/${entity}`, label: "Открыть документ" };
       case "sale":
@@ -53,7 +53,7 @@ export function notificationLink(target: NotificationTarget): NotificationLink |
       case "price_review":
         return { href: `/sales/prices?tab=list&product=${entity}`, label: "Открыть прайс товара" };
       case "shipment_drive_folder":
-        return { href: `/shipments/${entity}?tab=documents#drive-folder`, label: "Открыть папку поставки" };
+        return { href: `/shipments/${entity}?tab=documents&panel=drive`, label: "Открыть папку поставки" };
     }
   }
   // The daily summary of the «Контроль ОСГ» agent points to its screen, not to one object.
