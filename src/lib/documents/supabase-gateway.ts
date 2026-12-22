@@ -133,19 +133,17 @@ export function createDocumentGateway(supabase: SupabaseClient, userId: string):
     },
 
     async createSignedUrl(path, expiresInSeconds, downloadName) {
-      const { data, error } = await storage().createSignedUrl(path, expiresInSeconds, {
-        download: downloadName,
-      });
+      const { data, error } = await storage().createSignedUrl(path, expiresInSeconds, downloadName === null ? undefined : { download: downloadName });
       return error || !data?.signedUrl ? null : data.signedUrl;
     },
 
-    async recordDownload(documentId, versionNumber) {
+    async recordDownload(documentId, versionNumber, preview = false) {
       await supabase.from("audit_log").insert({
         actor_user_id: userId,
         action: "download",
         entity_type: "documents",
         entity_id: documentId,
-        metadata: { source: "ui", version: versionNumber },
+        metadata: { source: "ui", version: versionNumber, ...(preview ? { preview: true } : {}) },
       });
     },
   };

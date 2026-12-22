@@ -84,8 +84,9 @@ async function operation(form: FormData, kind: Kind, work: Work) {
 /** After «Загрузить папку» / «Загрузить отмеченные» the documents tab reads the files at once (AutoExtractAfterImport).
  *  A single file from «Подробнее» is read by «Распознать и сверить», as before. */
 function recogniseAfterImport(back: string) {
-  const at = back.indexOf("#");
-  return at < 0 ? `${back}&extract=1` : `${back.slice(0, at)}&extract=1${back.slice(at)}`;
+  // The files are in Nexus: the tab opens as the list, not as the folder they came from (22.12.2026).
+  const [path, anchor] = back.replace("&panel=drive", "").split("#");
+  return `${path}&extract=1${anchor ? `#${anchor}` : ""}`;
 }
 export async function bindShipmentDriveFolder(form: FormData) {
   await operation(form, "bind", async ({ id, db, drive, signal, report }) => {

@@ -4,6 +4,7 @@
 import { describeValues, type CheckFinding } from "../document-check/rules.ts";
 import { formatDate } from "./labels.ts";
 import type { KitJournal } from "./overview.ts";
+import { isInternalTable, isOutsideReconciliation } from "./reconcile.ts";
 import { documentExpiry } from "./rules.ts";
 
 /** need — missing or wrong and has no document to open; new — files to take; check — open the document. */
@@ -16,8 +17,15 @@ export type DocumentItem = {
 };
 export type DocumentItemGroup = { name: string; items: DocumentItem[] };
 
-/** none — nothing to read in it here: a photo, a sticker layout, an internal table, a file of another record. */
-export type ReadingState = "none" | "pending" | "review" | "failed" | "confirmed";
+/** none — nothing to read in it here (a photo, a sticker layout, an internal table) or not read yet; stale — read
+ * before the file was replaced, and the new file has not been read. */
+export type ReadingState = "none" | "pending" | "review" | "failed" | "confirmed" | "stale";
+export function readingState(reading: { status: string; kind: string; current: boolean } | undefined, typeCode: string | null | undefined, mimeType: string | null | undefined): ReadingState {
+  if (!reading || isOutsideReconciliation(typeCode) || isInternalTable({ status: reading.status, kind: reading.kind, mimeType })) return "none";
+  if (!reading.current) return "stale";
+  if (reading.status === "extracted" || reading.status === "needs_review") return "review";
+  return reading.status === "pending" || reading.status === "failed" || reading.status === "confirmed" ? reading.status : "none";
+}
 export type ListedDocument = {
   id: string; typeName: string; category: string; title: string; number: string | null; date: string | null; validUntil: string | null;
   vehicles: readonly number[]; rejected: boolean; reading: ReadingState; autofilled: readonly string[];
@@ -69,6 +77,10 @@ export type ShipmentListInput = {
   driveNew: number; today: string; canUpload: boolean; canImport: boolean;
 };
 
+const UNREAD: Partial<Record<ReadingState, string[]>> = {
+  failed: ["Не удалось прочитать: повторите чтение или введите данные"],
+  stale: ["Файл заменён, новый ещё не прочитан"],
+};
 const reason = (finding: CheckFinding) => [finding.message, describeValues(finding)].filter(Boolean).join(" · ");
 
 /** The «Документы» tab of a shipment. */
@@ -103,12 +115,12 @@ export function shipmentDocumentList(input: ShipmentListInput): DocumentTodoList
   for (const document of input.documents) {
     const href = `${tab}&doc=${document.id}`;
     const own = errors.filter(finding => finding.documentId === document.id).map(reason);
-    const waits = document.reading === "review" || document.reading === "failed";
+    const waits = document.reading === "review" || document.reading === "failed" || document.reading === "stale";
     if (document.reading === "pending") {
       reading.push(documentItem(document, input.today, { mark: "reading", why: own, action: null, href, waits: false }));
     } else if (own.length || waits) {
-      const why = document.reading === "failed" ? [...own, "Не удалось прочитать: повторите чтение или введите данные"] : own;
-      check.push({ rank: own.length ? 0 : document.reading === "failed" ? 1 : 2,
+      const why = [...own, ...(UNREAD[document.reading] ?? [])];
+      check.push({ rank: own.length ? 0 : UNREAD[document.reading] ? 1 : 2,
         item: documentItem(document, input.today, { mark: "check", why, action: "Проверить", href, waits }) });
     } else ready.push({ category: document.category, item: documentItem(document, input.today, { mark: "ok", why: [], action: null, href, waits: false }) });
   }

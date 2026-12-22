@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { kitJournal } from "../../src/lib/documents/overview.ts";
-import { documentGroup, expiryItems, nextToCheck, shipmentDocumentList, todoTitle, type ListedDocument } from "../../src/lib/documents/todo-list.ts";
+import { documentGroup, expiryItems, nextToCheck, readingState, shipmentDocumentList, todoTitle, type ListedDocument } from "../../src/lib/documents/todo-list.ts";
 
 const doc = (id: string, patch: Partial<ListedDocument> = {}): ListedDocument => ({ id, typeName: "Инвойс", category: "commercial", title: `Файл ${id}`, number: null,
   date: null, validUntil: null, vehicles: [], rejected: false, reading: "confirmed", autofilled: [], notes: [], ...patch });
@@ -67,6 +67,18 @@ describe("documents as a list of things to do (owner decision 22.12.2026)", () =
     assert.equal(list.todo.length, 0);
     assert.match(list.ready[0].items[0].line, /отклонён/);
     assert.equal(list.ready[1].name, "Прочее");
+  });
+
+  it("reads the state of a document as before: no stickers, no internal tables, and a replaced file is not forgotten", () => {
+    const pdf = "application/pdf", sheet = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const state = (status: string, kind = "invoice", current = true, code = "invoice", mime = pdf) => readingState({ status, kind, current }, code, mime);
+    assert.deepEqual(["pending", "extracted", "needs_review", "failed", "confirmed", "superseded"].map(status => state(status)), ["pending", "review", "review", "failed", "confirmed", "none"]);
+    assert.equal(state("failed", "other", true, "other", sheet), "none", "an internal table is not an unread document");
+    assert.equal(state("extracted", "other", true, "sticker_layout"), "none");
+    assert.equal(readingState(undefined, "invoice", pdf), "none");
+    assert.equal(state("confirmed", "invoice", false), "stale");
+    const list = shipmentDocumentList({ ...base, documents: [doc("a", { reading: "stale" })] });
+    assert.deepEqual(list.todo.map(item => [item.why, item.waits]), [[["Файл заменён, новый ещё не прочитан"], true]]);
   });
 
   it("tells the vehicle, number, date and term in one short line, and finds a document by any of them", () => {

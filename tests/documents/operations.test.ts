@@ -58,7 +58,7 @@ function fakeGateway(options: {
       return { path: `documents/${id}/${HEX}-a.pdf`, filename: "Инвойс.pdf", versionNumber: 2 };
     },
     async createSignedUrl(path, ttl, name) { record("createSignedUrl", path, ttl, name); return "https://storage.example/signed?token=t"; },
-    async recordDownload(id, version) { record("recordDownload", id, version); },
+    async recordDownload(id, version, preview) { record("recordDownload", id, version, ...(preview ? [preview] : [])); },
   };
   const called = (name: string) => calls.filter((call) => call.name === name);
   return { gateway, calls, called };
@@ -269,6 +269,16 @@ describe("downloading", () => {
     assert.ok((signed.args[1] as number) <= 300, "signed URL must be short-lived");
     assert.equal(signed.args[2], "Инвойс.pdf");
     assert.deepEqual(fake.called("recordDownload")[0].args, [DOC_ID, 2]);
+  });
+
+  it("shows the sheet with the same checks and record, without saving the file", async () => {
+    const fake = fakeGateway();
+    assert.equal((await createDocumentDownloadUrl(fake.gateway, DOC_ID, null, true)).ok, true);
+    assert.equal(fake.called("createSignedUrl")[0].args[2], null);
+    assert.deepEqual(fake.called("recordDownload")[0].args, [DOC_ID, 2, true]);
+    const denied = fakeGateway({ permissions: allow({ view: false }) });
+    assert.equal((await createDocumentDownloadUrl(denied.gateway, DOC_ID, null, true)).ok, false);
+    assert.equal(denied.called("createSignedUrl").length, 0);
   });
 
   it("requires documents.view and valid identifiers", async () => {

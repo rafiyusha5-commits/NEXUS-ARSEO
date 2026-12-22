@@ -13,7 +13,7 @@ import { publicErrorMessage, ruleViolationMessage } from "@/lib/errors/public-me
 import { describeExtractionSummary } from "@/lib/document-extraction/summary";
 import { runDocumentCheckAfterRecognition } from "@/lib/document-check/run";
 import { parseQuantityLines } from "@/lib/shipments/document-quantities";
-import { acceptAgreedAfterRecognition } from "@/lib/documents/reconcile-service";
+import { acceptAgreedAfterRecognition, acceptOwnValues } from "@/lib/documents/reconcile-service";
 
 // Values the documents agree on are accepted right after reading («Сверка поставки», 2026-12-04); the rest waits on
 // /shipments/[id]/reconcile. Returns the sentence added to the recognition message.
@@ -29,8 +29,8 @@ const value = (formData: FormData, key: string) => {
   const raw = formData.get(key);
   return typeof raw === "string" ? raw.trim() : "";
 };
-const back = (form: FormData, kind: "error" | "success", message: string) =>
-  documentActionReturn(form, value(form, "shipment_id"), kind, message, true);
+const back = (form: FormData, kind: "error" | "success", message: string, next?: string) =>
+  documentActionReturn(form, value(form, "shipment_id"), kind, message, true, next);
 
 export async function extractShipmentSourcesAction(formData: FormData) {
   const shipmentId = value(formData, "shipment_id");
@@ -87,10 +87,19 @@ export async function confirmShipmentSourceAction(formData: FormData) {
   if(!permissions["source_documents.review"])redirect(back(formData,"error","Недостаточно прав для подтверждения данных"));
   const { error } = await supabase.rpc("review_shipment_source_extraction", { p_extraction_id: extractionId,p_confirmed_data:confirmedData,p_apply_to_shipment:applyToShipment&&permissions["shipments.update"] });
   if (error) redirect(back(formData, "error", ruleViolationMessage(error,"Не удалось подтвердить распознанные данные.")));
+  // «Всё верно» in an open document (22.12.2026) says the same about its card and about «Сверка поставки»: the marks
+  // of the fields Nexus filled go, the values only this document has are accepted. Neither undoes the confirmation.
+  const opened = formData.has("doc") && formData.has("next");
+  if (opened) {
+    const documentId = value(formData, "doc");
+    if (value(formData, "clear_autofill") === "1" && UUID.test(documentId)) await supabase.rpc("clear_document_autofill", { p_document_id: documentId });
+    await acceptOwnValues(supabase, shipmentId, extractionId, permissions["shipments.update"]);
+    revalidatePath(`/shipments/${shipmentId}/reconcile`);
+  }
   await runDocumentCheckAfterRecognition(supabase, shipmentId);
   await refreshLogistAfterChange(supabase, shipmentId);
   revalidatePath(`/shipments/${shipmentId}`); revalidatePath(`/assistant/shipments/${shipmentId}`);
-  redirect(back(formData, "success", "Распознанные данные подтверждены и будут использованы при формировании документов"));
+  redirect(opened ? back(formData, "success", "Документ проверен", value(formData, "next")) : back(formData, "success", "Распознанные данные подтверждены и будут использованы при формировании документов"));
 }
 
 export async function reviseShipmentCustomsAction(formData: FormData) {
