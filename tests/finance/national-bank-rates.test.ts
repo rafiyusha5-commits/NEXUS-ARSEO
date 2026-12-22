@@ -36,6 +36,50 @@ describe("National Bank answer", () => {
   });
 });
 
+// Shortened answers of nationalbank.kz of 22.12.2026, layout as received.
+const REAL = (day: string, body: string) => `<?xml version="1.0" encoding="utf-8"?>
+<rates>
+    <generator>Alternate RSS Builder</generator>
+    <title>Official exchange rates of National Bank of Republic Kazakhstan</title>
+    <link>www.nationalbank.kz</link>
+    <description>Official exchange rates of National Bank of Republic Kazakhstan</description>
+    <copyright>www.nationalbank.kz</copyright>
+    <date>${day}</date>
+${body}
+</rates>`;
+const REAL_ITEMS = `
+                        <item>
+            <fullname>АРМЯНСКИЙ ДРАМ</fullname>
+            <title>AMD</title>
+            <description>13.01</description>
+            <quant>10</quant>
+            <index>UP</index>
+            <change>+0.03</change>
+            </item>
+                    <item>
+            <fullname>ЕВРО</fullname>
+            <title>EUR</title>
+            <description>496.42</description>
+            <quant>1</quant>
+            <index>UP</index>
+            <change>+0.25</change>
+            </item>
+                    <item>
+            <fullname>РОССИЙСКИЙ РУБЛЬ</fullname>
+            <title>RUB</title>
+            <description>5.58</description>
+            <quant>1</quant>
+            <index></index>
+            <change>0.00</change>
+            </item>`;
+
+describe("National Bank answer as received on 22.12.2026", () => {
+  it("is read, and a day without rates is told from a broken answer", () => {
+    assert.deepEqual(parseNationalBankRates(REAL("22.12.2026", REAL_ITEMS), ["AMD", "EUR", "RUB"], "2026-12-22").map((rate) => [rate.code, rate.rate]), [["AMD", 1.301], ["EUR", 496.42], ["RUB", 5.58]]);
+    assert.throws(() => parseNationalBankRates(REAL("23.12.2026", "    <info>на выбранную дату информации нет.</info>"), ["EUR"], "2026-12-23"), { reason: "not_published" });
+  });
+});
+
 describe("National Bank download", () => {
   it("asks for each day over https and keeps the days that came when others fail", async () => {
     const asked: string[] = [];
