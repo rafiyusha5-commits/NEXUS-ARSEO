@@ -2,7 +2,7 @@ import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { AdminOrderDateCorrection } from "@/components/sales/admin-order-date-correction";
 import { DraftToHistoricalSale } from "@/components/sales/draft-to-historical-sale";
 import { WorkflowHelp } from "@/components/workflow-help";
-import { linkedDocuments, LinkedDocuments } from "@/components/documents/linked-documents";
+import { linkedDocuments } from "@/components/documents/linked-documents";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -17,7 +17,8 @@ import { FoldControls } from "@/components/fold-controls";
 import { foldOpen } from "@/lib/ui/folds";
 import { foldState } from "@/lib/ui/folds-server";
 import { SaleCreditPanel, SaleCreditWarning } from "@/components/sales/sale-credit-panel";
-import { SaleOrderFiles, SaleRelatedDocuments } from "@/components/related/sale-related-documents";
+import { SaleRelatedDocuments } from "@/components/related/sale-related-documents";
+import { SaleDocumentsTab } from "@/components/sales/sale-documents-tab";
 import { requirePageUser } from "@/lib/auth/access";
 import { convertQuantity, piecesPerUnit } from "@/lib/products/packaging";
 import { selectAll } from "@/lib/supabase/select-all";
@@ -26,12 +27,10 @@ import { OrderLinePriceActions } from "@/components/sales/order-line-price-actio
 import {
   addCustomerOrderItem,
   cancelCustomerOrder,
-  changeGuaranteeStatus,
   confirmCustomerOrder,
   fulfillCustomerOrder,
   rescheduleCustomerOrder,
   returnCustomerOrderToPreparation,
-  createGuaranteeLetter,
   reserveOrderItemFefo,
   reserveOrderItemOverride,
 } from "../actions";
@@ -63,7 +62,7 @@ export default async function SalePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; success?: string; tab?: string }>;
+  searchParams: Promise<{ error?: string; success?: string; tab?: string; panel?: string }>;
 }) {
   const { id } = await params;
   const notices = await searchParams;
@@ -229,11 +228,7 @@ export default async function SalePage({
         {(items ?? []).map((item) => {const product = one(item.product);const reservations = (item.reservations ?? []).filter((reservation: { status: string }) => reservation.status === "active");const packaging: { uom: string; units_per_parent: number | string }[] = product?.packaging ?? [];const itemUnit = units[item.uom] ?? item.uom;const available = (balances ?? []).filter((balance) => balance.product_id === item.product_id && (balance.uom === item.uom || convertQuantity(Number(item.quantity), item.uom, balance.uom, packaging) !== null));const itemReserved = reservations.reduce((sum: number, reservation: { quantity: number; sale_quantity: number | null }) => sum + Number(reservation.sale_quantity ?? reservation.quantity), 0);const missingPackaging = item.uom !== "piece" && piecesPerUnit(item.uom, packaging) === null;return <article className="reference-row order-item" key={item.id}><div><strong>{product?.internal_sku} · {localName(product?.name)}</strong><small>Заказано {Number(item.quantity).toLocaleString("ru-RU")} {itemUnit} · зарезервировано {itemReserved.toLocaleString("ru-RU")} {itemUnit}</small>{missingPackaging && <small className="danger-text">В карточке товара не задано, сколько штук в единице «{itemUnit}»: остаток в других единицах не будет найден.</small>}{reservations.map((reservation: { id: string; quantity: number; uom: string | null; sale_quantity: number | null; remaining_shelf_life_pct: number; is_fefo_override: boolean; override_reason: string | null; batch: unknown }) => {const batch = one(reservation.batch as { batch_number: string; expiry_date: string } | { batch_number: string; expiry_date: string }[]);const low = item.required_shelf_life_pct != null && Number(reservation.remaining_shelf_life_pct) < Number(item.required_shelf_life_pct);return <small key={reservation.id} className={low ? "danger-text" : ""}>Партия {batch?.batch_number}: {reservation.uom && reservation.uom !== item.uom ? `${Number(reservation.quantity).toLocaleString("ru-RU")} ${units[reservation.uom] ?? reservation.uom} = ${Number(reservation.sale_quantity).toLocaleString("ru-RU")} ${itemUnit}` : `${Number(reservation.sale_quantity ?? reservation.quantity).toLocaleString("ru-RU")} ${itemUnit}`} · ОСГ {reservation.remaining_shelf_life_pct}%{reservation.is_fefo_override ? ` · отклонение: ${reservation.override_reason}` : ""}</small>;})}</div>{editable && <div className="order-actions"><form action={reserveOrderItemFefo}><input type="hidden" name="sale_id" value={id}/><input type="hidden" name="sale_item_id" value={item.id}/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact" type="submit">Резервировать по FEFO</PendingSubmitButton></form>{available.length > 0 && <form action={reserveOrderItemOverride} className="inline-action"><input type="hidden" name="sale_id" value={id}/><input type="hidden" name="sale_item_id" value={item.id}/><select name="inventory_balance_id" required defaultValue=""><option value="" disabled>Другая партия</option>{available.map((balance) => {const inOrderUnits = balance.uom === item.uom ? null : convertQuantity(Number(balance.quantity_available), balance.uom, item.uom, packaging);return <option key={balance.balance_id} value={balance.balance_id}>{balance.batch_number} · {Number(balance.quantity_available).toLocaleString("ru-RU")} {units[balance.uom] ?? balance.uom}{balance.uom === item.uom ? "" : inOrderUnits === null ? ` (не целое число: ${itemUnit})` : ` (= ${inOrderUnits.toLocaleString("ru-RU")} ${itemUnit})`} · до {balance.expiry_date}</option>;})}</select><input name="reason" required placeholder="Причина отклонения"/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact" type="submit">Выбрать</PendingSubmitButton></form>}</div>}</article>;})}
         {!items?.length && <p className="empty-state">Сначала добавьте товары во вкладке «Товары».</p>}
       </div></section>
-      <>
-        <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Документы заказа</p><h2>Гарантийные письма</h2></div><span className="page-count">{letters?.length ?? 0}</span></div>{!activeLetters.length && editable && <form action={createGuaranteeLetter} className="inline-action"><input type="hidden" name="sale_id" value={id}/><input name="notes" placeholder="Комментарий к письму"/><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Проверить ОСГ и подготовить письмо</PendingSubmitButton></form>}{!lowShelf && !activeLetters.length && <p className="empty-state">По последней проверке ОСГ соответствует требованиям клиента. После задержки проверьте его заново перед подтверждением заказа.</p>}{letters?.map((letter) => <article className="reference-row" key={letter.id}><div><strong>{letter.letter_number}</strong><small>{guaranteeStatuses[letter.status] ?? letter.status} · позиций: {letter.items?.length ?? 0}</small></div>{letter.status === "draft" && <div className="inline-action"><form action={createGuaranteeLetter}><input type="hidden" name="sale_id" value={id}/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Обновить состав</PendingSubmitButton></form><form action={changeGuaranteeStatus}><input type="hidden" name="sale_id" value={id}/><input type="hidden" name="letter_id" value={letter.id}/><input type="hidden" name="status" value="approved"/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Утвердить</PendingSubmitButton></form></div>}{letter.status === "approved" && <form action={changeGuaranteeStatus}><input type="hidden" name="sale_id" value={id}/><input type="hidden" name="letter_id" value={letter.id}/><input type="hidden" name="status" value="sent"/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Отметить отправленным</PendingSubmitButton></form>}</article>)}</section>
-        <SaleOrderFiles saleId={id} saleNumber={sale.sale_number}/>
-        <section className="panel admin-section"><p className="eyebrow">Архив клиента</p><h2>Счета, договоры и отгрузочные документы</h2><p className="form-help">Документы клиента хранятся в едином журнале и доступны по правам сотрудника.</p><LinkedDocuments entries={customerDocuments.get(sale.customer_id)}/><Link className="primary button-link" href={`/documents?object=customer:${sale.customer_id}&link=customer:${sale.customer_id}`}>Открыть документы клиента</Link></section>
-      </>
+      <SaleDocumentsTab saleId={id} customerId={sale.customer_id} letters={letters ?? []} letterNeeded={open && lowShelf && !activeLetters.length} lowShelf={lowShelf} editable={editable} panel={notices.panel} error={notices.error} success={notices.success}/>
       <SaleCreditPanel saleId={id} saleStatus={sale.status} currency={currency?.code ?? ""} orderTotal={orderTotal}/>
       {/* «Связанные документы» (owner decision 09.12.2026): always present, the tab children go by position. */}
       <SaleRelatedDocuments sale={{ ...sale, currency: currency?.code ?? null }} itemIds={(items ?? []).map(item => item.id)} orderTotal={orderTotal}/>

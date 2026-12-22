@@ -7,7 +7,6 @@ import { foldState } from "@/lib/ui/folds-server";
 import { groupSaleSources, paymentBalance, quantityText, saleDate, type SaleSourceLine } from "@/lib/related/rules";
 import { RelatedChain, RelatedTable, relatedDay, relatedMoney, type ChainStep } from "./related-parts";
 import { loadRelatedFiles, RelatedFilesTable, type FileSource } from "./related-files";
-import { loadSaleDocumentTypes, SaleDocumentUpload } from "./sale-document-upload";
 
 // «Связанные документы» of a customer order (owner decision 09.12.2026): where the goods came from, the stock
 // movements, the money, letters and returns, and the files, with a link to each. Nothing is changed here.
@@ -30,7 +29,7 @@ export async function SaleRelatedDocuments({ sale, itemIds, orderTotal }: { sale
   const folds = await foldState();
   const permissions = await loadPermissions(supabase, ["finance.view", "receivables.view"] as const);
   const none = Promise.resolve({ data: [] as never[], error: null });
-  const [reservations, movements, payments, letters, returns, contract, types] = await Promise.all([
+  const [reservations, movements, payments, letters, returns, contract] = await Promise.all([
     itemIds.length ? supabase.from("inventory_reservations")
       .select("id,quantity,status,balance:inventory_balances(uom),sale_item:sale_items(product:products(internal_sku,name)),batch:inventory_batches(id,batch_number,expiry_date,item:shipment_items(shipment:shipments(id,shipment_number,supplier:counterparties!shipments_supplier_id_fkey(short_name,legal_name))))")
       .in("sale_item_id", itemIds).in("status", ["active", "fulfilled"]).order("created_at") : none,
@@ -41,7 +40,6 @@ export async function SaleRelatedDocuments({ sale, itemIds, orderTotal }: { sale
     supabase.from("guarantee_letters").select("id,letter_number,status,created_at").eq("sale_id", sale.id).order("created_at"),
     supabase.from("customer_returns").select("id,return_number,status,received_at").eq("sale_id", sale.id).order("received_at"),
     sale.contract_id ? supabase.from("contracts").select("id,number").eq("id", sale.contract_id).maybeSingle() : Promise.resolve({ data: null }),
-    loadSaleDocumentTypes(supabase),
   ]);
 
   const lines: SaleSourceLine[] = ((reservations.data ?? []) as Array<{ id: string; quantity: number; status: string; balance: unknown; sale_item: unknown; batch: unknown }>).map(row => {
@@ -146,18 +144,7 @@ export async function SaleRelatedDocuments({ sale, itemIds, orderTotal }: { sale
 
     <Fold id="sale.related.files" defaultOpen open={foldOpen(folds, "sale.related.files", true)} eyebrow="Связанные документы" title="Файлы"
       summary={files.visible ? `${own} к заказу${files.rows.length - own ? ` · ${files.rows.length - own} поставки и договора` : ""}` : "видны с правом просмотра документов"}>
-      <RelatedFilesTable files={files} upload={files.canCreate && <SaleDocumentUpload saleId={sale.id} types={types} returnTab="related"/>}/>
+      <RelatedFilesTable files={files} upload={files.canCreate && <Link className="ghost button-link" href="?tab=documents&panel=upload">+ Прикрепить файл</Link>}/>
     </Fold>
   </>;
-}
-
-/** «Файлы заказа» in the «Документы» tab: only the files attached to the order itself, with the upload form. */
-export async function SaleOrderFiles({ saleId, saleNumber }: { saleId: string; saleNumber: string }) {
-  const supabase = await createClient();
-  const [files, types] = await Promise.all([loadRelatedFiles(supabase, [{ entityType: "sale", id: saleId, label: "этот заказ" }]), loadSaleDocumentTypes(supabase)]);
-  return <section className="panel admin-section">
-    <div className="panel-heading"><div><p className="eyebrow">Документы заказа</p><h2>Файлы заказа</h2></div><span className="page-count">{files.rows.length}</span></div>
-    <p className="form-help">Накладные, ЭСФ, СНТ, счета и акты по заказу {saleNumber}. Файлы поставок, из которых пришёл товар, — во вкладке «<Link href="?tab=related">Связанные документы</Link>».</p>
-    <RelatedFilesTable files={files} upload={files.canCreate && <SaleDocumentUpload saleId={saleId} types={types} returnTab="documents"/>}/>
-  </section>;
 }
