@@ -12,12 +12,12 @@ import type { DocumentItem, DocumentTodoList } from "../../src/lib/documents/tod
 // a shipment card. The address decides what is open, as on the page. Synthetic documents only.
 const shipment = "eb300000-0000-4000-8000-000000000001", tab = `/shipments/${shipment}?tab=documents`;
 const id = (n: number) => `eb300000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`;
-const item = (n: number, part: Partial<DocumentItem> & { title: string }): DocumentItem => ({ key: String(n), mark: "ok", line: null, why: [], action: null,
+const item = (n: number, part: Partial<DocumentItem> & { title: string }): DocumentItem => ({ key: String(n), mark: "ok", line: "", why: [], action: null,
   href: `${tab}&doc=${id(n)}`, search: `${part.title} ${part.line ?? ""}`, documentId: id(n), waits: false, ...part });
 const list: DocumentTodoList = {
   documents: 9, warnings: 1, later: ["Декларация на товары"],
   todo: [
-    item(1, { mark: "need", title: "CMR", line: "Машина №2", why: ["Нет документа"], action: "Загрузить", documentId: null, href: `${tab}&panel=upload&type=cmr` }),
+    item(1, { mark: "need", title: "CMR · машина №2", line: "не загружен", action: "Загрузить", documentId: null, href: `${tab}&panel=upload&type=cmr` }),
     item(2, { mark: "check", title: "Инвойс", line: "№ PI-2041 · 09.12.2026", why: ["Вес брутто не совпадает с карточкой поставки"], action: "Проверить", waits: true }),
     item(3, { mark: "check", title: "Упаковочный лист", line: "№ PL-2041", action: "Проверить", waits: true }),
     item(4, { mark: "reading", title: "Сертификат", line: "scan-0004-ОченьДлинноеНазваниеФайлаБезПробеловОтСканераПоставщика.pdf" }),
