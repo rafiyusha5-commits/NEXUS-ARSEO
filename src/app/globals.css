@@ -1117,6 +1117,9 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
 .doc-places{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px;font-weight:600}
 .doc-places small{flex-basis:100%;color:var(--muted);font-size:13px;font-weight:400}
 .portal-row{grid-template-columns:minmax(0,1fr) auto}
+/* «Скачать» here is the button of the row, not a file name in a text: the blue underline would double it. */
+.portal-row a.todo-action[href*="/download"]{color:var(--ink);text-decoration:none}
+.portal-row a.todo-action[href*="/download"]:hover{border-color:var(--ink)}
 @media print{.todo-menus,.todo-find,.journal-find,.journal-views,.doc-drawer-layer{display:none}}
 /* Shipment «Расходы» tab: expenses, proposals from the shipment's documents, manual form (20.12.2026). */
 .shipment-expenses .expense-table{display:grid;margin-top:12px}
