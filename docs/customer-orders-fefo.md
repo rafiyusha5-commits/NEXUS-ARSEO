@@ -39,6 +39,7 @@
 
 - `sales.view` — просмотр заказов и резервов;
 - `sales.manage` — создание, подтверждение и отмена заказов;
+- `sales.fulfill` — проведение отгрузки, вместе с `inventory.move` ([подробнее](customer-order-fulfillment.md));
 - `sales.reserve` — автоматический FEFO-резерв;
 - `sales.override_fefo` — ручной выбор партии с причиной;
 - `guarantee_letters.manage` — создание и движение гарантийного письма по статусам.
