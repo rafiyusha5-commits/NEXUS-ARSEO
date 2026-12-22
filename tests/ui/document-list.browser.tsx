@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { BulkDocumentUpload } from "../../src/components/documents/bulk-document-upload";
 import { DocumentDrawer } from "../../src/components/documents/document-drawer";
 import { DocumentMenu } from "../../src/components/documents/document-menu";
 import { DocumentScope } from "../../src/components/documents/document-scope";
@@ -27,6 +28,7 @@ const list: DocumentTodoList = {
     { name: "Перевозка", items: [item(7, { title: "CMR", line: "Машина №1 · № 000117" }), item(8, { title: "Договор-заявка", line: "№ 5" })] },
   ],
 };
+const uploadTypes = [{ id: "t-invoice", code: "invoice", name: "Инвойс", category: "commercial" }, { id: "t-cert", code: "certificate_of_conformity", name: "Сертификат соответствия на каждую партию товара", category: "quality" }];
 const sheet = "data:application/pdf,";
 
 function Opened({ doc }: { doc: string }) {
@@ -62,7 +64,7 @@ function Page() {
       <DocumentMenu label="+ Добавить" className="primary"><a href={`${tab}&panel=upload`}>Файлы с компьютера</a><a href={`${tab}&panel=drive`}>Из папки Google Drive<small>3 новых файла</small></a></DocumentMenu>
       <DocumentMenu label="⋯" name="Другие действия с документами" className="ghost todo-more"><a href={`${tab}&panel=check`}>Замечания Nexus: 2<small>ошибок 1, предупреждений 1</small></a>
         <form onSubmit={event => event.preventDefault()}><button type="submit">Распознать и сверить</button></form></DocumentMenu></>}/>
-    {(doc || panel) && <DocumentDrawer title={doc ? "Инвойс" : "Загрузить файлы"} subtitle={doc ? "№ PI-2041" : undefined} closeHref={tab}>{doc ? <Opened doc={doc}/> : <p>Шаг добавления документа</p>}</DocumentDrawer>}
+    {(doc || panel) && <DocumentDrawer title={doc ? "Инвойс" : "Загрузить файлы"} subtitle={doc ? "№ PI-2041" : undefined} closeHref={tab}>{doc ? <Opened doc={doc}/> : <BulkDocumentUpload primaryLink={`shipment:${shipment}`} types={uploadTypes}/>}</DocumentDrawer>}
   </section></main>;
 }
 createRoot(document.getElementById("root")!).render(<Page/>);
