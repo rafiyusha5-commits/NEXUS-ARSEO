@@ -15,13 +15,14 @@ const { chromium } = require(process.argv[2] || 'playwright');
 const { webpack } = require('next/dist/compiled/webpack/webpack');
 const output = await mkdtemp(join(tmpdir(), 'nexus-document-list-ui-'));
 const tab = '/shipments/eb300000-0000-4000-8000-000000000001?tab=documents';
+const refusal = 'Этот файл уже зарегистрирован в Nexus как документ «Сертификат соответствия № 17-26 от 01.02.2026»: откройте его в журнале документов';
 const invoice = 'eb300000-0000-4000-8000-000000000102';
 let browser, server;
 try {
   await new Promise((done, fail) => webpack({ mode: 'development', devtool: false,
     entry: join(root, 'tests/ui/document-list.browser.tsx'), output: { path: output, filename: 'app.js' },
     plugins: [new webpack.DefinePlugin({ 'process.env': JSON.stringify({ NODE_ENV: 'development' }) })],
-    resolve: { extensions: ['.tsx', '.ts', '.js'], alias: { '@': join(root, 'src'), 'next/link$': join(root, 'tests/ui/next-link.mock.tsx') } },
+    resolve: { extensions: ['.tsx', '.ts', '.js'], alias: { '@': join(root, 'src'), 'next/link$': join(root, 'tests/ui/next-link.mock.tsx'), 'next/navigation$': join(root, 'tests/ui/next-navigation-panel.mock.ts') } },
     module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: join(root, 'scripts/test-tsx-loader.mjs') }] },
   }, (error, stats) => error || stats.hasErrors() ? fail(error || Error(stats.toString({ all: false, errors: true }))) : done()));
   const js = await readFile(join(output, 'app.js'));
@@ -34,6 +35,7 @@ try {
     const theme = /theme=dark/.test(request.headers.cookie ?? '') ? 'dark' : 'light';
     if (request.url === '/font.ttf') { response.setHeader('Content-Type', 'font/ttf'); response.end(font); }
     else if (request.url === '/app.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(js); }
+    else if (request.url === '/api/documents/upload') { request.resume(); request.on('end', () => { response.statusCode = 422; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ ok: false, error: refusal })); }); }
     else if (/^\/documents\/[^/]+\/view/.test(request.url)) { response.setHeader('Content-Type', 'image/svg+xml'); response.end(picture); }
     else { response.setHeader('Content-Type', 'text/html; charset=utf-8'); response.end(`<!doctype html><html lang="ru" data-theme="${theme}"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${fonts}${css}</style><body><div id="root"></div><script src="/app.js"></script></body></html>`); }
   });
@@ -73,6 +75,14 @@ try {
     await add.click(); await page.locator('h1').click(); assert.equal(await page.locator('.todo-pop:not([hidden])').count(), 0, 'a click outside closes it');
     await add.click(); await page.getByRole('link', { name: 'Файлы с компьютера' }).click(); await drawer.waitFor();
     assert.equal(address(), `${tab}&panel=upload`); assert.equal(await page.locator('.todo-pop:not([hidden])').count(), 0, 'a chosen step closes the menu');
+    // A file is a card: its type, its name and a refusal are read in full without scrolling sideways.
+    await drawer.locator('input[type="file"]').setInputFiles([{ name: 'invoice PI-2041.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }, { name: 'ОченьДлинноеНазваниеФайлаБезПробеловОтСканераПоставщика_0004.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }]);
+    assert.equal(await drawer.locator('.bulk-upload-toolbar .primary').count(), 1, 'one main button at a time');
+    await drawer.getByLabel(/^Тип для ОченьДлинное/).selectOption('t-cert');
+    await drawer.getByRole('button', { name: 'Загрузить отмеченные (2)' }).click(); await drawer.locator('.bulk-error').nth(1).waitFor();
+    assert.equal(await drawer.locator('.bulk-error').first().innerText(), refusal);
+    await shot('upload');
+    assert.deepEqual(await drawer.evaluate(node => [node, ...node.querySelectorAll('.table-wrap,.bulk-upload-table,.bulk-upload-table tbody :is(tr,td)')].filter(part => part.scrollWidth > part.clientWidth + 1).map(part => `${part.tagName}.${part.className} ${part.scrollWidth}>${part.clientWidth}`)), [], `${width}px: the files and the refusal fit the panel`);
     await page.keyboard.press('Escape'); await drawer.waitFor({ state: 'detached' }); assert.equal(address(), tab);
 
     // A document opens over the list and is in the address.
