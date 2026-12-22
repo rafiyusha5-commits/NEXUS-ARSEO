@@ -127,7 +127,7 @@ export async function ShipmentExpensesPanel({ shipmentId }: { shipmentId: string
         <label>Примечание<input name="notes" maxLength={500}/></label>
         <PendingSubmitButton className="primary" pendingText="Создаём…">Создать расход</PendingSubmitButton>
       </form>
-      <p className="form-help">В списке — только документы этой поставки и её машин. Нужного документа нет? <Link href={`/documents?link=shipment:${shipmentId}#register`}>Загрузите его</Link>, затем добавьте расход.</p>
+      <p className="form-help">В списке — только документы этой поставки и её машин. Нужного документа нет? <Link href={`/shipments/${shipmentId}?tab=documents&panel=upload`}>Загрузите его</Link>, затем добавьте расход.</p>
     </details>}
 
     <div className="panel-footer-actions"><Link className="ghost button-link" href={`/finance?shipment=${shipmentId}`}>Распределение и себестоимость</Link></div>

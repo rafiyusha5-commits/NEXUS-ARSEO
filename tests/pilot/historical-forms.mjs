@@ -221,7 +221,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     for(const [index,vehicle]of vehicles.entries()){
       const document=documents[fixtures.files.find(x=>x.key===`cmr${index+1}`).id];
       await go(`/documents/${document}`);
-      f=buttonForm('Добавить связь');
+      await page.locator('details[data-fold="document-links"]>summary').click();f=buttonForm('Добавить связь');
       const option=await f.locator('select[name="link"] option').filter({hasText:`Автомобиль №${index+1}`}).first().getAttribute('value');
       assert.equal(option,`shipment_transport:${vehicle.id}`);await fill(f,{link:option});await submit(f,'Добавить связь');
       if(index===0){

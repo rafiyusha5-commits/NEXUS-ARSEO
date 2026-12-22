@@ -8,7 +8,6 @@ import { publicErrorMessage } from "@/lib/errors/public-message";
 import {
   addDocumentVersion,
   archiveDocument,
-  registerDocumentWithFile,
   type OperationDeps,
   type UploadedFile,
 } from "@/lib/documents/operations.ts";
@@ -67,41 +66,6 @@ const deps: OperationDeps = {
   randomHex,
   sha256Hex,
 };
-
-export async function registerDocumentAction(formData: FormData) {
-  const { supabase, user } = await requireUser();
-  const requestedReturn = text(formData, "return_to");
-  // Only known internal pages: prevents open redirects such as "//evil.example".
-  const back = /^\/(documents|shipments\/[0-9a-f-]{36})$/.test(requestedReturn) ? requestedReturn : "/documents";
-  const file = uploadedFile(formData);
-  if (!file) redirect(withMessage(back, "error", "Выберите файл документа"));
-
-  const links: DocumentLinkInput[] = [];
-  for (const [index, field] of ["link_primary", "link_extra_1", "link_extra_2"].entries()) {
-    const value = text(formData, field);
-    if (!value) continue;
-    const link = parseLinkValue(value, index === 0 ? "primary" : "related");
-    if (!link) redirect(withMessage(back, "error", "Некорректный связанный объект"));
-    if (!links.some((existing) => existing.entity_type === link.entity_type && existing.entity_id === link.entity_id)) {
-      links.push(link);
-    }
-  }
-
-  const gateway = createDocumentGateway(supabase, user.id);
-  const result = await registerDocumentWithFile(gateway, deps, readMetadata(formData), links, file);
-  if (!result.ok) redirect(withMessage(back, "error", result.error));
-
-  revalidatePath("/documents");
-  for (const link of links) {
-    if (link.entity_type === "shipment") revalidatePath(`/shipments/${link.entity_id}`);
-  }
-  const permissions = await gateway.permissions();
-  redirect(
-    permissions.view
-      ? withMessage(`/documents/${result.value}`, "success", "Документ зарегистрирован")
-      : withMessage("/documents", "success", "Документ зарегистрирован"),
-  );
-}
 
 export async function addDocumentVersionAction(formData: FormData) {
   const { supabase, user } = await requireUser();
