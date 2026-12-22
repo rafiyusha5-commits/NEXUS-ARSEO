@@ -1,7 +1,7 @@
+import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { selectAll } from "@/lib/supabase/select-all";
 import { loadDocumentActions } from "@/lib/documents/load-actions";
-import { DocumentActions } from "./document-actions";
 import type { DocumentActionInfo } from "@/lib/documents/action-index";
 
 type Entry = { title: string; actions: DocumentActionInfo };
@@ -26,9 +26,10 @@ export async function linkedDocuments(session: SupabaseClient, type: "contract" 
   return grouped;
 }
 
+/** Files of a row (a return, a contract): the name opens the card of the document. */
 export function LinkedDocuments({ entries }: { entries?: Entry[] }) {
   if (!entries?.length) return null;
   return <ul className="linked-document-list">{entries.map(entry => <li key={entry.actions.id}>
-    <strong>{entry.title}</strong><DocumentActions document={entry.actions}/>
+    <Link href={`/documents/${entry.actions.id}`}>{entry.title}</Link>
   </li>)}</ul>;
 }
