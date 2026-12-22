@@ -110,6 +110,7 @@ describe("documents of other records", () => {
       { today: "2026-12-22", href: id => `?doc=${id}` });
     assert.deepEqual(list.todo.map(item => [item.documentId, item.mark, item.action, item.href]), [["a", "need", "Обновить", "?doc=a"], ["b", "check", "Открыть", "?doc=b"]]);
     assert.deepEqual(list.todo.map(item => item.why), [["Срок действия истёк 01.12.2026"], ["Срок действия истекает 30.12.2026, осталось 8 дн."]]);
+    assert.ok(list.todo.every(item => !/срок/.test(item.line)), "the term is said once");
     assert.deepEqual(list.ready.flatMap(group => group.items.map(item => item.documentId)), ["c", "d"]);
   });
 });

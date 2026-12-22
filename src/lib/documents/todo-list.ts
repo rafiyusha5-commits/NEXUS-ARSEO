@@ -54,9 +54,10 @@ function term(document: Pick<ListedDocument, "validUntil">, today: string) {
 
 export function documentItem(document: ListedDocument, today: string, state: Pick<DocumentItem, "mark" | "why" | "action" | "href" | "waits">): DocumentItem {
   const vehicles = [...document.vehicles].sort((a, b) => a - b).map(number => `№${number}`).join(", ");
+  const until = term(document, today); // said once: a term that is the task itself is not repeated in the line above it
   const line = [
     vehicles && `Машина ${vehicles}`, document.number && `№ ${document.number}`, document.date && `от ${formatDate(document.date)}`,
-    term(document, today).text, document.rejected && "отклонён, в комплект не входит",
+    !state.why.includes(until.why) && until.text, document.rejected && "отклонён, в комплект не входит",
     !document.number && !document.date && document.title !== document.typeName && document.title,
   ].filter(Boolean).join(" · ");
   return { key: document.id, documentId: document.id, title: document.typeName, line, ...state,
