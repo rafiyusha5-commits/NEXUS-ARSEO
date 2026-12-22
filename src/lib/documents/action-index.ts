@@ -40,7 +40,7 @@ export function documentActionIndex(documents: ActionDocument[], sources: Action
     });
     if (hasFields || hasReviewTables(source.extracted_data)) {
       index[doc.id].reviews.push({
-        href: `/shipments/${source.shipment_id}?tab=documents#source-result-${source.id}`, shipment: source.shipment.shipment_number,
+        href: `/shipments/${source.shipment_id}?tab=documents&doc=${doc.id}`, shipment: source.shipment.shipment_number,
       });
     }
   }

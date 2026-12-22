@@ -19,7 +19,7 @@ describe("Content-Security-Policy with a nonce (K11)", () => {
 
   it("keeps the other limits of the policy", () => {
     const policy = contentSecurityPolicy(createNonce());
-    for (const part of ["default-src 'self'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'", "object-src 'none'"]) {
+    for (const part of ["default-src 'self'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'", "object-src 'none'", "frame-src 'self' https://*.supabase.co"]) {
       assert.ok(policy.split("; ").includes(part), part);
     }
   });

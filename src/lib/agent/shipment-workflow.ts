@@ -26,7 +26,9 @@ export function workspacePath(id: string, step: "files" | "review" | "operations
 }
 
 /** A closed return destination: a form cannot supply an arbitrary redirect URL. */
-export function documentActionReturn(form: FormData, id: string, kind: "success" | "error", message: string, source: boolean | "check" = false): string {
+/** Since 22.12.2026 the tab is a list and what is open over it is in the address: the document the form belongs to
+ *  (`doc`), the check, or the list itself. `next` — «Всё верно» goes on to another document, or back to the list. */
+export function documentActionReturn(form: FormData, id: string, kind: "success" | "error", message: string, source: boolean | "check" = false, next?: string): string {
   if (!isUuid(id)) return "/shipments";
   const workflow = form.get("assistant_workflow") === "1";
   // «Прочитать строки» of «Товары из инвойса» (16.12.2026) returns to the «Товары» tab; the notice is the general one there.
@@ -34,7 +36,11 @@ export function documentActionReturn(form: FormData, id: string, kind: "success"
   const base = workflow ? workspacePath(id, source ? "review" : "files") : `/shipments/${id}?tab=${items ? "items" : "documents"}`;
   const prefix = items ? "" : source === "check" ? "check_" : source ? "source_" : "";
   const anchor = items ? "invoice-goods" : source === "check" ? "document-check" : source ? "source-documents" : "drive-folder";
-  return `${base}&${prefix}${kind}=${encodeURIComponent(message)}#${anchor}`;
+  const notice = `${prefix}${kind}=${encodeURIComponent(message)}`;
+  if (workflow || items) return `${base}&${notice}#${anchor}`;
+  const doc = next ?? form.get("doc");
+  const open = typeof doc === "string" && isUuid(doc) ? `&doc=${doc}` : source === "check" ? "&panel=check" : source ? "" : "&panel=drive";
+  return `${base}${open}&${notice}`;
 }
 
 export function createReturn(form: FormData, id: string): string {

@@ -25,7 +25,7 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
   if (!isUuid(id)) redirect("/shipments");
   const { profile, roles, supabase } = await requirePageUser();
   const shell = (body: React.ReactNode, eyebrow = "Поставка · Документы") => <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="shipments"/><section className="workspace admin-workspace">
-    <header className="topbar"><div><p className="eyebrow">{eyebrow}</p><h1>Сверка поставки</h1></div><div className="topbar-actions"><Link className="ghost button-link" href={`/shipments/${id}?tab=documents#source-documents`}>К документам поставки</Link></div></header>
+    <header className="topbar"><div><p className="eyebrow">{eyebrow}</p><h1>Сверка поставки</h1></div><div className="topbar-actions"><Link className="ghost button-link" href={`/shipments/${id}?tab=documents`}>К документам поставки</Link></div></header>
     {query.error && <div className="login-error admin-message">{query.error}</div>}{query.success && <div className="login-success admin-message">{query.success}</div>}
     {body}</section></main>;
   const permissions = await loadPermissions(supabase, ["shipments.view", "documents.view", "source_documents.review", "shipments.update"] as const);
@@ -124,7 +124,7 @@ export default async function ShipmentReconcilePage({ params, searchParams }: { 
       <h2>Документы для сверки · {sources.length}</h2>
       <p className="form-help">Документы поставщика, перевозчика и таможни, которые Nexus прочитал.</p>
       <div className="reconcile-chips">{sources.map(source => <span key={source.id} className="reconcile-chip">{source.title}<small>{statusLabel[source.status] ?? source.status}</small></span>)}</div>
-      {reading.length > 0 && <p className="form-help">Ещё не прочитаны: {reading.map(item => item.title).join(", ")}. <Link href={`/shipments/${id}?tab=documents#source-documents`}>Открыть документы</Link></p>}
+      {reading.length > 0 && <p className="form-help">Ещё не прочитаны: {reading.map(item => item.title).join(", ")}. <Link href={`/shipments/${id}?tab=documents`}>Открыть документы</Link></p>}
       {internal.length > 0 && <><h3>Внутренние таблицы · {internal.length}</h3>
         <p className="form-help">План-факт, самоинспекция, расчёты для растаможки и другие таблицы. Хранятся в поставке, в сверку не входят и не считаются «непрочитанными».</p>
         <div className="reconcile-chips">{internal.map(item => <span key={item.id} className="reconcile-chip reconcile-chip-muted">{item.title}</span>)}</div></>}

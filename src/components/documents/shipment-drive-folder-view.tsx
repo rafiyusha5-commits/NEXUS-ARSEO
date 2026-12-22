@@ -9,17 +9,15 @@ import { DriveSubmit } from "./shipment-drive-submit";
 import { DRIVE_BATCH_LIMIT } from "@/lib/google/document-classify";
 import { isOrderWorkbook } from "@/lib/shipments/order-workbook";
 import { matchesSearch } from "@/lib/documents/search";
-import { useDocumentSearch, setDocumentSearch } from "./document-search";
 export type FolderBinding = { folder_id: string; folder_name: string; checked_at: string | null };
 export type FolderFile = { file_id: string; name: string; path: string; mime_type?: string; revision: string; present: boolean; imported_document_id: string | null; imported_revision: string | null; state?: ReconciliationState; candidates?: Candidate[]; verified?: boolean; operation_id?: string; first_seen_at?: string | null; suggested?: { id: string; name: string; reason: string } | null; truck?: { number: number; id: string | null } | null };
 export type FolderActions = { bind: (form: FormData) => Promise<void>; scan: (form: FormData) => Promise<void>; upload: (form: FormData) => Promise<void>; uploadMany?: (form: FormData) => Promise<void>; check?: (form: FormData) => Promise<void>; link?: (form: FormData) => Promise<void> };
 // Files of the Drive folder by subfolder (owner request 13.12.2026): every subfolder folds, its files are one compact
 // line each, and «Загрузить папку» sends every file of the subfolder that is not in Nexus yet. Type and vehicle are
 // chosen in the line; checking content and linking an existing document stay in the line's «Подробнее».
-// `ownSearch` — the search box of this list; on the shipment tab the box at the top of the tab is used instead.
-export function ShipmentDriveFolderView({ shipmentId, binding, files, types, transports = [], canImport, actions, operationId, initialFolder, documentActions = {}, ownSearch = true }: { documentActions?: DocumentActionIndex;  shipmentId: string; binding: FolderBinding | null; files: FolderFile[]; types: { id: string; name_ru: string }[]; transports?: { id: string; sequence_no: number }[]; canImport: boolean; actions: FolderActions; operationId?: string; initialFolder?: string; ownSearch?: boolean }) {
-  const search = useDocumentSearch();
-  // The file list folds when there is nothing to do in it; a link to #drive-folder («Загрузить файлы») opens it.
+export function ShipmentDriveFolderView({ shipmentId, binding, files, types, transports = [], canImport, actions, operationId, initialFolder, documentActions = {}}: { documentActions?: DocumentActionIndex;  shipmentId: string; binding: FolderBinding | null; files: FolderFile[]; types: { id: string; name_ru: string }[]; transports?: { id: string; sequence_no: number }[]; canImport: boolean; actions: FolderActions; operationId?: string; initialFolder?: string }) {
+  const [search, setSearch] = useState("");
+  // The file list folds when there is nothing to do in it; the page that names #drive-folder opens it.
   const listRef = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (window.location.hash === "#drive-folder" && listRef.current) listRef.current.open = true; }, []);
   const [filter, setFilter] = useState("");
@@ -116,12 +114,12 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
         <p className="form-help">Файлы сгруппированы по подпапкам Drive. Тип предложен по названию файла и подпапке, автомобиль — по подпапке («1 машина»); если название ничего не говорит, Nexus прочитает первую страницу и поставит вид сам. «Загрузить папку» загружает все файлы подпапки, которых ещё нет в Nexus (за раз — до {DRIVE_BATCH_LIMIT}). Удалённые или изменённые исходники не удаляют и не заменяют документы Nexus; ярлыки пропускаются.</p>
         {missingTrucks.length > 0 && <p className="fold-notice fold-notice-warning">В папке есть подпапки машин {missingTrucks.map(number => `№${number}`).join(", ")}, а в поставке {transports.length ? "таких автомобилей нет" : "автомобилей ещё нет"}. Добавьте автомобили во вкладке «Доставка», тогда файлы сразу привяжутся к своей машине.</p>}
         <div className="form-grid drive-filters">
-          {ownSearch && <label>Поиск файлов<input type="search" value={search} onChange={e => setDocumentSearch(e.target.value)} placeholder="Название или тип документа"/></label>}
+          <label>Поиск файлов<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Название или тип документа"/></label>
           <label>Состояние<select aria-label="Состояние" value={filter} onChange={e => setFilter(e.target.value)}><option value="">Все ({files.length})</option>{Object.entries(reconciliationLabels).map(([key, label]) => <option key={key} value={key}>{label} ({files.filter(f => f.state === key).length})</option>)}</select></label>
         </div>
         <p role="status">Показано {shown.length} из {files.length}</p>
         {binding.checked_at && !files.length && <p className="empty-state">В сохранённом списке пока нет файлов. Откройте подключённую папку, проверьте её состав и нажмите «Проверить папку».</p>}
-        {files.length > 0 && !shown.length && <div className="empty-state"><p>Под выбранные условия файлы не найдены.</p><button className="ghost" type="button" onClick={() => { setDocumentSearch(""); setFilter(""); }}>Сбросить фильтры</button></div>}
+        {files.length > 0 && !shown.length && <div className="empty-state"><p>Под выбранные условия файлы не найдены.</p><button className="ghost" type="button" onClick={() => { setSearch(""); setFilter(""); }}>Сбросить фильтры</button></div>}
         {batch && <form id={batchForm} action={actions.uploadMany} onSubmit={() => setSending(true)} hidden><input type="hidden" name="shipment_id" value={shipmentId}/></form>}
         <div className="drive-folders">{groups.map(path => {
           const inFolder = shown.filter(file => group(file) === path);
