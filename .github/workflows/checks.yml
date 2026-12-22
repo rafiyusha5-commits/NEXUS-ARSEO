@@ -222,7 +222,10 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/audit-venv"
           "$RUNNER_TEMP/audit-venv/bin/pip" install -q pip-audit==2.10.1
-          "$RUNNER_TEMP/audit-venv/bin/pip-audit" -r requirements.txt -r requirements-dev.txt --progress-spinner off
+          # CVE-2026-137940 (pillow, ImageMath): исправленной версии ещё нет, сервис ImageMath не загружает — это проверяет
+          # test_the_service_never_loads_imagemath. Снять исключение, когда выйдет исправление (docs/security-audit.md).
+          "$RUNNER_TEMP/audit-venv/bin/pip-audit" -r requirements.txt -r requirements-dev.txt --progress-spinner off \
+            --ignore-vuln CVE-2026-137940
 
   historical-readiness:
     name: historical-readiness
