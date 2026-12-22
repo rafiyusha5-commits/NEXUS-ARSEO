@@ -56,7 +56,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
   const recognise=async()=>{await page.getByRole('button',{name:'Другие действия с документами',exact:true}).click();return page.locator('#recognise-documents');};
   // A value is a line with ✎; the input appears in its place.
   async function correct(form,key,value){const line=form.locator('.review-field').filter({has:page.locator(`[name="field_${key}"]`)});
-    const missing=form.locator('details').filter({has:line});if(await missing.count()&&await missing.getAttribute('open')===null)await missing.locator('summary').click();
+    const missing=form.locator('details').filter({has:page.locator(`[name="field_${key}"]`)});if(await missing.count()&&await missing.getAttribute('open')===null)await missing.locator('summary').click();
     await line.getByRole('button').click();await form.locator(`input[name="field_${key}"]:not([type="hidden"])`).fill(value);}
   const formWith=(name,value)=>page.locator('form').filter({has:page.locator(`input[name="${name}"][value="${value}"]`)});
   const buttonForm=label=>page.locator('form').filter({has:page.getByRole('button',{name:label,exact:true})});
@@ -172,7 +172,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
       const file=fixtures.files.find(file=>file.id===source.file);
       if(file.key.startsWith('cmr')){
         const contextForm=details.locator('form').filter({has:page.locator('[name="context_reason"]')});
-        const machine=details.locator('details').filter({has:contextForm});if(await machine.getAttribute('open')===null)await machine.locator('summary').click();
+        const machine=details.locator('details').filter({has:page.locator('[name="context_reason"]')});if(await machine.getAttribute('open')===null)await machine.locator('summary').click();
         await fill(contextForm,{transport_id:vehicles[file.key==='cmr1'?0:1].id,context_reason:'Synthetic original identifies this transport'});
         await submit(contextForm,'Сохранить машину');
         assert.equal(new URL(page.url()).searchParams.get('doc'),source.document,'the document stays open after its vehicle is saved');
@@ -209,7 +209,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     for(let attempt=0;attempt<2;attempt++){
       const details=await openDocument(invoiceSource.document);
       const quantities=details.locator('form.document-quantities');
-      const lines=details.locator('details').filter({has:quantities}).first();if(await lines.getAttribute('open')===null)await lines.locator('summary').first().click();
+      const lines=details.locator('details').filter({has:page.locator('form.document-quantities')}).first();if(await lines.getAttribute('open')===null)await lines.locator('summary').first().click();
       for(const item of items())await quantities.locator(`[name="qty_${item.id}"]`).fill(String(item.qty));
       await quantities.locator('[name="target"]').selectOption('both');
       await quantities.locator('[name="checked"]').check();
