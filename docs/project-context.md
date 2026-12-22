@@ -83,7 +83,7 @@ ARSEO: поставки, документы, склад, заказы, фина�
   [промо и спецзаказы](commercial-programs.md), [торговые затраты](trade-spend.md), [итоги промо](promo-results.md),
   [прогноз](sales-forecasts.md), [автозаказ](kz-replenishment.md), [план закупок](purchase-plans.md),
   [мастер-калькулятор](calculator-master-import.md).
-- **Финансы.** [Расходы и себестоимость](finance-costing.md), [кредиторка, частичные оплаты и авансы](payables.md),
+- **Финансы.** [Расходы и себестоимость](finance-costing.md), [курсы Нацбанка](national-bank-rates.md), [кредиторка, частичные оплаты и авансы](payables.md),
   [дебиторка](receivables.md), [выписка банка в PDF](bank-statement-pdf.md), [списания в кредиторку](bank-outgoing.md),
   [прибыльность](profitability.md), [платёжный календарь](cash-calendar.md).
 - **Руководителю.** [Дашборд](executive-dashboard.md) с настройкой плиток на устройстве,
