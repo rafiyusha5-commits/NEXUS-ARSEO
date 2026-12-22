@@ -46,7 +46,7 @@ try {
   for (const [name, device] of [['android', devices['Pixel 7']], ['iphone', devices['iPhone 14']]]) {
     const options = { ...device }; delete options.defaultBrowserType;
     const context = await browser.newContext({ ...options, deviceScaleFactor: Number(process.env.NEXUS_SCREENSHOT_SCALE ?? 1) });
-    for (const view of ['pick', 'pick-foreign', 'pick-batch', 'pick-done', 'move', 'count', 'receive', 'receive-expected', 'scan-expected']) {
+    for (const view of ['pick', 'pick-foreign', 'pick-batch', 'pick-done', 'pick-done-no-ship', 'move', 'count', 'receive', 'receive-expected', 'scan-expected']) {
       const page = await context.newPage();
       const errors = []; page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
@@ -79,6 +79,10 @@ try {
         await page.getByRole('button', { name: 'Отгрузить заказ' }).click();
         await page.waitForFunction(() => window.submitted.length === 1);
         assert.deepEqual((await submitted(page))[0], [['sale_id', 's1']]);
+      }
+      if (view === 'pick-done-no-ship') {
+        assert.match(await page.locator('.mobile-card-ok').innerText(), /Всё отобрано[\s\S]*сотрудник с правом «Клиентские заказы: отгрузка»/);
+        assert.equal(await page.getByRole('button', { name: 'Отгрузить заказ' }).count(), 0, 'no shipment without the right');
       }
       if (view === 'move') {
         assert.match(await page.locator('.mobile-card').first().innerText(), /A-02-01 · SCAN-2[\s\S]*свободно 24 из 60 шт\./);

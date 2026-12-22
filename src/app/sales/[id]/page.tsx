@@ -9,6 +9,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { CustomerReturnsPanel } from "@/components/sales/customer-returns-panel";
 import { HistoricalActualReceipt, type ReceiptPreview, type ActualReceipt } from "@/components/sales/historical-actual-receipt";
 import { ReservationReplacement } from "@/components/sales/reservation-replacement";
+import { canShipOrder, shippingPermissions } from "@/lib/sales/shipping-right";
 import { replacementPermissions, replacementUnits } from "@/lib/sales/reservation-replacement";
 import { OperationTabs } from "@/components/operation-tabs";
 import { Fold, KeyFigures } from "@/components/fold";
@@ -79,11 +80,11 @@ export default async function SalePage({
   const receiptPreview = sale.historical_shipment_date ? await supabase.rpc("historical_sale_receipt_preview", { p_sale_id: id }) : { data: null, error: null };
   const receiptHistory = sale.historical_shipment_date ? await selectAll((from, to) => supabase.from("historical_sale_receipts")
     .select("id,reason,created_at,created_by,snapshot").eq("sale_id", id).order("created_at").order("id").range(from, to)) : { data: [], error: null };
-  const { data: fulfillmentPermissions } = await supabase.rpc("my_permissions", { p_codes: [...replacementPermissions, "inventory.move", "guarantee_letters.manage"] });
+  const { data: fulfillmentPermissions } = await supabase.rpc("my_permissions", { p_codes: [...new Set([...replacementPermissions, ...shippingPermissions, "guarantee_letters.manage"])] });
   const canReplace = canMutate && replacementPermissions.every(code => (fulfillmentPermissions ?? []).includes(code));
   const { data: replacements } = await selectAll((from, to) => supabase.from("sale_reservation_replacements")
     .select("id,created_at,created_by,reason,previous_allocation,new_allocation,actor:profiles(full_name)").eq("sale_id", id).order("created_at").order("id").range(from, to));
-  const canFulfill = canMutate && ["sales.manage", "inventory.move"].every(code => (fulfillmentPermissions ?? []).includes(code));
+  const canFulfill = canMutate && canShipOrder(code => (fulfillmentPermissions ?? []).includes(code));
   // What the shipment would stop at, all at once (customer_order_shipping_blockers); only a confirmed order has it.
   const { data: blockers, error: blockersError } = sale.status === "confirmed" ? await supabase.rpc("customer_order_shipping_blockers", { p_sale_id: id }) : { data: [], error: null };
   const { data: conversion } = sale.historical_shipment_date ? await supabase.from("sale_historical_conversions").select("previous_sale_date,converted_at,reference,reason,converted_by,actor:profiles(full_name)").eq("sale_id", id).maybeSingle() : { data: null };
@@ -215,7 +216,8 @@ export default async function SalePage({
         {canReschedule && <details className="order-reschedule"><summary>Перенести отгрузку · сейчас {formatDate(sale.planned_shipment_date)}</summary><form action={rescheduleCustomerOrder} className="inline-action"><input type="hidden" name="sale_id" value={id}/><label>Новая дата<input name="planned_shipment_date" type="date" required min={businessToday}/></label><label>Причина<input name="reason" required placeholder="Почему переносится отгрузка"/></label><PendingSubmitButton pendingText="Выполняем…" className="secondary" type="submit">Перенести</PendingSubmitButton></form>{sale.status === "confirmed" && <p className="form-help">Подтверждённый заказ переносится, только если на новую дату партии ещё годны и хватает остаточного срока или действующего гарантийного письма. Иначе верните заказ к подготовке.</p>}</details>}
         {sale.status === "confirmed" && canReturnToPreparation && <form action={returnCustomerOrderToPreparation} className="inline-action"><input type="hidden" name="sale_id" value={id}/><p className="form-help">Если партия заблокирована, просрочена или ОСГ снизился, верните заказ к подготовке. Номер, товары и резервы сохранятся. Действующие гарантийные письма будут отменены с сохранением истории; после проверки потребуется новое подтверждение заказа.</p><input name="reason" required maxLength={500} aria-label="Причина возврата к подготовке" placeholder="Причина возврата к подготовке"/><PendingSubmitButton pendingText="Выполняем…" className="secondary" type="submit">Вернуть к подготовке</PendingSubmitButton></form>}
         {sale.status === "confirmed" && canReplace && <ReservationReplacement saleId={id}/>}
-        {sale.status === "confirmed" && canFulfill && <form action={fulfillCustomerOrder}><input type="hidden" name="sale_id" value={id}/><p className="form-help">Будут списаны все зарезервированные партии заказа. Требуются права управления продажами и складского движения.</p><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Отгрузить заказ полностью</PendingSubmitButton></form>}
+        {sale.status === "confirmed" && canFulfill && <form action={fulfillCustomerOrder}><input type="hidden" name="sale_id" value={id}/><p className="form-help">Будут списаны все зарезервированные партии заказа.</p><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Отгрузить заказ полностью</PendingSubmitButton></form>}
+        {sale.status === "confirmed" && canMutate && !canFulfill && <p className="form-help">Отгрузку проводит сотрудник с правами «Клиентские заказы: отгрузка» и «Остатки: движение».</p>}
         {canConvert && <DraftToHistoricalSale saleId={id} plannedDate={sale.planned_shipment_date} plannedLabel={formatDate(sale.planned_shipment_date)} requestId={crypto.randomUUID()}/>}
         {canCorrectDate === true && sale.status === "draft" && !sale.historical_shipment_date && !activeReservations.length && <AdminOrderDateCorrection saleId={id} currentDate={sale.planned_shipment_date} orderDate={sale.sale_date} today={businessToday} requestId={crypto.randomUUID()}/>}
         {sale.status === "shipped" && <p className="form-help">Отгрузка выполнена {sale.historical_shipment_date ? formatDate(sale.historical_shipment_date) : formatDateTime(sale.shipped_at)}. <Link href="/inventory/movements">Журнал складских движений</Link></p>}

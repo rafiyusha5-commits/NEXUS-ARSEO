@@ -375,6 +375,8 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612160700_invoice_goods_parts.sql" >/dev/null
 # Expenses from the documents of a shipment (202612210100) grant their RPCs after the hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612210100_expenses_from_documents.sql" >/dev/null
+# The right to ship an order (202612220100) patches fulfill_customer_order and the assistant's check re-created above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612220100_sales_fulfill_right.sql" >/dev/null
 # Official rates (202612220200) grant their RPCs and replace the digest of 202610200500 re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612220200_national_bank_rates.sql" >/dev/null
 

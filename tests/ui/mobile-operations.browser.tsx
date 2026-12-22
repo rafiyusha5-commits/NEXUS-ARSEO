@@ -53,12 +53,13 @@ const shipmentBatches: ShipmentExpected = { shipment_id: "sh", shipment_number: 
 
 const view = new URLSearchParams(location.search).get("view") ?? "pick";
 function Body() {
-  if (view === "pick") return <PickOrderView list={list} match={matchPick(list, batchScan("b2", "W-2611", "p2"))} code="NX-7KQ2M9TA" pickAction={record} shipAction={record}/>;
-  if (view === "pick-foreign") return <PickOrderView list={list} match={matchPick(list, batchScan("b9", "W-2507", "p2"))} code="NX-3HD8WQ1C" pickAction={record} shipAction={record}/>;
-  if (view === "pick-batch") return <PickOrderView list={list} match={matchPick(list, { kind: "product", code: "04601234567800", products: [{ product_id: "p2",
+  if (view === "pick") return <PickOrderView canShip list={list} match={matchPick(list, batchScan("b2", "W-2611", "p2"))} code="NX-7KQ2M9TA" pickAction={record} shipAction={record}/>;
+  if (view === "pick-foreign") return <PickOrderView canShip list={list} match={matchPick(list, batchScan("b9", "W-2507", "p2"))} code="NX-3HD8WQ1C" pickAction={record} shipAction={record}/>;
+  if (view === "pick-batch") return <PickOrderView canShip list={list} match={matchPick(list, { kind: "product", code: "04601234567800", products: [{ product_id: "p2",
     sku: "SCAN-2", product: "Вафли ореховые 150 г", identifier_type: "gtin", uom: "piece", pieces: null, batch_found: null, stock: [stock("W-2611", "b2", "p2", "A-02-01")] }] })}
     code="04601234567800" pickAction={record} shipAction={record}/>;
-  if (view === "pick-done") return <PickOrderView list={allPicked} match={null} message={{ type: "success", text: "Отбор записан." }} pickAction={record} shipAction={record}/>;
+  if (view === "pick-done") return <PickOrderView canShip list={allPicked} match={null} message={{ type: "success", text: "Отбор записан." }} pickAction={record} shipAction={record}/>;
+  if (view === "pick-done-no-ship") return <PickOrderView canShip={false} list={allPicked} match={null} pickAction={record} shipAction={record}/>;
   if (view === "move") return <MoveView code="NX-5TR4K2PZ" balance={{ id: "bal", warehouse_id: "w", warehouse: "ALM", location_id: "l2", location: "A-02-01", sku: "SCAN-2",
     product: "Вафли ореховые 150 г", batch: "W-2611", expiry_date: "2027-06-15", batch_status: "available", uom: "piece", on_hand: 60, reserved: 36 }}
     locations={[{ id: "l1", code: "A-01-03", zone: "storage" }, { id: "l2", code: "A-02-01", zone: "storage" }, { id: "l4", code: "D-01-01", zone: "dispatch" }]}
