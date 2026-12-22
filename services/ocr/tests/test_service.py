@@ -7,6 +7,7 @@ Run inside the service image (it has Tesseract):
 import base64
 import io
 import os
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -130,3 +131,10 @@ def test_recognises_a_scanned_pdf_without_a_text_layer():
     response = client.post("/v1/recognize", json=payload(buffer.getvalue(), "application/pdf"), headers=AUTH)
     assert response.status_code == 200, response.text
     assert "Иванов" in response.json()["text"]
+
+
+def test_the_service_never_loads_imagemath():
+    """CI ignores CVE-2026-137940 of pillow (docs/security-audit.md) only because the service never runs ImageMath."""
+    response = client.post("/v1/recognize", headers=AUTH, json={"mime_type": "image/png", "content_base64": encoded(png(text="Nexus"))})
+    assert response.status_code == 200
+    assert "PIL.ImageMath" not in sys.modules
