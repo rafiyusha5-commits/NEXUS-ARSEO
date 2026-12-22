@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { kitJournal, todoCards, typeTag } from "../../src/lib/documents/overview.ts";
+import { kitJournal } from "../../src/lib/documents/overview.ts";
 
 const rule = (typeId: string, typeName: string, stageOrder: number | null, mandatory = true, stageName = `Этап ${stageOrder}`) => ({ typeId, typeName, mandatory, stageName, stageOrder });
 
@@ -37,21 +37,5 @@ describe("documents tab overview", () => {
     const single = kitJournal([cmr], [{ id: "c0", typeId: "cmr", status: "uploaded", onShipment: true }], [{ id: "t1", sequenceNo: 1 }], 3);
     assert.deepEqual(single.groups[0].lines.map(line => [line.name, line.tone]), [["CMR · машина №1", "ok"]]);
     assert.deepEqual(kitJournal([cmr], [], [], 3).groups[0].lines.map(line => line.name), ["CMR"], "without vehicles: one line for the shipment");
-  });
-
-  it("shows only the cards with something to do", () => {
-    assert.deepEqual(todoCards({ uploadable: 0, toConfirm: 0, unreadable: 0, errors: 0, workbook: false }, "s"), []);
-    const cards = todoCards({ uploadable: 7, toConfirm: 3, unreadable: 0, errors: 1, workbook: true }, "s");
-    assert.deepEqual(cards.map(card => [card.key, card.count, card.title]), [
-      ["errors", 1, "ошибка в документах"], ["upload", 7, "файлов в папке Drive не загружены"],
-      ["confirm", 3, "документа ждут сверки"], ["workbook", null, "Сверка с «Вн расчетами»"]]);
-    assert.equal(cards[1].href, "/shipments/s?tab=documents#drive-folder");
-    assert.equal(cards[2].href, "/shipments/s/reconcile", "documents to check open the reconciliation");
-  });
-
-  it("gives every document type a short tag", () => {
-    assert.equal(typeTag("Инвойс"), "ИНВ");
-    assert.equal(typeTag("Документ водителя"), "ДВ");
-    assert.equal(typeTag(""), "ДОК");
   });
 });

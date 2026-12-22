@@ -19,9 +19,10 @@ type UploadRow = {
 
 const rowKey = (file: File) => `${file.name}:${file.size}:${file.lastModified}`;
 
-export function BulkDocumentUpload({ types, primaryLink, autoExtractShipmentId, transports }: { types: UploadType[]; primaryLink?: string; autoExtractShipmentId?: string; transports?: Array<{ id: string; label: string }> }) {
+/** `initialTypeId`, `initialTransportId` — the missing document this was opened for: its files are of that type and vehicle. */
+export function BulkDocumentUpload({ types, primaryLink, autoExtractShipmentId, transports, initialTypeId, initialTransportId }: { types: UploadType[]; primaryLink?: string; autoExtractShipmentId?: string; transports?: Array<{ id: string; label: string }>; initialTypeId?: string; initialTransportId?: string }) {
   // A vehicle chosen here is the explicit link of every file of the batch; without it the files belong to the whole shipment.
-  const [transportId, setTransportId] = useState("");
+  const [transportId, setTransportId] = useState(initialTransportId ?? "");
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<UploadRow[]>([]);
@@ -39,7 +40,7 @@ export function BulkDocumentUpload({ types, primaryLink, autoExtractShipmentId, 
       const known = new Set(current.map(row => row.key));
       return [...current, ...selectedFiles.filter(file => !known.has(rowKey(file))).map(file => ({
         key: rowKey(file), file, checked: file.size > 0 && file.size <= MAX_DOCUMENT_FILE_SIZE_BYTES,
-        documentTypeId: inferDocumentTypeId(file.name, typeOptions), title: titleFromFileName(file.name),
+        documentTypeId: initialTypeId ?? inferDocumentTypeId(file.name, typeOptions), title: titleFromFileName(file.name),
         state: "ready" as const,
         message: file.size > MAX_DOCUMENT_FILE_SIZE_BYTES ? `Файл больше ${MAX_DOCUMENT_FILE_SIZE_LABEL}` : file.size === 0 ? "Файл пустой" : "Готов к загрузке",
       }))];
@@ -94,7 +95,7 @@ export function BulkDocumentUpload({ types, primaryLink, autoExtractShipmentId, 
 
   return <div className="bulk-upload">
     <div className="bulk-upload-toolbar">
-      <label className="primary file-button">+ Выбрать несколько файлов<input ref={inputRef} type="file" multiple accept={DOCUMENT_FILE_ACCEPT} onChange={event => addFiles(event.target.files)} /></label>
+      <label className={`${rows.length ? "ghost" : "primary"} file-button`}>{rows.length ? "+ Ещё файлы" : "+ Выбрать файлы"}<input ref={inputRef} type="file" multiple accept={DOCUMENT_FILE_ACCEPT} onChange={event => addFiles(event.target.files)} /></label>
       {rows.length > 0 && <><label className="check-label"><input type="checkbox" checked={allChecked} onChange={event => setRows(current => current.map(row => row.state === "done" ? row : { ...row, checked: event.target.checked }))} /> Выбрать все</label><button className="primary" type="button" disabled={running || !selected.length} onClick={uploadSelected}>Загрузить отмеченные ({selected.length})</button></>}
     </div>
     {!!transports?.length && <label className="bulk-transport-choice">Документы относятся к<select value={transportId} disabled={running} onChange={event => setTransportId(event.target.value)}><option value="">Ко всей поставке (общие документы: инвойс, договор)</option>{transports.map(transport => <option key={transport.id} value={transport.id}>Автомобиль {transport.label}</option>)}</select></label>}

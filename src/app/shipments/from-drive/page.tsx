@@ -77,7 +77,7 @@ export default async function ShipmentFromDrivePage({ searchParams }: { searchPa
       <p className="form-help">Папки из «Будущих заказов» на Google Drive. Nexus только читает Drive: папки и файлы там не меняются.</p>
       {listError && <div className="setup-notice">Не удалось прочитать «Будущие заказы» на Google Drive. Вставьте ссылку на папку ниже.</div>}
       <div className="shipment-list">{list.map(folder => { const codes = orderCodes(folder.name, prefixes); const shipment = bound.get(folder.id);
-        return shipment ? <Link className="shipment-row" key={folder.id} href={`/shipments/${shipment}?tab=documents#drive-folder`}><div><strong>{folder.name}</strong><small>Уже привязана к поставке — открыть</small></div></Link>
+        return shipment ? <Link className="shipment-row" key={folder.id} href={`/shipments/${shipment}?tab=documents&panel=drive`}><div><strong>{folder.name}</strong><small>Уже привязана к поставке — открыть</small></div></Link>
           : <Link className="shipment-row" key={folder.id} href={`/shipments/from-drive?folder=${encodeURIComponent(folder.id)}`}><div><strong>{folder.name}</strong><small>{codes.length ? codes.map(code => code.code).join(", ") : "Код заказа не распознан"}</small></div></Link>; })}
         {!list.length && !listError && <div className="empty-state">В «Будущих заказах» нет папок.</div>}</div>
       <form method="get" action="/shipments/from-drive" className="shipment-form"><label className="doc-form-full">Или ссылка на папку Google Drive (например, из архива)<input name="folder" placeholder="https://drive.google.com/drive/folders/…"/></label><button className="ghost" type="submit">Открыть папку</button></form>
@@ -86,7 +86,7 @@ export default async function ShipmentFromDrivePage({ searchParams }: { searchPa
     {params.folder && !selectedId && <div className="login-error admin-message">Вставьте ссылку на папку отдельного заказа.</div>}
     {selectedError && <div className="login-error admin-message">Папка не найдена в разрешённых папках Google Drive.</div>}
     {selected && suggestion && <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Шаг 2</p><h2>{selected.folder.name}</h2></div></div>
-      {alreadyBound ? <div className="setup-notice">Эта папка уже привязана к поставке. <Link href={`/shipments/${alreadyBound}?tab=documents#drive-folder`}>Открыть поставку</Link></div> : <>
+      {alreadyBound ? <div className="setup-notice">Эта папка уже привязана к поставке. <Link href={`/shipments/${alreadyBound}?tab=documents&panel=drive`}>Открыть поставку</Link></div> : <>
       <p className="form-help">Поля заполнены по названию папки и вложенных папок. Проверьте и исправьте при необходимости.</p>
       {suggestion.codes.length > 0 && <ul>{suggestion.codes.map(code => <li key={code.code}>{code.code} — {code.own ? "свои склады" : partyName(code.counterparty_id)}</li>)}</ul>}
       {suggestion.supplierIds.length > 1 && <p className="form-help">По названию подходит несколько поставщиков — выберите нужного.</p>}
