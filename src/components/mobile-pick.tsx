@@ -11,9 +11,9 @@ type Action = (data: FormData) => void | Promise<void>;
 const unit = (uom: string) => uom === "piece" ? "шт." : uomName[uom] ?? uom;
 const place = (line: PickLine) => line.location ?? "без зоны";
 
-export function PickOrderView({ list, match, code, batch, message, pickAction, shipAction }: {
+export function PickOrderView({ list, match, code, batch, message, canShip, pickAction, shipAction }: {
   list: PickList; match: PickMatch | null; code?: string; batch?: string; message?: { type: "error" | "success"; text: string } | null;
-  pickAction: Action; shipAction: Action;
+  canShip: boolean; pickAction: Action; shipAction: Action;
 }) {
   const next = nextPick(list);
   const done = pickDone(list);
@@ -36,9 +36,10 @@ export function PickOrderView({ list, match, code, batch, message, pickAction, s
     </section>}
     {list.status === "confirmed" && done && <section className="mobile-card mobile-card-ok">
       <strong className="mobile-big">Всё отобрано</strong>
-      <small>Проверьте упаковку и отгрузите: остаток спишется по резервам заказа, как при отгрузке из карточки.</small>
-      <form action={shipAction} className="mobile-form"><input type="hidden" name="sale_id" value={list.sale_id}/>
-        <PendingSubmitButton pendingText="Отгружаем…" className="primary scan-button" type="submit">Отгрузить заказ</PendingSubmitButton></form>
+      <small>{canShip ? "Проверьте упаковку и отгрузите: остаток спишется по резервам заказа, как при отгрузке из карточки."
+        : "Отгрузку проводит сотрудник с правом «Клиентские заказы: отгрузка» — сообщите, что заказ собран."}</small>
+      {canShip && <form action={shipAction} className="mobile-form"><input type="hidden" name="sale_id" value={list.sale_id}/>
+        <PendingSubmitButton pendingText="Отгружаем…" className="primary scan-button" type="submit">Отгрузить заказ</PendingSubmitButton></form>}
     </section>}
     <section className="mobile-card"><strong>Строки отбора</strong>
       {list.lines.length ? <ul className="mobile-stock">{list.lines.map(line => <li key={line.reservation_id} className={remaining(line) === 0 ? "mobile-line-done" : ""}>
