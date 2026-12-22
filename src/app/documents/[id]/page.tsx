@@ -141,8 +141,10 @@ export default async function DocumentPage({
         <section className="panel admin-section doc-two document-page">
           <DocumentSheet documentId={doc.id} title={typeName} file={currentVersion ? { id: currentVersion.id, name: doc.original_filename ?? "файл", mimeType: doc.mime_type ?? "" } : null}/>
           <div className="doc-side">
-            {reviews.map(review => <p className="doc-finding" key={review.href}><span>Nexus прочитал этот документ. Прочитанное сверяют в поставке.</span>
-              <Link className="ghost button-link compact" prefetch={false} href={review.href}>Открыть в {review.shipment}</Link></p>)}
+            {reviews.map(review => review.checked
+              ? <p className="doc-places" key={review.href}><small>Прочитанные данные проверены</small><Link prefetch={false} href={review.href}>Открыть в {review.shipment}</Link></p>
+              : <p className="doc-finding" key={review.href}><span>Nexus прочитал этот документ. Сверьте прочитанное с листом.</span>
+                <Link className="ghost button-link compact" prefetch={false} href={review.href}>Проверить в {review.shipment}</Link></p>)}
             <DocumentRequisites key={doc.updated_at} documentId={doc.id} typeName={typeName} card={card} types={types ?? []} currencies={currencies ?? []} canUpdate={canEdit} editing={notices.edit === "requisites"}/>
             {autofilled.length > 0 && canEdit && <form action={clearDocumentAutofillAction} className="doc-autofill"><input type="hidden" name="document_id" value={doc.id}/>
               <span>Заполнил Nexus: {autofilled.join(", ")}. Сверьте с листом.</span><PendingSubmitButton className="ghost compact" pendingText="Сохраняем…">Проверено</PendingSubmitButton></form>}
