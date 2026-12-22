@@ -9,7 +9,8 @@ import { isUuid } from "@/lib/documents/rules.ts";
 import { randomHex, sha256Hex } from "@/lib/documents/supabase-gateway.ts";
 
 const value = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
-const back = (kind: "error" | "success", message: string) => `/portal/documents?${kind}=${encodeURIComponent(message)}`;
+// A failed upload keeps its form open, with the reason in it.
+const back = (kind: "error" | "success", message: string) => `/portal/documents?${kind === "error" ? "panel=upload&" : ""}${kind}=${encodeURIComponent(message)}`;
 
 export async function uploadPortalDocument(formData: FormData) {
   const { supabase } = await requirePortalUser();
