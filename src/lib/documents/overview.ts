@@ -1,4 +1,4 @@
-// The «Документы» tab of a shipment (2026-11-23, one table since 17.12.2026): pure functions, display only.
+// The required set of documents of a shipment (2026-11-23), the source of the list on its «Документы» tab: pure functions.
 
 export type KitRequirement = { typeId: string; typeName: string; mandatory: boolean; stageName: string | null; stageOrder: number | null;
   /** The rule asks for the document for every vehicle (document_requirements.applies_to = 'shipment_transport'). */

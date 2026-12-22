@@ -67,7 +67,7 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
     distributions = (files.data ?? []).filter(file => isDistributionSheet(file.name, file.mime_type)).sort((a, b) => a.name.localeCompare(b.name, "ru"));
   } catch { return shell(<div className="setup-notice">Привязка Google Drive сейчас недоступна.</div>, title); }
   if (!folderId) return shell(<div className="setup-notice">К поставке не привязана папка Google Drive.</div>, title);
-  if (!allWorkbooks.length) return shell(<div className="setup-notice">В сохранённом списке папки нет таблицы «Вн расчеты». Нажмите «Обновить из Drive» на вкладке «Документы» и откройте эту страницу снова.</div>, title);
+  if (!allWorkbooks.length) return shell(<div className="setup-notice">В сохранённом списке папки нет таблицы «Вн расчеты». На вкладке «Документы» нажмите «+ Добавить» → «Из папки Google Drive» → «Обновить из Drive» и откройте эту страницу снова.</div>, title);
   const orderQuery = orderCode ? `order=${encodeURIComponent(orderCode)}&` : "";
   if (multi && !orderCode) {
     const { data: lines } = await supabase.from("shipment_items").select("order_code").eq("shipment_id", id);

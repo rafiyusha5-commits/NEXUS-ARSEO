@@ -994,7 +994,7 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .todo-head p{margin:4px 0 0;color:var(--muted);font-size:14px}
 .todo-menus{display:flex;gap:8px}
 .todo-menu{position:relative}
-.todo-menu>button{min-height:44px;padding:0 20px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+.todo-menu>button{min-height:44px;padding:0 20px;border-radius:10px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
 .todo-menu>.todo-more{width:44px;padding:0;font-size:20px;line-height:1}
 .todo-pop{position:absolute;top:calc(100% + 6px);right:0;z-index:8;display:grid;width:min(310px,calc(100vw - 32px));padding:6px;border:1px solid var(--line-strong);border-radius:16px;background:var(--surface);box-shadow:0 14px 40px var(--scrim)}
 .todo-pop[hidden]{display:none}
@@ -1020,7 +1020,7 @@ a.todo-row:hover{background:var(--surface-2)}
 .todo-text small{display:block;color:var(--muted);font-size:14px;line-height:1.4}
 .todo-text .todo-why{color:var(--danger)}
 .todo-check .todo-text .todo-why{color:var(--warning)}
-.todo-action{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);font-size:14px;font-weight:600;white-space:nowrap}
+.todo-action{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);font-size:14px;font-weight:600;white-space:nowrap}
 a.todo-row:hover .todo-action{border-color:var(--ink)}
 .todo-need .todo-action{border-color:var(--primary);background:var(--primary);color:var(--on-primary)}
 .todo-go{padding:0 6px;color:var(--muted);font-size:22px}
@@ -1031,7 +1031,7 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
 /* Over the page and the assistant's button (45), under the open assistant (50). */
 .doc-drawer-layer{position:fixed;inset:0;z-index:48}
 .doc-drawer-scrim{position:absolute;inset:0;background:var(--scrim)}
-.doc-drawer{position:absolute;top:0;right:0;bottom:0;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:16px;width:min(980px,94vw);overflow-y:auto;overscroll-behavior:contain;padding:0 24px 88px;background:var(--surface);box-shadow:-20px 0 50px var(--scrim)}
+.doc-drawer{position:absolute;top:0;right:0;bottom:0;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:16px;width:min(980px,94vw);overflow-y:auto;overscroll-behavior:contain;padding:0 24px 88px;background:var(--surface);box-shadow:-18px 0 48px var(--shadow)}
 .doc-drawer:focus{outline:none}
 .doc-drawer>*{min-width:0}
 .doc-drawer>.admin-section{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
@@ -1091,6 +1091,7 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
   .doc-side .doc-form{grid-template-columns:minmax(0,1fr)}
   /* Phones show only the first page of a PDF in a frame, or nothing: there the file is opened by the button. */
   .doc-sheet iframe{display:none}
+  .todo-menus{position:relative;width:100%}.todo-menu{position:static}.todo-pop{right:auto;left:0;width:100%;box-sizing:border-box}
   .todo-row{grid-template-columns:28px minmax(0,1fr) auto;gap:10px;padding:11px 12px}
   .todo-need .todo-action,.todo-check .todo-action,.todo-new .todo-action{grid-column:2/-1;justify-self:start}
   .review-submit,.review-submit button{width:100%}
