@@ -323,6 +323,27 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await submit(buttonForm('Утвердить'),'Утвердить');
     await go(`/sales/${sale}?tab=main`);await submit(buttonForm('Подтвердить заказ'),'Подтвердить заказ');
     checkpoint('reserved',{stock:{piece:147},reserved:70,movements:3,receipts:2});
+    // The same list in the other sections (22.12.2026): a file added in place, its term, the order's own file.
+    const pdf=name=>({name,mimeType:'application/pdf',buffer:Buffer.from(`%PDF-1.4\n% ${name}\n%%EOF\n`)});
+    await go(`/products/${refs.a}?tab=documents`);await page.getByRole('link',{name:'+ Добавить',exact:true}).click();
+    await page.locator('.doc-drawer input[type="file"]').setInputFiles(pdf('Synthetic certificate.pdf'));
+    await page.locator('.doc-drawer').getByRole('button',{name:'Загрузить отмеченные (1)',exact:true}).click();
+    await page.locator('.doc-drawer .bulk-done').waitFor();
+    const certificate=q(`select to_jsonb(document_id) from public.document_links where entity_type='product' and entity_id='${refs.a}' and removed_at is null;`);
+    await go(`/documents/${certificate}`);await page.locator('.document-page .doc-card-edit>summary').click();
+    f=page.locator('.document-page form').filter({has:page.locator('[name="valid_until"]')});await fill(f,{valid_until:'2020-01-31'});await submit(f,'Сохранить');
+    await go(`/products/${refs.a}?tab=documents`);const late=page.locator(`a.todo-need[data-document="${certificate}"]`);await late.waitFor();
+    assert.match(await late.innerText(),/Обновить/);await page.screenshot({path:join(output,'product-documents-1440.png'),fullPage:true});
+    await go('/documents?view=attention');await page.locator('details.journal-shelf[open]').filter({hasText:'Товары'}).locator('a.todo-row').first().waitFor();
+    await go(`/sales/${sale}?tab=documents`);await page.getByRole('link',{name:'+ Добавить',exact:true}).click();
+    f=page.locator('.doc-drawer form').filter({has:page.locator('[name="document_type_id"]')});await f.locator('input[type="file"]').setInputFiles(pdf('Synthetic waybill.pdf'));
+    await f.locator('[name="document_number"]').fill('W-1');await submit(f,'Прикрепить к заказу');
+    assert.equal(await page.locator('.doc-drawer').count(),0,'the form closes once the file is attached');
+    await page.getByRole('button',{name:/^✓ Готово/}).click();await page.locator('.todo-row').filter({hasText:'W-1'}).waitFor();
+    for(const [width,name] of [[1440,'sale-documents-1440'],[390,'sale-documents-390']]){await page.setViewportSize({width,height:900});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`no sideways scroll at ${width}`);await page.screenshot({path:join(output,`${name}.png`),fullPage:true});}
+    await page.setViewportSize({width:1440,height:1000});evidence.documentsEverywhere=true;
+    step('documents of a product and an order: added in place, an expired one is to do, the letter and the file in one list');
     await go('/inventory/movements');await page.locator('details.create-disclosure > summary').click();
     f=buttonForm('Создать черновик');
     await fill(f,{operation_type:'transfer',from_warehouse_id:refs.warehouse,to_warehouse_id:refs.warehouse2,
