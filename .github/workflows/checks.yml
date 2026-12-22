@@ -1,5 +1,6 @@
-# Проверки PR (включая Draft) и итогового main без второго push-прогона рабочей ветки.
-# Все семь заданий обязательны по политике проекта и запускаются без фильтров путей.
+# Draft PR и main: быстрые app, database, audit, ocr. PR, готовый к вливанию (не Draft): все семь заданий.
+# Draft на GitHub влить нельзя, поэтому тяжёлые задания нельзя обойти. Все семь обязательны перед вливанием;
+# фильтров путей нет. Полный набор на любой ветке — ручной запуск (Actions → checks → Run workflow).
 # Supabase/PostgreSQL/Storage — одноразовые локальные стенды. Drive/OCR в браузерном
 # пилоте подменены синтетическими HTTP-границами; рабочих секретов и deployments нет.
 # Имена app, database, audit, ocr, pilot-docker, historical-readiness, recovery-drill
@@ -15,6 +16,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: снятие Draft запускает полный набор на том же коммите.
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 # Код Pull Request исполняется только в контексте pull_request с правами на чтение.
 # pull_request_target не используется: он дал бы коду из форка доступ к секретам репозитория.
@@ -23,7 +27,7 @@ permissions:
 
 # Новый коммит в ту же ветку или в тот же Pull Request отменяет устаревший прогон.
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
+  group: checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -120,6 +124,8 @@ jobs:
 
   pilot-docker:
     name: pilot-docker
+    # Тяжёлое задание: только для PR, готового к вливанию, и при ручном запуске. См. docs/ci.md.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -226,6 +232,8 @@ jobs:
 
   historical-readiness:
     name: historical-readiness
+    # Тяжёлое задание: только для PR, готового к вливанию, и при ручном запуске. См. docs/ci.md.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -312,6 +320,8 @@ jobs:
 
   recovery-drill:
     name: recovery-drill
+    # Тяжёлое задание: только для PR, готового к вливанию, и при ручном запуске. См. docs/ci.md.
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
