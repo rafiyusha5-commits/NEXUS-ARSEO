@@ -26,7 +26,7 @@ end $$;
 
 -- Every operation permission, including preview-only data permissions, honors personal denial.
 do $$declare permission text;begin
- foreach permission in array array['agent.use','sales.view','sales.manage','inventory.move','inventory.view','products.view','warehouses.view','customers.view'] loop
+ foreach permission in array array['agent.use','sales.view','sales.fulfill','inventory.move','inventory.view','products.view','warehouses.view','customers.view'] loop
   insert into public.user_permission_overrides(user_id,permission_id,effect,reason,granted_by)
    select 'ef000000-0000-4000-8000-000000000001',id,'deny','Synthetic deny','ef000000-0000-4000-8000-000000000001' from public.permissions where code=permission;
   perform pg_temp.ao_order_fails('ASSISTANT_OPERATION_DENIED');

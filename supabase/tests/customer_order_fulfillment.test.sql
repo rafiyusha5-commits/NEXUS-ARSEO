@@ -25,7 +25,7 @@ select pg_temp.ff_fails('Недостаточно прав');
 rollback to permission_check;
 savepoint sales_permission;
 insert into public.user_permission_overrides(user_id,permission_id,effect,reason,granted_by)
-select 'ef000000-0000-4000-8000-000000000001',id,'deny','Synthetic deny','ef000000-0000-4000-8000-000000000001' from public.permissions where code='sales.manage';
+select 'ef000000-0000-4000-8000-000000000001',id,'deny','Synthetic deny','ef000000-0000-4000-8000-000000000001' from public.permissions where code='sales.fulfill';
 set local role authenticated;
 select pg_temp.ff_fails('Недостаточно прав');
 rollback to sales_permission;
