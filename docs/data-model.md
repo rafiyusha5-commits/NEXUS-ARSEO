@@ -980,6 +980,7 @@ Append-only.
 | source | text | да | `official`, `bank` |
 | source_name | text | нет | название банка или источника |
 | rate_date | date | да | |
+| created_by | uuid | нет | FK → profiles; пусто у ежедневной загрузки курсов Нацбанка |
 
 - **Уникальные ограничения**: (base_currency_id, quote_currency_id, source, rate_date)
 - **audit_log**: create
