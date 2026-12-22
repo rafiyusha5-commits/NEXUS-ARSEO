@@ -20,3 +20,14 @@ export function LegacyDocumentAnchors({ tabHref, readings }: { tabHref: string; 
   }, [tabHref]);
   return null;
 }
+
+/** «/documents#register» — the upload form of the journal before 22.12.2026. */
+export function RegisterAnchor({ href }: { href: string }) {
+  const router = useRouter();
+  useEffect(() => {
+    if (/^#register(-one)?$/.test(window.location.hash)) router.replace(href, { scroll: false });
+    // Once per visit, as above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}

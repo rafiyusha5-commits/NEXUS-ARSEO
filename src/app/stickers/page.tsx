@@ -37,7 +37,7 @@ export default async function StickersPage({searchParams}:{searchParams:Promise<
     <WorkflowHelp section="stickers"/>
   {notice.error&&<div className="login-error admin-message">{notice.error}</div>}{notice.success&&<div className="login-success admin-message">{notice.success}</div>}
   {error&&<div className="setup-notice">Не удалось загрузить данные раздела. Обновите страницу. Если ошибка повторится, сообщите администратору название раздела.</div>}
-  <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Версионный макет</p><h2>Новый шаблон стикера</h2></div><Link className="secondary compact" href="/documents">Загрузить файл в Документы</Link></div>
+  <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Версионный макет</p><h2>Новый шаблон стикера</h2></div><Link className="secondary compact" href="/documents?panel=upload">Загрузить файл в Документы</Link></div>
    <p className="form-help">Можно задать общий макет товара или отдельный макет для конкретного покупателя. Печать всегда сохраняет снимок утверждённой версии и данных.</p>
    <form action={createStickerTemplate} className="reference-form"><label>Название<input name="name" required placeholder="Dumle 120 г · KZ"/></label>
     <label>Товар<select name="product_id" defaultValue=""><option value="">Для группы / клиента</option>{products?.filter(p=>p.requires_sticker).map(p=><option value={p.id} key={p.id}>{p.internal_sku} · {productName(p)}</option>)}</select></label>
