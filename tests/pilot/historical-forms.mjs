@@ -230,6 +230,25 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
         evidence.missingSecondCmrDetected=true;
       }
     }
+    // The common journal (22.12.2026): a shelf of shipments, a search, the card with the sheet and ✎.
+    await go('/documents');const shelf=page.locator('details.journal-shelf').filter({hasText:'Поставки'}).first();
+    if(await shelf.getAttribute('open')===null)await shelf.locator('summary').click();
+    const number=q(`select to_jsonb(shipment_number) from public.shipments where id='${shipment}';`);
+    await shelf.locator('a.todo-row').filter({hasText:number}).waitFor();
+    await page.screenshot({path:join(output,'documents-journal-1440.png'),fullPage:true});
+    await page.locator('.journal-find [name="q"]').fill('CMR');await page.getByRole('button',{name:'Найти',exact:true}).click();
+    await page.waitForURL(url=>url.searchParams.get('q')==='CMR');await page.waitForLoadState('networkidle');
+    assert.equal(await page.locator('.todo-list a.todo-row').count(),2,'both CMRs and nothing else');
+    await page.setViewportSize({width:390,height:844});await page.screenshot({path:join(output,'documents-search-390.png'),fullPage:true});await page.setViewportSize({width:1440,height:1000});
+    await go('/documents?panel=upload');await page.locator('.doc-drawer').getByText('К чему относится').waitFor();await page.keyboard.press('Escape');
+    await page.locator('.doc-drawer').waitFor({state:'detached'});assert.equal(new URL(page.url()).search,'');
+    const card=documents[fixtures.files.find(x=>x.key==='invoice').id],named=()=>q(`select to_jsonb(title) from public.documents where id='${card}';`),title=named();
+    await go(`/documents/${card}`);await page.locator('.document-page .doc-sheet').waitFor();
+    await page.screenshot({path:join(output,'document-card-1440.png'),fullPage:true});
+    await page.locator('.document-page .doc-card-edit>summary').click();
+    f=page.locator('.document-page form').filter({has:page.locator('[name="title"]')});await fill(f,{title:`${title} (проверка)`});await submit(f,'Сохранить');
+    assert.equal(named(),`${title} (проверка)`);evidence.documentsJournal=true;
+    step('documents journal: shelves, search, adding, card with the sheet and editing in place');
     await go(`/shipments/${shipment}/report`);
     assert.doesNotMatch(await page.locator('body').innerText(),/CMR[^\n]*автомобиль №[12]/i);
     evidence.bothCmrsPresent=true;step('missing second CMR detected and resolved by document link form');

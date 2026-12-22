@@ -435,7 +435,7 @@ input,select,textarea{border-radius:var(--radius-control)}
 .document-review-preview a { color: var(--document-link); }
 
 a:is([href^="/documents/"], [href^="/portal/documents/"]) {
-  &:not(:where(.doc-row, .reference-row)),
+  &:not(:where(.doc-row, .reference-row, .todo-row)),
   & > div:first-child > strong {
     color: var(--document-link);
     text-decoration: none;
