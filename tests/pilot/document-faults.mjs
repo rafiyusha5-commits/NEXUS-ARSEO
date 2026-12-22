@@ -97,7 +97,8 @@ export async function runDocumentFaults({chromium,base,email,password,refs,sql,o
     const s=sources()[0];await docs(p,`&doc=${s.document_id}`);
     const f=p.locator('.doc-drawer form').filter({has:p.getByRole('button',{name:'Всё верно',exact:true})});
     const line=f.locator('.review-field').filter({has:p.locator('[name="field_order_number"]')});
-    const missing=f.locator('details').filter({has:line});if(await missing.count())await missing.locator('summary').click();
+    // `has` looks inside the outer element, so it takes the field itself, not a locator that starts at the drawer.
+    const missing=f.locator('details.docs-collapse').filter({has:p.locator('[name="field_order_number"]')});if(await missing.count())await missing.locator('summary').click();
     await line.getByRole('button').click();await f.locator('input[name="field_order_number"]:not([type="hidden"])').fill('MANUAL-FAULT-REVIEW');
     const apply=f.locator('[name="apply_to_shipment"]');if(await apply.count())await apply.uncheck();await submit(p,f,'Всё верно');
     assert.equal(sources()[0].status,'confirmed');
