@@ -29,7 +29,9 @@ export function defaultQuantityTarget(sourceKind: string) {
 }
 
 const UNIT_PATTERNS: Array<[string, RegExp]> = [
-  ["piece", /^(шт|штук|штука|штуки|ед|единица|pcs?|pieces?|units?|ea)\.?$/iu],
+  // Pieces as European suppliers write them: Polish sztuka/szt, Finnish kpl (kappale), German Stück/Stk, Swedish st (styck),
+  // Italian pz/pezzi, UN/ECE PCE.
+  ["piece", /^(шт|штук|штука|штуки|ед|единица|pcs?|pce|pieces?|units?|ea|szt|sztuka|sztuki|sztuk|kpl|kappale(tta)?|stk|stück|stueck|st|styck|pz|pezzi)\.?$/iu],
   ["box", /^(кор|короб|коробка|коробок|коробки|упак|упаковка|box(es)?|cartons?|ctn|cs|case)\.?$/iu],
   ["layer", /^(слой|слоя|слоёв|layers?)\.?$/iu],
   ["pallet", /^(пал|паллета|паллеты|паллет|поддон|поддона|поддонов|pallets?|plt)\.?$/iu],

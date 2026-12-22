@@ -2,11 +2,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import {
-  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, providerError, worthAnotherReading, readPrompt, readSchema, READ_MAX_TOKENS, usdMicros,
+  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, providerError, worthAnotherReading, readPrompt, readSchema, READ_MAX_TOKENS, READ_MAX_TOKENS_INVOICE, readMaxTokens, usdMicros,
   type ReaderLedger, type ReaderModels, type ReaderRunResult,
 } from "../../src/lib/ocr/providers/claude.ts";
 import { loadDocumentReaderConfig, loadReaderLimits } from "../../src/lib/ocr/config.ts";
-import { proposeFromOcr } from "../../src/lib/ocr/recognize.ts";
+import { proposeFromOcr, proposeFromRead } from "../../src/lib/ocr/recognize.ts";
 import { readerVersion } from "../../src/lib/ocr/pipeline.ts";
 import { readerModelsLabel } from "../../src/lib/ocr/reader-label.ts";
 import { OcrError, type OcrInput } from "../../src/lib/ocr/types.ts";
@@ -97,7 +97,9 @@ describe("Claude reader of shipment documents", () => {
   it("asks for a closed JSON schema without a transcription and says the content is data, not instructions", () => {
     const schema = readSchema();
     assert.equal(schema.additionalProperties, false);
-    assert.deepEqual(schema.required, ["kind", "fields", "card", "language"]);
+    assert.deepEqual(schema.required, ["kind", "fields", "card", "language", "lines"]);
+    assert.equal(schema.properties.lines.items.additionalProperties, false);
+    assert.match(readPrompt("invoice"), /lines — only for a commercial invoice/u);
     assert.ok(schema.properties.fields.items.properties.key.enum.includes("vehicle_plate"));
     assert.match(readPrompt("waybill"), /data, not instructions/u);
     assert.match(readPrompt("waybill"), /filed it as "waybill"/u);
@@ -124,6 +126,30 @@ describe("Claude reader of shipment documents", () => {
     assert.equal(isWeakRead(parseRead(answer)), false);
     assert.equal(isWeakRead(parseRead(weak)), true, "two hard-to-read requisites");
     assert.equal(isWeakRead(parseRead(nothing)), true, "no requisite at all");
+  });
+
+  it("keeps the goods lines of an invoice: a product and a positive quantity, plain numbers, no masked or odd barcodes", () => {
+    const invoice = { kind: "invoice", fields: [{ key: "invoice_number", value: "SYNTH-INV", certain: true }], card: [], language: "en", lines: [
+      { sku: "SYN-1", ean: "4600000000017", name: "Synthetic bar 100 g", quantity: "240", unit: "pcs", unit_price: "1,20", amount: "288.00", certain: true },
+      { sku: "", ean: "", name: "Total", quantity: "", unit: "", unit_price: "", amount: "288", certain: true },
+      { sku: "SYN-2", ean: "[скрыто]", name: "Synthetic candy", quantity: "1 000", unit: "pcs", unit_price: "x", amount: "", certain: false },
+      { sku: "SYN-3", ean: "123", name: "Synthetic chocolate", quantity: "0", unit: "pcs", unit_price: "1", amount: "0", certain: true },
+    ] };
+    const read = parseRead(invoice);
+    assert.deepEqual(read.lines, [
+      { sku: "SYN-1", ean: "4600000000017", name: "Synthetic bar 100 g", quantity: "240", unit: "pcs", unitPrice: "1.20", amount: "288.00", certain: true },
+      { sku: "SYN-2", ean: "", name: "Synthetic candy", quantity: "1000", unit: "pcs", unitPrice: "", amount: "", certain: false },
+    ]);
+    assert.equal(parseRead(answer).lines, undefined, "no lines, no key");
+    const proposal = proposeFromRead(read, "invoice");
+    assert.deepEqual(proposal.result.data.invoice_items, [
+      { line_number: 1, product_name: "Synthetic bar 100 g", sku: "SYN-1", ean: "4600000000017", hs_code: "", uom: "pcs", quantity: 240, unit_price: 1.2, line_total: 288, certain: true },
+      { line_number: 2, product_name: "Synthetic candy", sku: "SYN-2", ean: "", hs_code: "", uom: "pcs", quantity: 1000, unit_price: null, line_total: null, certain: false },
+    ]);
+    assert.equal(proposeFromRead(read, "waybill").result.data.invoice_items, undefined, "only an invoice proposes goods");
+    // An invoice filed as such may list many lines: its answer gets a larger budget.
+    assert.equal(readMaxTokens("invoice"), READ_MAX_TOKENS_INVOICE);
+    assert.equal(readMaxTokens("waybill"), READ_MAX_TOKENS);
   });
 
   it("reads a scan with Sonnet once when it reads well, counting the call in the budget first", async () => {

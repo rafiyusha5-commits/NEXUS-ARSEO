@@ -34,7 +34,7 @@ export default async function PortalDocumentPage({ params, searchParams }: { par
       <section className="shipment-summary-grid">
         <article className="summary-card"><p>Номер</p><strong>{document.document_number || "—"}</strong></article>
         <article className="summary-card"><p>Дата документа</p><strong>{formatDate(document.document_date)}</strong></article>
-        <article className="summary-card"><p>Статус</p><strong>{document.status === "approved" ? "Утверждён" : "Доступен"}</strong></article>
+        <article className="summary-card"><p>Статус</p><strong>Доступен</strong></article>
         <article className="summary-card"><p>Открыт</p><strong>{formatDateTime(document.created_at)}</strong></article>
       </section>
       <section className="panel admin-section">

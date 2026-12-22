@@ -50,11 +50,12 @@ export type ShipmentContext = {
 
 // A requirement applies when it is active, targets shipments and every filter it sets
 // (shipment type, process template, route) matches the shipment. Empty filters match all.
-export function applicableRequirements<T extends DocumentRequirement>(requirements: T[], shipment: ShipmentContext) {
+// `withVehicles` also keeps the rules that ask for a document per vehicle (applies_to = 'shipment_transport').
+export function applicableRequirements<T extends DocumentRequirement>(requirements: T[], shipment: ShipmentContext, { withVehicles = false } = {}) {
   return requirements.filter(
     (requirement) =>
       requirement.is_active &&
-      requirement.applies_to === "shipment" &&
+      (requirement.applies_to === "shipment" || (withVehicles && requirement.applies_to === "shipment_transport")) &&
       (requirement.shipment_type === null || requirement.shipment_type === shipment.type) &&
       (requirement.process_template_id === null || requirement.process_template_id === shipment.process_template_id) &&
       (requirement.route_id === null || requirement.route_id === shipment.route_id),

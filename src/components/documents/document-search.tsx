@@ -8,8 +8,14 @@ import { matchesSearch } from "@/lib/documents/search";
 let query = "";
 const listeners = new Set<() => void>();
 export function setDocumentSearch(value: string) {
+  const started = !query && Boolean(value);
   query = value;
   for (const listener of listeners) listener();
+  // On the compact tab the list is a folded block: the first letter typed opens it and brings it under the box.
+  if (started && typeof document !== "undefined") {
+    const list = document.querySelector<HTMLDetailsElement>('details[data-fold="shipdocs.list"]');
+    if (list) { list.open = true; list.scrollIntoView({ block: "nearest" }); }
+  }
 }
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -24,7 +30,7 @@ export function DocumentSearchBox() {
   const value = useDocumentSearch();
   return <div className="doc-tab-search" role="search">
     <label>Поиск документа<input type="search" value={value} onChange={event => setDocumentSearch(event.target.value)}
-      placeholder="Название, номер или тип: «CMR», «инвойс 12», «сертификат»"/></label>
+      placeholder="Название, номер или вид: «CMR», «инвойс 12», «ДС»"/></label>
     {value && <button className="ghost compact" type="button" onClick={() => setDocumentSearch("")}>Сбросить</button>}
   </div>;
 }

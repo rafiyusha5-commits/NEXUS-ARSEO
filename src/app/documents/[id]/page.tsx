@@ -1,6 +1,7 @@
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
 import { DocumentActions } from "@/components/documents/document-actions";
+import { RequisitesVersionRow } from "@/components/documents/requisites-version-row";
 import { loadDocumentActions } from "@/lib/documents/load-actions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,7 +11,6 @@ import { DOCUMENT_FILE_ACCEPT, DOCUMENT_FILE_TYPES_LABEL, MAX_DOCUMENT_FILE_SIZE
 import { documentStatusLabel, formatDate, formatDateTime, languageLabel, linkEntityLabel, linkRoleLabel } from "@/lib/documents/labels.ts";
 import { loadLinkOptions, resolveLinkTargets } from "@/lib/documents/link-objects.ts";
 import { documentExpiry, isUuid, todayIso } from "@/lib/documents/rules.ts";
-import { canSubmitDocumentForReview } from "@/lib/documents/review-rules.ts";
 import { loadDocumentPermissions } from "@/lib/documents/supabase-gateway.ts";
 import { selectAll } from "@/lib/supabase/select-all";
 import { autofillFieldNames } from "@/lib/documents/autofill";
@@ -19,9 +19,7 @@ import {
   addDocumentVersionAction,
   archiveDocumentAction,
   clearDocumentAutofillAction,
-  decideDocumentReviewAction,
   removeDocumentLinkAction,
-  submitDocumentForReviewAction,
   setDocumentExternalAccessAction,
   updateDocumentAction,
 } from "../actions";
@@ -34,7 +32,7 @@ export default async function DocumentPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; success?: string }>;
+  searchParams: Promise<{ error?: string; success?: string; edit?: string }>;
 }) {
   const { id } = await params;
   const notices = await searchParams;
@@ -44,7 +42,7 @@ export default async function DocumentPage({
   const permissions = await loadDocumentPermissions(supabase);
   if (!permissions.view) notFound();
 
-  const [{ data: document }, { data: versions }, { data: links }, { data: types }, { data: currencies }, { data: approvals, error: approvalsError }, { data: customers }] = await Promise.all([
+  const [{ data: document }, { data: versions }, { data: links }, { data: types }, { data: currencies }, { data: customers }] = await Promise.all([
     supabase
       .from("documents")
       .select(
@@ -69,12 +67,6 @@ export default async function DocumentPage({
       .order("created_at"),
     supabase.from("document_types").select("id, name_ru, is_active").order("sort_order"),
     supabase.from("currencies").select("id, code").eq("is_active", true).order("code"),
-    supabase
-      .from("approvals")
-      .select("id, status, entity_version, request_comment, comment, requested_at, decided_at, requester:profiles!approvals_requested_by_fkey(full_name), approver:profiles!approvals_approver_user_id_fkey(full_name)")
-      .eq("entity_type", "document")
-      .eq("entity_id", id)
-      .order("requested_at", { ascending: false }),
     selectAll((from,to)=>supabase.from("counterparties").select("id,legal_name").contains("roles", ["customer"]).eq("status", "active").order("legal_name").order("id").range(from,to)),
   ]);
 
@@ -105,15 +97,33 @@ export default async function DocumentPage({
   const linkOptions = canEdit ? await loadLinkOptions(supabase) : [];
   const documentActions = await loadDocumentActions(supabase, [doc.id]);
   const currentVersion = (versions ?? []).find((version) => version.is_current);
-  const reviewHistory = (approvals ?? []) as unknown as {
-    id: string; status: string; entity_version: number | null; request_comment: string | null; comment: string | null;
-    requested_at: string; decided_at: string | null; requester: Named; approver: Named;
-  }[];
-  const pendingReview = reviewHistory.find((item) => item.status === "pending");
-  const reviewMigrationMissing = Boolean(approvalsError);
   const safeExternalTypes = new Set(["cmr", "ttn", "packing_list", "snt", "waybill", "certificate", "guarantee_letter"]);
   const generations = doc.generations ?? [];
   const canOfferExternalShare = doc.source === "external_upload" || (safeExternalTypes.has(type?.code ?? "") && generations.length > 0 && generations.every((generation) => !generation.contains_prices));
+
+  const requisitesForm = canEdit ? (
+    <form action={updateDocumentAction} className="doc-form">
+      <input type="hidden" name="document_id" value={doc.id} />
+      <label>Тип документа<select name="document_type_id" defaultValue={doc.document_type_id} required>
+        {(types ?? []).filter((item) => item.is_active || item.id === doc.document_type_id).map((item) => <option value={item.id} key={item.id}>{item.name_ru}</option>)}
+      </select></label>
+      <label className="doc-form-wide">Название<input name="title" required maxLength={300} defaultValue={doc.title} /></label>
+      <label>Номер<input name="document_number" maxLength={120} defaultValue={doc.document_number ?? ""} /></label>
+      <label>Дата документа<input name="document_date" type="date" defaultValue={doc.document_date ?? ""} /></label>
+      <label>Срок действия<input name="valid_until" type="date" defaultValue={doc.valid_until ?? ""} /></label>
+      <label>Язык<select name="language" defaultValue={doc.language ?? ""}>
+        <option value="">Не указан</option>
+        {Object.entries(languageLabel).map(([code, label]) => <option value={code} key={code}>{label}</option>)}
+      </select></label>
+      <label>Сумма<input name="amount" inputMode="decimal" defaultValue={doc.amount ?? ""} /></label>
+      <label>Валюта<select name="currency_id" defaultValue={currency?.id ?? ""}>
+        <option value="">—</option>
+        {(currencies ?? []).map((item) => <option value={item.id} key={item.id}>{item.code}</option>)}
+      </select></label>
+      <label className="doc-form-full">Описание<textarea name="description" maxLength={4000} rows={2} defaultValue={doc.description ?? ""} /></label>
+      <PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Сохранить</PendingSubmitButton>
+    </form>
+  ) : null;
 
   return (
     <main className="app-shell">
@@ -127,7 +137,7 @@ export default async function DocumentPage({
           <div className="topbar-actions">
             {archived
               ? <span className="doc-badge doc-archive-badge">В архиве</span>
-              : <span className={`doc-badge doc-status-${doc.status}`}>{documentStatusLabel[doc.status] ?? doc.status}</span>}
+              : doc.status === "rejected" ? <span className="doc-badge doc-status-rejected">{documentStatusLabel.rejected}</span> : null}
             <Link className="ghost button-link" href="/documents">К реестру</Link>
           </div>
         </header>
@@ -147,7 +157,7 @@ export default async function DocumentPage({
 
         {autofilled.length > 0 && !archived && (
           <div className="setup-notice doc-autofill-notice">
-            <span><strong>Заполнено по тексту документа — проверьте:</strong> {autofilled.join(", ")}. Сверьте с оригиналом; неверное исправьте в «Изменить данные документа».</span>
+            <span><strong>Заполнено по тексту документа — проверьте:</strong> {autofilled.join(", ")}. Сверьте с оригиналом; неверное исправьте по ✎ у актуальной версии файла.</span>
             {permissions.update && <form action={clearDocumentAutofillAction}><input type="hidden" name="document_id" value={doc.id} /><PendingSubmitButton className="secondary" type="submit" pendingText="Сохраняем…">Проверено</PendingSubmitButton></form>}
           </div>
         )}
@@ -173,58 +183,6 @@ export default async function DocumentPage({
             <p className="form-help">Опубликовать можно только связанную с выбранным клиентом текущую версию безопасного документа без цен. Изменение записывается в журнал действий.</p>
           </section>
         )}
-
-        <section className="panel admin-section">
-          <div className="panel-heading">
-            <div><p className="eyebrow">Контроль документа</p><h2>Проверка и согласование</h2></div>
-            <span className={`doc-badge doc-status-${doc.status}`}>{documentStatusLabel[doc.status] ?? doc.status}</span>
-          </div>
-
-          {reviewMigrationMissing && (
-            <div className="setup-notice">Для согласования документов примените миграцию <strong>202609271600_document_approvals.sql</strong> в Supabase.</div>
-          )}
-
-          {!reviewMigrationMissing && canSubmitDocumentForReview(doc.status, archived) && permissions.update && (
-            <form action={submitDocumentForReviewAction} className="doc-subform">
-              <input type="hidden" name="document_id" value={doc.id} />
-              <label>Комментарий для согласующего<input name="comment" maxLength={1000} placeholder="Что нужно проверить" /></label>
-              <PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Отправить на согласование</PendingSubmitButton>
-            </form>
-          )}
-
-          {!reviewMigrationMissing && doc.status === "under_review" && pendingReview && permissions.approve && (
-            <div className="doc-review-actions">
-              <form action={decideDocumentReviewAction} className="doc-subform">
-                <input type="hidden" name="document_id" value={doc.id} />
-                <input type="hidden" name="approval_id" value={pendingReview.id} />
-                <input type="hidden" name="decision" value="approved" />
-                <label>Комментарий к решению<input name="comment" maxLength={1000} placeholder="Необязательно" /></label>
-                <PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Утвердить</PendingSubmitButton>
-              </form>
-              <form action={decideDocumentReviewAction} className="doc-subform">
-                <input type="hidden" name="document_id" value={doc.id} />
-                <input type="hidden" name="approval_id" value={pendingReview.id} />
-                <input type="hidden" name="decision" value="rejected" />
-                <label>Причина отклонения<input name="comment" required minLength={3} maxLength={1000} placeholder="Что нужно исправить" /></label>
-                <PendingSubmitButton pendingText="Выполняем…" className="ghost danger-text" type="submit">Отклонить</PendingSubmitButton>
-              </form>
-            </div>
-          )}
-
-          {!reviewMigrationMissing && <div className="compact-list">
-            {reviewHistory.map((review) => (
-              <div className="doc-link-row" key={review.id}>
-                <div>
-                  <span className="doc-type">Версия {review.entity_version ?? "—"} · {review.status === "pending" ? "Ожидает решения" : review.status === "approved" ? "Утверждён" : review.status === "rejected" ? "Отклонён" : "Отменён"}</span>
-                  <strong>{one(review.requester)?.full_name ?? "—"} · {formatDateTime(review.requested_at)}</strong>
-                  {review.request_comment && <small>Запрос: {review.request_comment}</small>}
-                  {review.decided_at && <small>Решение: {one(review.approver)?.full_name ?? "—"} · {formatDateTime(review.decided_at)}{review.comment ? ` · ${review.comment}` : ""}</small>}
-                </div>
-              </div>
-            ))}
-            {!reviewHistory.length && <div className="empty-state">Документ ещё не отправлялся на согласование.</div>}
-          </div>}
-        </section>
 
         <section className="shipment-detail-grid">
           <section className="panel admin-section">
@@ -296,47 +254,26 @@ export default async function DocumentPage({
         <section className="panel admin-section">
           <div className="panel-heading"><div><p className="eyebrow">История</p><h2>Версии файла</h2></div><span className="page-count">{versions?.length ?? 0}</span></div>
           <div className="doc-version-list">
-            {(versions ?? []).map((version) => (
-              <div className={`doc-version-row${version.is_current ? " is-current" : ""}`} key={version.id}>
+            {(versions ?? []).map((version) => {
+              const cells = <>
                 <span className="stage-number">v{version.version_number}</span>
                 <div><strong>{version.original_filename}</strong><small>{formatFileSize(version.file_size_bytes)} · {version.comment || "Без комментария"}</small></div>
                 <div><strong>{one(version.uploader as Named)?.full_name ?? "—"}</strong><small>{formatDateTime(version.uploaded_at)}</small></div>
-                <div className="doc-version-actions">
-                  {version.is_current && <span className="doc-badge doc-status-approved">Актуальная</span>}
-                  <a className="ghost button-link compact" href={`/documents/${doc.id}/download?version=${version.id}`}>Скачать оригинал</a>
-                </div>
-              </div>
-            ))}
+              </>;
+              const actions = <>
+                {version.is_current && <span className="doc-badge doc-status-approved">Актуальная</span>}
+                <a className="ghost button-link compact" href={`/documents/${doc.id}/download?version=${version.id}`}>Скачать оригинал</a>
+              </>;
+              // The requisites open by the ✎ of the current version (owner request 21.12.2026). A save changes updated_at
+              // and remounts the row closed; a refused save comes back with edit=requisites and opens it again.
+              if (version.is_current && requisitesForm) {
+                return <RequisitesVersionRow key={`${version.id}-${doc.updated_at}-${notices.edit === "requisites"}`} cells={cells} actions={actions}
+                  form={requisitesForm} defaultOpen={notices.edit === "requisites"} />;
+              }
+              return <div className={`doc-version-row${version.is_current ? " is-current" : ""}`} key={version.id}>{cells}<div className="doc-version-actions">{actions}</div></div>;
+            })}
           </div>
         </section>
-
-        {canEdit && (
-          <section className="panel admin-section">
-            <div className="panel-heading"><div><p className="eyebrow">Реквизиты</p><h2>Изменить данные документа</h2></div></div>
-            <form action={updateDocumentAction} className="doc-form">
-              <input type="hidden" name="document_id" value={doc.id} />
-              <label>Тип документа<select name="document_type_id" defaultValue={doc.document_type_id} required>
-                {(types ?? []).filter((item) => item.is_active || item.id === doc.document_type_id).map((item) => <option value={item.id} key={item.id}>{item.name_ru}</option>)}
-              </select></label>
-              <label className="doc-form-wide">Название<input name="title" required maxLength={300} defaultValue={doc.title} /></label>
-              <label>Номер<input name="document_number" maxLength={120} defaultValue={doc.document_number ?? ""} /></label>
-              <label>Статус<input value={documentStatusLabel[doc.status] ?? doc.status} readOnly /></label>
-              <label>Дата документа<input name="document_date" type="date" defaultValue={doc.document_date ?? ""} /></label>
-              <label>Срок действия<input name="valid_until" type="date" defaultValue={doc.valid_until ?? ""} /></label>
-              <label>Язык<select name="language" defaultValue={doc.language ?? ""}>
-                <option value="">Не указан</option>
-                {Object.entries(languageLabel).map(([code, label]) => <option value={code} key={code}>{label}</option>)}
-              </select></label>
-              <label>Сумма<input name="amount" inputMode="decimal" defaultValue={doc.amount ?? ""} /></label>
-              <label>Валюта<select name="currency_id" defaultValue={currency?.id ?? ""}>
-                <option value="">—</option>
-                {(currencies ?? []).map((item) => <option value={item.id} key={item.id}>{item.code}</option>)}
-              </select></label>
-              <label className="doc-form-full">Описание<textarea name="description" maxLength={4000} rows={2} defaultValue={doc.description ?? ""} /></label>
-              <PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Сохранить</PendingSubmitButton>
-            </form>
-          </section>
-        )}
 
         {permissions.archive && !archived && (
           <section className="panel admin-section doc-danger-zone">

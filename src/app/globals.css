@@ -232,7 +232,7 @@ h1,h2,p { margin:0; } h1 { font-size:34px; font-weight:700; line-height:1.1; let
 .doc-review-actions{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}.doc-review-actions .doc-subform{grid-template-columns:1fr auto;margin-top:0}
 .doc-current-file{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}.doc-current-file strong,.doc-current-file small{display:block}.doc-current-file strong{font-size:13px;word-break:break-all}.doc-current-file small{margin-top:4px;color:var(--muted);font-size:12px}.doc-description{margin-top:14px;color:var(--ink);font-size:12px;line-height:1.6;white-space:pre-wrap}
 .doc-link-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line-soft)}.doc-link-row strong,.doc-link-row small{display:block}.doc-link-row strong{font-size:12px}.doc-link-row a{color:inherit}.doc-link-row a.primary{color:var(--on-primary)}.doc-link-row small{margin-top:3px;color:var(--muted);font-size:11px}
-.doc-version-list{display:grid;margin-top:14px}.doc-version-row{display:grid;grid-template-columns:40px minmax(220px,1.5fr) minmax(160px,1fr) 210px;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line-soft)}.doc-version-row strong,.doc-version-row small{display:block}.doc-version-row strong{font-size:12px;word-break:break-all}.doc-version-row small{margin-top:3px;color:var(--muted);font-size:11px}.doc-version-row.is-current .stage-number{background:var(--success-soft)}.doc-version-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.doc-version-list{display:grid;margin-top:14px}.doc-version-row{display:grid;grid-template-columns:40px minmax(220px,1.5fr) minmax(160px,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line-soft)}.doc-version-row strong,.doc-version-row small{display:block}.doc-version-row strong{font-size:12px;word-break:break-all}.doc-version-row small{margin-top:3px;color:var(--muted);font-size:11px}.doc-version-row.is-current .stage-number{background:var(--success-soft)}.doc-version-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .doc-danger-zone{border-color:var(--danger-line)}.doc-archive-form{grid-template-columns:minmax(240px,1fr) auto}
 .doc-missing{margin-top:16px;padding:14px 16px;border:1px solid var(--warning-line);border-radius:12px;background:var(--warning-soft);color:var(--warning);font-size:12px}.doc-missing ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}.doc-missing li{display:flex;justify-content:space-between;gap:12px}.doc-missing a{color:var(--green);font-weight:800;text-decoration:none}
 .doc-shipment-list{display:grid;margin-top:12px}.doc-shipment-row{display:grid;grid-template-columns:minmax(220px,1.5fr) 100px auto auto minmax(120px,.7fr);gap:14px;align-items:center;padding:12px 6px;border-top:1px solid var(--line-soft);color:inherit;text-decoration:none;border-radius:9px}.doc-shipment-row:hover{background:var(--surface-2)}.doc-shipment-row strong,.doc-shipment-row small{display:block}.doc-shipment-row strong{font-size:12px}.doc-shipment-row small{margin-top:3px;color:var(--muted);font-size:11px}.doc-shipment-row .doc-badge{width:max-content}
@@ -609,7 +609,7 @@ a:is([download], [href^="/documents/"][href*="/download"], [href^="/portal/docum
 /* «Документы» tab (2026-11-23): what to do now, the document set by stage, documents by Drive folder. */
 .docs-overview{display:grid;gap:18px}
 .docs-todo{display:grid;gap:12px}
-.docs-todo h2,.docs-kit h2{margin:0;font-size:20px;font-weight:600}
+.docs-todo h2{margin:0;font-size:20px;font-weight:600}
 .docs-todo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
 .docs-todo-card{display:flex;flex-direction:column;gap:10px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .docs-todo-head{display:flex;align-items:baseline;gap:10px}
@@ -620,18 +620,6 @@ a:is([download], [href^="/documents/"][href*="/download"], [href^="/portal/docum
 .docs-todo-card.docs-tone-now b{color:var(--warning)}.docs-todo-card.docs-tone-wait b{color:var(--info)}.docs-todo-card.docs-tone-ok b{color:var(--success)}
 .docs-todo-card.docs-tone-error{border-color:var(--danger-line);background:var(--danger-soft)}.docs-todo-card.docs-tone-error b{color:var(--danger)}
 .docs-todo-none{margin:0;padding:14px 18px;border-radius:12px;background:var(--success-soft);color:var(--success);font-size:14px;font-weight:600}
-.docs-kit{display:grid;gap:14px}
-.docs-kit-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px}
-.docs-kit-head span{color:var(--muted);font-size:13px}
-.docs-kit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
-.docs-kit-group{display:grid;align-content:start;gap:8px}
-.docs-kit-stage{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-.docs-kit-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;font-size:14px}
-.docs-kit-item b{font-size:12px;font-weight:600;white-space:nowrap}
-.docs-kit-item.docs-tone-ok{background:var(--success-soft)}.docs-kit-item.docs-tone-ok b{color:var(--success)}
-.docs-kit-item.docs-tone-wait{background:var(--info-soft)}.docs-kit-item.docs-tone-wait b{color:var(--info)}
-.docs-kit-item.docs-tone-now{background:var(--warning-soft)}.docs-kit-item.docs-tone-now b{color:var(--danger)}
-.docs-kit-item.docs-tone-later,.docs-kit-item.docs-tone-optional{background:var(--surface-2)}.docs-kit-item.docs-tone-later b,.docs-kit-item.docs-tone-optional b{color:var(--muted)}
 .docs-agent h2{font-size:16px;font-weight:600;overflow-wrap:anywhere}
 .docs-agent-warning{border-color:var(--warning-line);background:var(--warning-soft)}.docs-agent-error{border-color:var(--danger-line);background:var(--danger-soft)}
 .docs-collapse{margin-top:8px}.docs-collapse>summary{padding:6px 0;color:var(--green);font-size:13px;font-weight:600;cursor:pointer;width:fit-content}
@@ -956,8 +944,158 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .drive-file-more{grid-column:2/-1;font-size:12px}.drive-file-more>summary{cursor:pointer;color:var(--muted)}
 .drive-batch-bar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 4px;margin-top:8px;background:var(--surface);border-top:1px solid var(--line-soft)}
 @media(max-width:900px){.doc-compact-row{grid-template-columns:36px 1fr auto}.doc-compact-actions{grid-column:2/-1}.drive-file-row{grid-template-columns:20px 1fr}.drive-file-row>label,.drive-file-actions,.drive-file-more{grid-column:2/-1}}
+/* Compact «Документы» tab (owner request 16.12.2026): a toolbar, one line «что сделать», then every block folded into
+   one line, one open at a time. A block's own panel sits flat inside its fold; its title is the fold's, not repeated. */
+.docs-tab-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.docs-tab-toolbar .doc-tab-search{flex:1 1 320px;margin:0}
+.docs-tab-toolbar form{margin:0}
+.docs-todo-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.docs-todo-line>strong{font-size:14px}
+.docs-todo-chip{display:inline-flex;align-items:center;min-height:34px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none}
+.docs-todo-chip.docs-tone-error{background:var(--danger-soft);color:var(--danger)}
+.docs-todo-chip.docs-tone-now{background:var(--warning-soft);color:var(--warning)}
+.docs-todo-chip.docs-tone-wait{background:var(--info-soft);color:var(--info)}
+.docs-todo-chip.docs-tone-ok{background:var(--success-soft);color:var(--success)}
+.docs-todo-line .docs-todo-none{color:var(--success);font-size:14px;font-weight:600}
+.fold-flat>.fold-body{padding:0}
+.fold-flat>.fold-body>.panel{margin:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+.fold-tab>.fold-body>.panel>.panel-heading:first-child>div:first-child{display:none}
+.fold-tab>.fold-body>.panel>.panel-heading:first-child:not(:has(>:nth-child(2))){display:none}
+.doc-compact-actions{flex-wrap:nowrap;white-space:nowrap}
+.operation-tab-panel:has(>.docs-tab-toolbar),.operation-tab-panel:has(>.docs-tab-toolbar) .docs-overview{gap:10px}
 
 /* Fields Nexus filled from the text of a document (202612130100), until an employee checks them. */
 .doc-autofill-mark { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--warning-soft); color: var(--warning); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .doc-autofill-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .doc-autofill-notice form { margin: 0; }
+/* «Товары из инвойса» on the «Товары» tab: one compact table, the status word coloured, actions on the right. */
+.invoice-goods{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.invoice-goods>.form-help{margin:0}
+.invoice-goods-unread{display:grid;gap:6px}
+.invoice-goods-unread .shipment-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.invoice-goods-unread .shipment-row small{display:block;color:var(--muted);font-size:12px}
+.invoice-goods-unread form,.invoice-goods>form{margin:0}
+.invoice-goods-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+.invoice-goods-bar small{color:var(--muted);font-size:12px}
+.invoice-goods-missing{margin:0 0 8px;padding:8px 12px;border:1px solid var(--danger-line);border-radius:8px;background:var(--danger-soft);color:var(--danger);font-size:13px}
+.invoice-goods-inputs select[aria-invalid="true"],.invoice-goods-inputs input[aria-invalid="true"]{border-color:var(--danger);outline:2px solid var(--danger-line)}
+.invoice-goods-order{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
+.invoice-goods-order select,.invoice-goods-inputs select{min-height:32px;padding:5px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
+.invoice-goods-table td{vertical-align:top}
+.invoice-goods-table td:first-child{min-width:190px}
+.invoice-goods-table td small{display:block;font-size:11px;line-height:1.4}
+.invoice-goods-table td:last-child{text-align:right;white-space:nowrap}
+.invoice-goods-scope th{padding-top:12px;color:var(--muted);font-size:12px;text-align:left}
+.invoice-goods-add td:nth-child(4) strong{color:var(--success)}
+.invoice-goods-update td:nth-child(4) strong{color:var(--info)}
+.invoice-goods-remove td:nth-child(4) strong{color:var(--danger)}
+.invoice-goods-unknown td:nth-child(4) strong,.invoice-goods-locked td:nth-child(4) strong{color:var(--warning)}
+.invoice-goods-same td{color:var(--muted)}
+.invoice-goods-match,.invoice-goods-inputs{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.invoice-goods-match select{width:220px;max-width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
+.invoice-goods-match select:focus{outline:3px solid var(--focus-ring)}
+.invoice-goods-inputs{flex-wrap:nowrap}
+.invoice-goods-inputs .document-quantity-input input{width:76px;min-height:32px;padding:5px 8px}
+.invoice-goods-inputs:has(.invoice-goods-parts){flex-direction:column;align-items:flex-start}
+.invoice-goods-parts{display:grid;gap:4px;min-width:250px}
+.invoice-goods-part{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.invoice-goods-part small{flex-basis:100%;color:var(--muted)}
+.invoice-goods-inputs .invoice-goods-part select{width:112px}
+.invoice-goods-part .document-quantity-input input{width:86px}
+.invoice-goods-parts-foot{display:flex;align-items:center;gap:8px}
+.invoice-goods-parts-foot button{white-space:nowrap}
+.invoice-goods-parts-foot small{color:var(--muted)}
+.invoice-goods-parts-foot small.invoice-goods-parts-off{color:var(--danger);font-weight:700}
+
+/* Positions of a shipment as a goods table (1C receipt): ✎ opens the fields to change a line under it. */
+.shipment-add-item{margin-bottom:10px}
+.shipment-add-item>summary{display:inline-flex;align-items:center;min-height:34px;padding:6px 14px;border:1px solid var(--line-strong);border-radius:999px;cursor:pointer;font-size:13px;font-weight:700;list-style:none}
+.shipment-add-item>summary::-webkit-details-marker{display:none}
+.shipment-add-item[open]>summary{margin-bottom:10px}
+.items-compact{display:grid;gap:0}
+.items-compact .item-row{display:grid;grid-template-columns:32px minmax(0,1fr) 110px 44px 100px 130px 28px;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.items-compact.no-price .item-row{grid-template-columns:32px minmax(0,1fr) 110px 44px 28px}
+.items-compact .item-head{color:var(--muted);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.items-compact .num{text-align:right;font-variant-numeric:tabular-nums}
+.items-compact .item-no{color:var(--muted);font-size:12px}
+.items-compact .item-name{display:grid;min-width:0}
+.items-compact .item-name strong{font-size:13px;overflow-wrap:anywhere}
+.items-compact .item-name small{color:var(--muted);font-size:11px}
+.items-compact summary.item-row{cursor:pointer;list-style:none}
+.items-compact summary.item-row::-webkit-details-marker{display:none}
+.items-compact summary.item-row:hover,.items-compact .item-line[open]>summary.item-row{background:var(--surface-2)}
+.items-compact .item-edit{justify-self:end;color:var(--muted);font-size:15px}
+.items-compact .item-line[open]>summary .item-edit{color:var(--ink)}
+.items-compact .item-edit-panel{display:grid;gap:8px;padding:10px 10px 14px 52px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.items-compact .item-total{border-bottom:0;font-size:13px}
+.items-compact .shipment-item-group{margin:16px 0 2px}
+@media(max-width:700px){
+  .items-compact .item-row.item-head{display:none}
+  .items-compact .item-row,.items-compact.no-price .item-row{display:flex;flex-wrap:wrap;gap:4px 12px}
+  .items-compact .item-name{flex:1 1 calc(100% - 70px)}
+  .items-compact .item-edit{margin-left:auto}
+  .items-compact .item-row>[data-label]::before{content:attr(data-label) " ";color:var(--muted);font-size:11px}
+  .items-compact .item-edit-panel{padding-left:10px}
+}
+/* Documents of a shipment as one table, like the documents of a receipt in 1C (owner 17.12.2026): the required set by
+   stage, a missing document as a line with «Загрузить», then the other documents; ✎ opens the file and actions. */
+.doc-journal .doc-grid{display:grid;grid-template-columns:minmax(220px,1.6fr) minmax(110px,.8fr) 104px minmax(140px,.8fr) 72px;gap:12px;align-items:center;padding:7px 6px}
+.doc-journal-head{color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-bottom:1px solid var(--line)}
+.doc-journal .doc-line{border-top:1px solid var(--line-soft)}
+.doc-journal details.doc-line>summary{cursor:pointer;list-style:none}.doc-journal details.doc-line>summary::-webkit-details-marker{display:none}
+.doc-journal details.doc-line>summary:hover{background:var(--surface-2)}
+.doc-journal .doc-kind{display:flex;align-items:center;gap:10px;min-width:0}.doc-journal .doc-kind>span:last-child{min-width:0}
+.doc-journal .doc-kind strong{display:block;font-size:13px}
+.doc-journal .doc-kind small{display:block;overflow:hidden;color:var(--muted);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.doc-journal .docs-type-tag{flex:none;width:30px;height:30px;font-size:9px;border-radius:7px}
+.doc-journal .doc-number{font-size:12px;overflow-wrap:anywhere}
+.doc-journal .doc-date{font-size:12px}.doc-journal .doc-date small{display:block;color:var(--muted)}.doc-journal .doc-date .doc-expired{color:var(--danger)}
+.doc-journal .doc-state{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.doc-journal .doc-state b{font-size:12px}
+.doc-journal .item-edit{justify-self:end;color:var(--muted);font-size:15px}.doc-journal .doc-line[open]>summary .item-edit{color:var(--ink)}
+.doc-journal .doc-needed.docs-tone-now{background:var(--warning-soft)}.doc-journal .doc-needed.docs-tone-now b{color:var(--danger)}
+.doc-journal .doc-needed.docs-tone-later b,.doc-journal .doc-needed.docs-tone-optional b{color:var(--muted);font-weight:600}
+.doc-journal .doc-needed .doc-number,.doc-journal .doc-needed .doc-date{color:var(--muted)}
+.doc-journal .doc-upload{justify-self:end;font-size:12px}.doc-journal .doc-upload a{color:var(--primary);font-weight:800;text-decoration:none}
+.doc-journal .doc-line-panel{display:grid;gap:8px;padding:8px 10px 12px 46px;border-bottom:1px solid var(--line);background:var(--surface-2);color:var(--muted);font-size:12px}
+.doc-journal .doc-line-panel p{margin:0;overflow-wrap:anywhere}
+@media(max-width:700px){
+  .doc-journal .doc-journal-head{display:none}
+  .doc-journal .doc-grid{grid-template-columns:1fr 1fr auto;gap:6px 10px}
+  .doc-journal .doc-kind{grid-column:1/-1}
+  .doc-journal .doc-state{grid-column:1/3}
+  .doc-journal .doc-number::before,.doc-journal .doc-date::before{content:attr(data-label) ": ";color:var(--muted)}
+  .doc-journal .doc-line-panel{padding-left:10px}
+}
+/* Document requisites behind the ✎ of the current version (21.12.2026). */
+.doc-requisites-toggle{display:inline-grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--muted);font:inherit;font-size:16px;cursor:pointer}
+.doc-requisites-toggle:hover,.doc-requisites-toggle.is-open{color:var(--ink);border-color:var(--ink)}
+.doc-requisites-toggle:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
+.doc-requisites{padding:4px 0 16px;border-top:1px dashed var(--line)}
+.doc-requisites .doc-form{margin-top:12px}
+/* Shipment «Расходы» tab: expenses, proposals from the shipment's documents, manual form (20.12.2026). */
+.shipment-expenses .expense-table{display:grid;margin-top:12px}
+.expense-row{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(200px,1.6fr) minmax(130px,1fr) 92px minmax(120px,.8fr) minmax(110px,.7fr);gap:12px;align-items:center;padding:9px 6px;border-top:1px solid var(--line-soft);font-size:12px}
+.expense-row strong{font-size:13px}.expense-row .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.expense-row a{color:var(--success);font-weight:700;text-decoration:none;overflow-wrap:anywhere}
+.expense-head{border-top:0;border-bottom:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.expense-proposals{display:grid;gap:8px;margin-top:20px;padding:14px;border:1px solid var(--warning-line);border-radius:12px;background:var(--warning-soft)}
+.expense-proposals h3{margin:0;font-size:14px}.expense-proposals h3 small{margin-left:6px;color:var(--muted);font-weight:700}
+.expense-proposals .form-help{margin:0}
+.expense-proposal{display:grid;grid-template-columns:minmax(180px,1.4fr) minmax(110px,.8fr) minmax(130px,1fr) 110px 82px 132px auto;gap:8px;align-items:end;padding:10px;border-radius:10px;background:var(--surface)}
+.expense-proposal>form:first-child{display:none}
+.expense-proposal label{display:grid;gap:4px;color:var(--muted);font-size:11px;font-weight:700}
+.expense-proposal input,.expense-proposal select{width:100%;min-height:36px;padding:7px 8px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
+.expense-proposal-doc{align-self:center;font-size:12px}.expense-proposal-doc a{color:var(--success);font-weight:800;text-decoration:none;overflow-wrap:anywhere}
+.expense-proposal-actions{display:flex;gap:6px;align-items:center}.expense-proposal-actions form{display:contents}
+.expense-proposal-actions button{min-height:36px;white-space:nowrap}
+.expense-add{margin-top:18px}
+@media(max-width:1100px){.expense-proposal{grid-template-columns:repeat(3,minmax(0,1fr))}.expense-proposal-doc{grid-column:1/-1}.expense-proposal-actions{grid-column:1/-1}}
+@media(max-width:760px){
+  .expense-head{display:none}
+  .expense-row{grid-template-columns:1fr auto;gap:4px 10px}
+  .expense-row>strong{grid-column:1}.expense-row>.num{grid-column:2;grid-row:1}
+  .expense-row>span:not(.num){grid-column:1/-1}
+  .expense-row>span[data-label]:not(.num)::before{content:attr(data-label) ": ";color:var(--muted)}
+  .expense-proposal{grid-template-columns:1fr 1fr}
+  .expense-proposal-actions{flex-wrap:wrap}
+}

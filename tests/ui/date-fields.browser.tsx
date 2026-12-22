@@ -21,7 +21,7 @@ const kinds: Kind[] = [
       <form className="inline-action" onSubmit={event => event.preventDefault()}><label>Новая дата<input name="planned_shipment_date" type="date" required/></label>
         <label>Причина<input name="reason" required placeholder="Почему переносится отгрузка"/></label><button className="secondary" type="submit">Перенести</button></form></details> },
   { name: "Справочная форма", sources: ["src/components/inventory/expiry-regrade-panel.tsx", "src/components/sales/customer-price-conditions.tsx",
-    "src/components/sales/historical-sale-form.tsx", "src/components/finance/opening-balance-import.tsx", "src/app/sales/page.tsx", "src/app/finance/cash/page.tsx",
+    "src/components/sales/historical-sale-form.tsx", "src/components/finance/opening-balance-import.tsx", "src/components/finance/shipment-expenses-panel.tsx", "src/app/sales/page.tsx", "src/app/finance/cash/page.tsx",
     "src/app/finance/page.tsx", "src/app/finance/receivables/[id]/page.tsx", "src/app/finance/payables/[payee]/page.tsx", "src/app/purchase-plans/page.tsx",
     "src/app/counterparties/[id]/page.tsx", "src/app/inventory/movements/page.tsx", "src/app/forecasts/page.tsx", "src/app/commercial-programs/page.tsx",
     "src/app/portal/documents/page.tsx", "src/app/trade-spend/page.tsx"],
@@ -91,6 +91,17 @@ const kinds: Kind[] = [
       <label>Номер<input name="document_number" placeholder="необязательно"/></label><label>Дата документа<input name="document_date" type="date" defaultValue="2026-12-01"/></label>
       <label className="related-upload-file">Файл<input name="file" type="file"/></label><label className="related-upload-note">Примечание<input name="note" placeholder="необязательно"/></label>
       <button className="primary" type="submit">Прикрепить к заказу</button><p className="form-help">Разрешены PDF и изображения.</p></form> },
+  { name: "Расход по документу поставки", sources: ["src/components/finance/shipment-expenses-panel.tsx"],
+    body: <div className="expense-proposals"><div className="expense-proposal"><form id="date-expense" onSubmit={event => event.preventDefault()}/>
+      <span className="expense-proposal-doc"><a href="#">Договор-заявка № 7 от 02.12.2026</a></span>
+      <label>Вид<select name="expense_type" form="date-expense"><option>Перевозка</option></select></label>
+      <label>Получатель<select name="payee_counterparty_id" form="date-expense"><option>Тестовый перевозчик</option></select></label>
+      <label>Сумма<input name="amount" type="number" form="date-expense" defaultValue="2600"/></label>
+      <label>Валюта<select name="currency_id" form="date-expense"><option>EUR</option></select></label>
+      <label>Дата<input name="incurred_at" type="date" form="date-expense" defaultValue="2026-12-02"/></label>
+      <span className="expense-proposal-actions"><button className="primary compact" type="submit" form="date-expense">Создать расход</button>
+        <form onSubmit={event => event.preventDefault()}><button className="ghost compact" type="submit">Не расход</button></form></span>
+    </div></div> },
   { name: "Склад с телефона: приёмка", sources: ["src/components/mobile-receive-form.tsx"],
     body: <form className="mobile-form" onSubmit={event => event.preventDefault()}><label>Произведён<input name="manufacture_date" type="date"/></label>
       <label>Годен до<input name="expiry_date" type="date" defaultValue="2027-06-15"/></label></form> },

@@ -12,6 +12,8 @@ describe("quantities from source documents", () => {
     assert.equal(documentUnit("Штука"), "piece");
     assert.equal(documentUnit("шт."), "piece");
     assert.equal(documentUnit("PCS"), "piece");
+    for (const unit of ["sztuka", "szt.", "kpl", "Stück", "st", "PCE", "pz"]) assert.equal(documentUnit(unit), "piece", unit);
+    assert.equal(documentUnit("kg"), null);
     assert.equal(documentUnit("Коробка"), "box");
     assert.equal(documentUnit("ctn"), "box");
     assert.equal(documentUnit("Pallets"), "pallet");
