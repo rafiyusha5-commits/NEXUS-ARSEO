@@ -14,7 +14,8 @@ export type ActionSource = {
 };
 export type DocumentActionInfo = {
   id: string; current: number; files: Record<number, string>;
-  reviews: { href: string; shipment: string }[];
+  /** `checked` — an employee has confirmed the reading. */
+  reviews: { href: string; shipment: string; checked: boolean }[];
 };
 export type DocumentActionIndex = Record<string, DocumentActionInfo>;
 
@@ -40,7 +41,7 @@ export function documentActionIndex(documents: ActionDocument[], sources: Action
     });
     if (hasFields || hasReviewTables(source.extracted_data)) {
       index[doc.id].reviews.push({
-        href: `/shipments/${source.shipment_id}?tab=documents&doc=${doc.id}`, shipment: source.shipment.shipment_number,
+        href: `/shipments/${source.shipment_id}?tab=documents&doc=${doc.id}`, shipment: source.shipment.shipment_number, checked: source.status === "confirmed",
       });
     }
   }

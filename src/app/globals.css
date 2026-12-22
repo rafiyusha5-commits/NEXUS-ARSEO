@@ -1130,6 +1130,7 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
 .journal-object{margin:0;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
 .journal-object+.todo-docs .todo-head h2{font-size:18px}
 .document-page .doc-sheet{top:24px}
+.document-page~.fold{margin-top:12px}
 .doc-places{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px;font-weight:600}
 .doc-places small{flex-basis:100%;color:var(--muted);font-size:13px;font-weight:400}
 .portal-row{grid-template-columns:minmax(0,1fr) auto}

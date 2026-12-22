@@ -15,8 +15,9 @@ const source: ActionSource = {
 test("actions retain separate file versions and route to the eligible result without exposing field values", () => {
   const info = documentActionIndex([doc], [source]).doc;
   assert.deepEqual(info.files, { 1: "old", 2: "new" });
-  assert.deepEqual(info.reviews, [{ href: "/shipments/shipment?tab=documents&doc=doc", shipment: "Example" }]);
+  assert.deepEqual(info.reviews, [{ href: "/shipments/shipment?tab=documents&doc=doc", shipment: "Example", checked: true }]);
   assert.ok(!JSON.stringify(info).includes("pallet_count"));
+  assert.equal(documentActionIndex([doc], [{ ...source, status: "needs_review" }]).doc.reviews[0].checked, false, "a reading nobody confirmed still waits");
 });
 test("document and shipment visibility, active link, current version and confirmed values bound the review", () => {
   assert.deepEqual(documentActionIndex([], [source]), {});
