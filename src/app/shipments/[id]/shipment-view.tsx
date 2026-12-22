@@ -1,8 +1,6 @@
 import { Fragment } from "react";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
-import { loadDocumentActions } from "@/lib/documents/load-actions";
-import { DocumentActions } from "@/components/documents/document-actions";
 import Link from "next/link";
 import { cargoOperation } from "@/lib/shipments/pallet-weight";
 import { QuantityProvenancePanel } from "@/components/shipments/quantity-provenance-panel";
@@ -13,11 +11,15 @@ import { ShipmentTransportsPanel } from "@/components/shipments/shipment-transpo
 import { ShipmentActualDatesPanel } from "@/components/shipments/shipment-actual-dates-panel";
 import { ShipmentDriveFolderPanel } from "@/components/documents/shipment-drive-folder-panel";
 import { DocumentSearchBox } from "@/components/documents/document-search";
+import { SHIPMENT_DOCUMENTS_GROUP } from "@/components/documents/tab-fold";
+import { extractShipmentSourcesAction } from "@/app/shipments/source-document-actions";
 import { AutoExtractAfterImport } from "@/components/documents/auto-extract-after-import";
+import { InvoiceGoodsPanel } from "@/components/shipments/invoice-goods-panel";
 import { ShipmentSourceDocumentsPanel } from "@/components/documents/shipment-source-documents-panel";
 import { ShipmentDocumentReadiness } from "@/components/documents/shipment-document-readiness";
 import { ShipmentDocumentCheckPanel } from "@/components/documents/shipment-document-check-panel";
 import { ShipmentDocumentsOverview } from "@/components/documents/shipment-documents-overview";
+import { ShipmentExpensesPanel } from "@/components/finance/shipment-expenses-panel";
 import { LogistShipmentPanel } from "@/components/logist/logist-shipment-panel";
 import { OperationTabs } from "@/components/operation-tabs";
 import { ShipmentRelatedDocuments } from "@/components/related/shipment-related-documents";
@@ -43,7 +45,7 @@ import {
 
 const shipmentStatus:Record<string,string>={planning:"Планирование",in_production:"У производителя",preparing_transport:"Подготовка перевозки",in_transit:"В пути",customs:"Таможня",receiving:"Приёмка",sales:"Реализация",closed:"Закрыта",on_hold:"Приостановлена",cancelled:"Отменена"};
 const stageStatus:Record<string,string>={pending:"Ожидает",in_progress:"В работе",blocked:"Заблокирован",completed:"Завершён",skipped:"Пропущен",not_applicable:"Не требуется"};
-const expenseType:Record<string,string>={goods_cost:"Стоимость товара",transport:"Перевозка",logistics:"Логистика",broker_fee:"Брокер",customs_duty:"Пошлина",tax:"НДС",stickering:"Стикеровка",marking:"Маркировка",bank_fee:"Банк",promo:"Промо",return:"Возврат",other:"Прочее"};
+const UNIT_SHORT:Record<string,string>={piece:"шт",box:"кор",layer:"слой",pallet:"пал",truck:"маш"};
 function name(value:unknown){if(!value||typeof value!=="object")return "—";const v=value as Record<string,unknown>;return String(v.ru??v.en??"—");}
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
 const SHIPMENT_TABS=["main","items","quantities","load","delivery","documents","expenses","related","stages","history"] as const;
@@ -72,10 +74,10 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     supabase.from("shipments").select("id,shipment_number,project_code,type,status,hold_reason,cancel_reason,is_locked,closed_at,closer:profiles!shipments_closed_by_fkey(full_name),planned_ready_date,planned_arrival_date,created_at,supplier_id,customer_id,supplier:counterparties!shipments_supplier_id_fkey(legal_name,short_name),customer:counterparties!shipments_customer_id_fkey(legal_name,short_name),route:routes(name),warehouse:warehouses(name),currency:currencies(id,code),responsible:profiles!shipments_responsible_user_id_fkey(full_name)").eq("id",id).maybeSingle(),
     supabase.from("shipment_stage_runs").select("id,status,is_required,status_reason,started_at,completed_at,performed_by_name,shipment_transport_id,stage:shipment_stages(code,name,sequence_order,requirement,status_category,scope),transport:shipment_transports(sequence_no)").eq("shipment_id",id).order("created_at"),
     tab==="items"?selectAll((from,to)=>supabase.from("products").select("id,internal_sku,name,brand,product_suppliers(supplier_id,status)").eq("status","active").order("internal_sku").order("id").range(from,to)):none,
-    supabase.from("shipment_items").select("id,product_id,shipment_transport_id,order_code,uom,ordered_quantity,confirmed_quantity,shipped_quantity,received_quantity,product:products(id,internal_sku,name,brand,packaging:product_packaging(uom,units_per_parent,gross_weight_kg,net_weight_kg)),transport:shipment_transports(sequence_no)").eq("shipment_id",id).order("created_at"),
+    supabase.from("shipment_items").select("id,product_id,shipment_transport_id,order_code,uom,ordered_quantity,confirmed_quantity,shipped_quantity,received_quantity,item_currency:currencies(code),product:products(id,internal_sku,name,brand,packaging:product_packaging(uom,units_per_parent,gross_weight_kg,net_weight_kg)),transport:shipment_transports(sequence_no)").eq("shipment_id",id).order("created_at"),
     supabase.from("shipment_transports").select("id,sequence_no,status,planned_loading_date,planned_arrival_date,temperature_setpoint,notes,driver_name,driver_phone,driver_document,vehicle_plate,vehicle_make,trailer_plate,trailer_make,carrier_name,purchase_pallet_tare_kg,sale_pallet_tare_kg").eq("shipment_id",id).order("sequence_no"),
     supabase.from("shipment_transport_receipts").select("shipment_transport_id").eq("shipment_id",id),
-    supabase.from("expenses").select("id,document_id,expense_type,amount,incurred_at,is_planned,status,currency:currencies(code),payee:counterparties!expenses_payee_counterparty_id_fkey(short_name,legal_name)").eq("shipment_id",id).order("incurred_at",{ascending:false}),
+    supabase.from("expenses").select("id").eq("shipment_id",id),
     supabase.from("shipment_stage_history").select("id,from_status,to_status,performed_by_name,reason,created_at,run:shipment_stage_runs(stage:shipment_stages(name),transport:shipment_transports(sequence_no)),user:profiles!shipment_stage_history_changed_by_fkey(full_name)").eq("shipment_id",id).order("created_at",{ascending:false}),
     permissions["prices.purchase.view"]?supabase.rpc("my_shipment_item_purchase_prices",{p_shipment_id:id}):none,
     tab==="documents"&&permissions["templates.generate"]&&permissions["documents.create"]?supabase.from("document_templates").select("id,name,flow_direction,counterparty_id,type:document_types(name_ru),current:document_template_versions(mime_type,is_current)").eq("status","approved").eq("is_active",true).eq("current.is_current",true).order("name"):none,
@@ -96,6 +98,11 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   // Several orders in one shipment (variant 1А): lines by truck and order; the order is chosen among the project codes.
   const orderCodes=shipmentOrderCodes(shipment.project_code); const multiOrder=orderCodes.length>1;
   const itemGroups=linesByTruckAndOrder(visibleItems,transports??[],orderCodes);
+  const canPrice=Boolean(permissions["prices.purchase.view"]); let lineNumber=0;
+  const money=(value:number)=>value.toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
+  // Sums by currency: an item priced in another currency than the shipment's is not added to it.
+  const moneyTotal=(lines:typeof visibleItems)=>{const totals=new Map<string,number>();for(const line of lines){if(line.unit_price===null)continue;const code=one(line.item_currency)?.code??currency?.code??"";totals.set(code,(totals.get(code)??0)+Number(line.unit_price)*Number(line.ordered_quantity));}
+    return [...totals].map(([code,value])=>`${money(value)}${code?` ${code}`:""}`).join(" + ");};
   const receivedTransports=new Set((receipts??[]).map((receipt)=>receipt.shipment_transport_id));
   const generationTemplates=(templates??[]).filter(template=>{const current=one(template.current)?.mime_type;const partyMatches=!template.counterparty_id||(template.flow_direction==="input"?template.counterparty_id===shipment.supplier_id:template.counterparty_id===shipment.customer_id);return partyMatches&&["application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(String(current));});
   let generationPreview:Awaited<ReturnType<typeof loadGenerationPreview>>|null=null;
@@ -111,8 +118,14 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   const held=shipment.status==="on_hold";const manageId=held?"shipment.manage.hold":"shipment.manage";
   const loadLinesId=loadSummary.warnings.length?"shipment.load-lines.warn":"shipment.load-lines";
   const canGenerate=!!(permissions["templates.generate"]&&permissions["documents.create"]);
-  const foldTabs=["main","load","related",...(canGenerate?["documents"]:[])];
-  const expenseDocuments = await loadDocumentActions(supabase, notices.tab === "expenses" && permissions["finance.view"] ? (expenses ?? []).map(row => row.document_id) : []);
+  const foldTabs=["main","load","related","documents"];
+  // «Документы»: every block is one line and one is open at a time (owner request 16.12.2026). Open is the block a
+  // notice belongs to, else the one this device kept open, else the documents table (owner 17.12.2026: like 1C).
+  const documentBlocks=["shipdocs.check","shipdocs.list","shipdocs.reading","shipment.generate","shipdocs.drive"];
+  const openDocumentBlock=notices.check_error||notices.check_success?"shipdocs.check":notices.source_error||notices.source_success||notices.extract==="1"?"shipdocs.reading"
+    :documentBlocks.find(block=>foldOpen(folds,block,false))??(foldOpen(folds,"shipdocs.list",true)?"shipdocs.list":null);
+  const documentFold=(block:string)=>({open:openDocumentBlock===block,defaultOpen:block==="shipdocs.list"});
+  const readinessDone=documentReadiness?documentReadiness.items.filter(item=>item.ready).length:0;
   const card=<section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · {shipment.type}</p><h1>{shipment.shipment_number}</h1></div><div className="topbar-actions"><span className={`status shipment-${shipment.status}`}>{shipmentStatus[shipment.status]??shipment.status}</span><Link className="ghost button-link" href={`/shipments/${shipment.id}/batches`}>Партии и наклейки</Link><Link className="ghost button-link" href={`/shipments/${shipment.id}/report`}>Отчёт</Link><Link className="ghost button-link" href={`/tasks?view=all&shipment=${shipment.id}`}>Задачи поставки</Link><Link className="ghost button-link" href="/shipments">К реестру</Link></div></header>
     <WorkflowHelp section="shipments"/>
@@ -127,7 +140,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       {label:"Этапы",value:`${completedStages} из ${runs?.length??0}`,note:blockedStages?`заблокировано ${blockedStages}`:"завершено",tone:blockedStages?"warning":undefined},
       {label:"Ответственный",value:responsible?.full_name||"—",note:`валюта ${currency?.code||"—"}`},
     ]}/>
-    <OperationTabs activeTab={notices.tab} defaultTab="main" prefetch={embedded?false:undefined} tools={foldTabs.includes(tab??"main")?<FoldControls/>:undefined} tabs={[
+    <OperationTabs activeTab={notices.tab} defaultTab="main" prefetch={embedded?false:undefined} tools={foldTabs.includes(tab??"main")?<FoldControls openLabel={tab==="documents"?null:undefined}/>:undefined} tabs={[
       {id:"main",label:"Основное"},
       {id:"items",label:"Товары",badge:visibleItems.length},
       {id:"quantities",label:"Откуда количество"},
@@ -161,15 +174,27 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     </Fold>
     <LogistShipmentPanel shipmentId={shipment.id}/>
     </>
+      <>{tab==="items"&&<InvoiceGoodsPanel supabase={supabase} orderCodes={orderCodes} shipmentId={shipment.id} supplierId={shipment.supplier_id??null} shipmentCurrencyId={currency?.id??null} editable={canEdit}
+        products={availableProducts.map(product=>({id:product.id,sku:product.internal_sku,name:name(product.name)}))} transports={(transports??[]).map(truck=>({id:truck.id,sequence_no:truck.sequence_no}))}
+        items={visibleItems.map(item=>{const product=one(item.product);return {id:item.id,productId:item.product_id,transportId:item.shipment_transport_id,quantity:Number(item.ordered_quantity),uom:item.uom,
+          price:item.unit_price===null?null:Number(item.unit_price),received:item.received_quantity!=null,orderCode:item.order_code??null,label:`${product?.internal_sku??""} · ${name(product?.name)}`};})}/>}
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Заказ поставщику</p><h2>Позиции</h2></div><span className="page-count">{visibleItems.length}</span></div>
-        {canEdit&&<form action={addShipmentItem} className="shipment-subform"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="currency_id" value={currency?.id??""}/>
+        {canEdit&&<details className="shipment-add-item"><summary>+ Добавить вручную</summary>
+          <form action={addShipmentItem} className="shipment-subform"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="currency_id" value={currency?.id??""}/>
           <label>Товар<select name="product_id" required defaultValue=""><option value="" disabled>Выберите товар поставщика</option>{availableProducts.map((product)=><option value={product.id} key={product.id}>{product.internal_sku} · {name(product.name)}</option>)}</select></label>
           {multiOrder&&<label>Заказ<select name="order_code" required defaultValue=""><option value="" disabled>Выберите заказ</option>{orderCodes.map(code=><option value={code} key={code}>{code}</option>)}</select></label>}<label>Количество<input name="ordered_quantity" type="number" min="0.001" step="0.001" required/></label><label>Ед. изм.<select name="uom" defaultValue="piece"><option value="piece">Штуки</option><option value="box">Коробки</option><option value="pallet">Паллеты</option></select></label>{permissions["prices.purchase.view"]&&<label>Закупочная цена за единицу<input name="unit_price" type="number" min="0" step="0.0001"/></label>}<PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Добавить</PendingSubmitButton>
-        </form>}{canEdit&&shipment.type==="import"&&!availableProducts.length&&<p className="form-help">У этого поставщика нет активных товаров. Сначала привяжите товары в карточке поставщика или товара.</p>}
-        <div className="shipment-item-list">{itemGroups.map(group=>{const truck=(transports??[]).find(t=>t.id===group.transportId);const pieces=group.lines.reduce((sum,line)=>sum+Number(line.ordered_quantity),0);return <Fragment key={`${group.transportId}|${group.orderCode}`}>
-          {(multiOrder||(transports??[]).length>0)&&<h3 className="shipment-item-group">{truck?`Автомобиль №${truck.sequence_no}`:"Не распределено"}{multiOrder?` · ${group.orderCode?`заказ ${group.orderCode}`:"без заказа"}`:""}<small>{group.lines.length} поз. · {pieces.toLocaleString("ru-RU")} ед.</small></h3>}
-          {group.lines.map((item)=>{const product=one(item.product);const transport=one(item.transport);const received=item.received_quantity!=null;return <article className="shipment-item-card" key={item.id}>
-          <div className="shipment-item-heading"><div><strong>{name(product?.name)}</strong><small>{product?.internal_sku} · {product?.brand||"Без бренда"}{item.order_code?` · заказ ${item.order_code}`:""}</small></div><span className={transport?"allocation-badge allocated":"allocation-badge"}>{transport?`Автомобиль №${transport.sequence_no}`:"Не распределено"}{received?` · принято ${Number(item.received_quantity).toLocaleString("ru-RU")}`:""}</span></div>
+        </form></details>}{canEdit&&shipment.type==="import"&&!availableProducts.length&&<p className="form-help">У этого поставщика нет активных товаров. Сначала привяжите товары в карточке поставщика или товара.</p>}
+        {/* Positions like the goods table of a receipt in 1C: name, quantity, unit, price and sum; the fields to change
+            a line open under it by ✎ (owner 17.12.2026). Grouped by vehicle and order, with subtotals and a total. */}
+        <div className={`shipment-item-list items-compact${canPrice?"":" no-price"}`}>
+          {visibleItems.length>0&&<div className="item-row item-head" aria-hidden="true"><span>№</span><span>Товар</span><span className="num">Кол-во</span><span>Ед.</span>{canPrice&&<><span className="num">Цена</span><span className="num">Сумма</span></>}<span/></div>}
+          {itemGroups.map(group=>{const truck=(transports??[]).find(t=>t.id===group.transportId);const pieces=group.lines.reduce((sum,line)=>sum+Number(line.ordered_quantity),0);return <Fragment key={`${group.transportId}|${group.orderCode}`}>
+          {(multiOrder||(transports??[]).length>0)&&<h3 className="shipment-item-group">{truck?`Автомобиль №${truck.sequence_no}`:"Не распределено"}{multiOrder?` · ${group.orderCode?`заказ ${group.orderCode}`:"без заказа"}`:""}<small>{group.lines.length} поз. · {pieces.toLocaleString("ru-RU")} ед.{canPrice&&group.lines.some(line=>line.unit_price!==null)?` · ${moneyTotal(group.lines)}`:""}</small></h3>}
+          {group.lines.map((item)=>{const product=one(item.product);const received=item.received_quantity!=null;const number=++lineNumber;const price=item.unit_price===null?null:Number(item.unit_price);const code=one(item.item_currency)?.code??"";
+          const cells=<><span className="item-no">{number}</span><span className="item-name"><strong>{name(product?.name)}</strong><small>{product?.internal_sku} · {product?.brand||"Без бренда"}{received?` · принято ${Number(item.received_quantity).toLocaleString("ru-RU")}`:""}</small></span>
+            <span className="num" data-label="Кол-во">{Number(item.ordered_quantity).toLocaleString("ru-RU")}</span><span data-label="Ед.">{UNIT_SHORT[item.uom]??item.uom}</span>
+            {canPrice&&<><span className="num" data-label="Цена">{price===null?"—":price.toLocaleString("ru-RU",{maximumFractionDigits:4})}</span><span className="num" data-label="Сумма">{price===null?"—":`${money(price*Number(item.ordered_quantity))}${code&&code!==currency?.code?` ${code}`:""}`}</span></>}</>;
+          return canEdit?<details className="item-line" key={item.id}><summary className="item-row">{cells}<span className="item-edit" title="Изменить позицию" aria-label="Изменить позицию">✎</span></summary><div className="item-edit-panel">
           {canEdit&&(multiOrder||item.order_code)&&<form action={setShipmentItemOrder} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Заказ<select name="order_code" defaultValue={item.order_code??""}><option value="">без заказа</option>{[...new Set([...orderCodes,...(item.order_code?[item.order_code]:[])])].map(code=><option value={code} key={code} disabled={!orderCodes.includes(code)}>{code}</option>)}</select></label><PendingSubmitButton pendingText="Сохраняем…" className="ghost compact" type="submit">Сохранить заказ</PendingSubmitButton></form>}
           {canEdit&&received&&<div className="shipment-item-actions">
             {permissions["prices.purchase.view"]&&<form action={updateShipmentItem} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><input type="hidden" name="quantity" value={Number(item.ordered_quantity)}/><label>Закупочная цена<input name="unit_price" type="number" min="0" step="0.0001" defaultValue={item.unit_price??""}/></label><PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Обновить цену</PendingSubmitButton></form>}
@@ -180,8 +205,10 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
             {!!transports?.length&&<form action={allocateShipmentItem} className="inline-item-form allocation-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Распределить<select name="transport_id" required defaultValue=""><option value="" disabled>Выберите автомобиль</option>{transports.filter((option)=>option.id!==item.shipment_transport_id&&option.status!=="cancelled"&&option.status!=="unloaded").map((option)=><option value={option.id} key={option.id}>Автомобиль №{option.sequence_no}</option>)}</select></label><label>Количество<input name="quantity" type="number" min="0.001" max={Number(item.ordered_quantity)} step="0.001" defaultValue={Number(item.ordered_quantity)} required/></label><PendingSubmitButton pendingText="Выполняем…" className="primary compact" type="submit">Распределить</PendingSubmitButton></form>}
             <form action={deleteShipmentItem}><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><PendingSubmitButton pendingText="Выполняем…" className="text-danger" type="submit">Удалить</PendingSubmitButton></form>
           </div>}
-        </article>;})}</Fragment>;})}{!visibleItems.length&&<div className="empty-state">Позиции ещё не добавлены.</div>}</div>
-      </section>
+        </div></details>:<div className="item-line item-row" key={item.id}>{cells}<span/></div>;})}</Fragment>;})}
+          {visibleItems.length>0&&<div className="item-row item-total"><span/><strong>Итого</strong><span className="num">{visibleItems.reduce((sum,item)=>sum+Number(item.ordered_quantity),0).toLocaleString("ru-RU")}</span><span/>{canPrice&&<><span/><strong className="num">{visibleItems.some(item=>item.unit_price!==null)?moneyTotal(visibleItems):"—"}</strong></>}<span/></div>}
+          {!visibleItems.length&&<div className="empty-state">Позиции ещё не добавлены.</div>}</div>
+      </section></>
       <QuantityProvenancePanel shipmentId={shipment.id}/>
       <>
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Расчёт по данным товаров</p><h2>Загрузка поставки</h2></div><span className="page-count">{visibleItems.length} позиций</span></div>
@@ -206,18 +233,18 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
       <ShipmentTransportsPanel shipmentId={shipment.id} transports={transports??[]} receivedIds={[...receivedTransports]} canEdit={canEdit} canReceive={!!permissions["inventory.receive"]&&shipment.type==="import"} loadLines={loadSummary.lines} operation={cargoOperation(shipment.type)}/>
     <>
     {notices.extract==="1"&&permissions["source_documents.extract"]&&<AutoExtractAfterImport shipmentId={shipment.id}/>}
-    <DocumentSearchBox/>
+    <div className="docs-tab-toolbar"><DocumentSearchBox/>
+      {permissions["source_documents.extract"]&&<form action={extractShipmentSourcesAction}><input type="hidden" name="shipment_id" value={shipment.id}/><PendingSubmitButton className="primary compact" pendingText="Распознаём…">Распознать и сверить</PendingSubmitButton></form>}
+      <Link className="ghost button-link compact" href={`/shipments/${shipment.id}/reconcile`}>Сверка поставки</Link></div>
     <ShipmentDocumentsOverview shipmentId={shipment.id}/>
-    <ShipmentDocumentCheckPanel shipmentId={shipment.id} notice={notices.check_error?{kind:"error",message:notices.check_error}:notices.check_success?{kind:"success",message:notices.check_success}:undefined}/>
-    <ShipmentSourceDocumentsPanel showDocumentList hideMissing readiness={documentReadiness} shipmentId={shipment.id} notice={notices.source_error?{kind:"error",message:notices.source_error}:notices.source_success?{kind:"success",message:notices.source_success}:undefined}/>
-    {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} prefetch={embedded?false:undefined} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}
-    {canGenerate&&<Fold id="shipment.generate" defaultOpen={false} open={foldOpen(folds,"shipment.generate",false)} eyebrow="Выходной комплект" title="Сформировать документы перевозки"
-      summary={generationTemplates.length?`шаблонов: ${generationTemplates.length} · ${generationTemplates.slice(0,3).map(template=>template.name).join(", ")}${generationTemplates.length>3?"…":""}`:"нет подходящих утверждённых шаблонов"}><p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></Fold>}
-    <ShipmentDriveFolderPanel shipmentId={shipment.id} ownSearch={false}/>
+    <ShipmentDocumentCheckPanel shipmentId={shipment.id} fold={documentFold("shipdocs.check")} notice={notices.check_error?{kind:"error",message:notices.check_error}:notices.check_success?{kind:"success",message:notices.check_success}:undefined}/>
+    <ShipmentSourceDocumentsPanel showDocumentList listFold={documentFold("shipdocs.list")} readingFold={documentFold("shipdocs.reading")} readiness={documentReadiness} shipmentId={shipment.id} notice={notices.source_error?{kind:"error",message:notices.source_error}:notices.source_success?{kind:"success",message:notices.source_success}:undefined}/>
+    {canGenerate&&<Fold id="shipment.generate" group={SHIPMENT_DOCUMENTS_GROUP} className="fold-flat" defaultOpen={false} open={openDocumentBlock==="shipment.generate"} title="Сформировать документы перевозки"
+      summary={`${documentReadiness?`данные готовы: ${readinessDone} из ${documentReadiness.items.length} · `:""}${generationTemplates.length?`шаблонов: ${generationTemplates.length} · ${generationTemplates.slice(0,3).map(template=>template.name).join(", ")}${generationTemplates.length>3?"…":""}`:"нет подходящих утверждённых шаблонов"}`}>
+      {generationPreview&&<ShipmentDocumentReadiness result={documentReadiness??undefined} shipmentId={shipment.id} prefetch={embedded?false:undefined} data={generationPreview.data} confirmedSourceFields={generationPreview.confirmedSourceFields}/>}<p className="form-help">Система использует подтверждённые данные из загруженных инвойсов, договор-заявок и транспортных документов.</p><div className="compact-list">{generationTemplates.map(template=>{const type=one(template.type);return <div className="doc-link-row" key={template.id}><div><strong>{template.name}</strong><small>{type?.name_ru??"Документ"} · {template.flow_direction==="input"?"от поставщика":"для покупателя"}</small></div><Link className="primary button-link compact" href={`/templates/${template.id}/generate?shipment=${shipment.id}`}>Сформировать</Link></div>})}{!generationTemplates.length&&<div className="empty-state">Нет подходящих утверждённых DOCX/XLSX-шаблонов для этой поставки.</div>}</div></Fold>}
+    <ShipmentDriveFolderPanel shipmentId={shipment.id} ownSearch={false} fold={documentFold("shipdocs.drive")}/>
     </>
-    <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Финансы поставки</p><h2>Расходы</h2></div><span className="page-count">{expenses?.length??0}</span></div>
-      {permissions["finance.view"]?<><div className="compact-list">{expenses?.map(expense=>{const expenseCurrency=one(expense.currency);const payee=one(expense.payee);return <article className="operation-history-row" key={expense.id}><div><strong>{expenseType[expense.expense_type]??expense.expense_type}</strong>{expense.document_id && <DocumentActions document={expenseDocuments[expense.document_id]}/>}<small>{expense.incurred_at} · {expense.is_planned?"план":"факт"} · {expense.status}</small></div><strong>{Number(expense.amount).toLocaleString("ru-RU")} {expenseCurrency?.code}</strong><small>{payee?.short_name||payee?.legal_name||"Получатель не указан"}</small></article>})}{!expenses?.length&&<div className="empty-state">Расходов по этой поставке пока нет.</div>}</div><div className="panel-footer-actions"><Link className="primary button-link" href={`/finance?shipment=${shipment.id}`}>Открыть расходы и себестоимость</Link></div></>:<div className="empty-state">Для просмотра расходов требуется право «Финансы: просмотр».</div>}
-    </section>
+    <ShipmentExpensesPanel shipmentId={shipment.id}/>
     {/* «Связанные документы» (owner decision 09.12.2026): always present, the tab children go by position. */}
     <ShipmentRelatedDocuments shipmentId={shipment.id} itemIds={visibleItems.map(item=>item.id)} transports={transports??[]} receivedTransportIds={[...receivedTransports]}/>
     <>

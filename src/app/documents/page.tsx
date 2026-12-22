@@ -101,6 +101,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
 
   const search = sanitizeSearchTerm(params.q);
   const typeFilter = isUuid(params.type) ? params.type : "";
+  // No approval step (21.12.2026): documents are not filtered by status any more; an old ?status= link still works.
   const statusFilter = (DOCUMENT_STATUSES as readonly string[]).includes(params.status ?? "") ? params.status! : "";
   const entityFilter = (LINK_ENTITY_TYPES as readonly string[]).includes(params.entity ?? "") ? params.entity! : "";
   const objectFilter = parseLinkValue(params.object ?? "");
@@ -224,10 +225,6 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                   <option value="">Все типы</option>
                   {types.map((type) => <option value={type.id} key={type.id}>{type.name_ru}{type.is_active ? "" : " (отключён)"}</option>)}
                 </select></label>
-                <label>Статус<select name="status" defaultValue={statusFilter}>
-                  <option value="">Все статусы</option>
-                  {DOCUMENT_STATUSES.map((status) => <option value={status} key={status}>{documentStatusLabel[status]}</option>)}
-                </select></label>
                 <label>Связан с<select name="entity" defaultValue={entityFilter}>
                   <option value="">Любым объектом</option>
                   {LINK_ENTITY_TYPES.filter((type) => type !== "customer_return").map((type) => <option value={type} key={type}>{linkEntityLabel[type]}</option>)}
@@ -271,7 +268,9 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
                       <div className="doc-meta">
                         {document.archived_at
                           ? <span className="doc-badge doc-archive-badge">В архиве</span>
-                          : <span className={`doc-badge doc-status-${document.status}`}>{documentStatusLabel[document.status] ?? document.status}</span>}
+                          : document.status === "rejected"
+                            ? <span className="doc-badge doc-status-rejected">{documentStatusLabel.rejected}</span>
+                            : <span className="doc-badge doc-status-approved">✓ Загружен</span>}
                         <small>{uploader?.full_name ?? "—"} · {formatDateTime(document.created_at)}</small>
                       </div>
                       <DocumentActions document={documentActions[document.id]}/>

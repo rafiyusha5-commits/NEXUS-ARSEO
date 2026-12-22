@@ -1,50 +1,72 @@
-// The overview at the top of a shipment's «Документы» tab (2026-11-23): pure functions, display only.
+// The «Документы» tab of a shipment (2026-11-23, one table since 17.12.2026): pure functions, display only.
 
-export type KitRequirement = { typeId: string; typeName: string; mandatory: boolean; stageName: string | null; stageOrder: number | null };
-export type KitDocument = { id: string; typeId: string; typeName: string; status: string };
+export type KitRequirement = { typeId: string; typeName: string; mandatory: boolean; stageName: string | null; stageOrder: number | null;
+  /** The rule asks for the document for every vehicle (document_requirements.applies_to = 'shipment_transport'). */
+  perVehicle?: boolean };
+export type KitDocument = { id: string; typeId: string; status: string;
+  /** The vehicles the document is linked to, and whether it is linked to the shipment itself. */
+  transportIds?: readonly string[]; onShipment?: boolean };
+export type KitTransport = { id: string; sequenceNo: number };
 export type KitTone = "ok" | "wait" | "now" | "later" | "optional";
-export type KitItem = { name: string; state: string; tone: KitTone; counted: boolean };
-export type KitGroup = { stage: string; items: KitItem[] };
+/** One required document of the set: its state and the documents that answer it. */
+export type KitLine = { key: string; typeId: string; name: string; transportId: string | null; state: string; tone: KitTone; counted: boolean; documentIds: string[] };
+export type KitGroup = { stage: string; lines: KitLine[] };
+export type KitJournal = { groups: KitGroup[]; other: string[]; ready: number; total: number; missingNow: string[] };
 
 const plural = (n: number, one: string, few: string, many: string) => {
   const a = n % 10, b = n % 100;
   return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
 };
 
-/** The document set by process stage: each required type with its state, then the documents no rule asks for. */
-export function kitRows(requirements: readonly KitRequirement[], documents: readonly KitDocument[], currentStageOrder: number): KitGroup[] {
-  const groups = new Map<string, { order: number; items: KitItem[] }>();
-  const add = (stage: string, order: number, item: KitItem) => {
-    const group = groups.get(stage) ?? { order, items: [] };
-    if (!group.items.some(existing => existing.name === item.name)) group.items.push(item);
-    groups.set(stage, group);
-  };
+/**
+ * The «Документы» tab as one table (owner request 17.12.2026, like the documents of a receipt in 1C): a line per
+ * required document type — per vehicle where the rule asks for it per vehicle — with the documents that answer it,
+ * then the other documents. A vehicle's document is one linked to the vehicle, or to the shipment when it has one
+ * vehicle: the same rule as the «Сверка» agent (202609276400). A rejected document does not answer a requirement.
+ */
+export function kitJournal(requirements: readonly KitRequirement[], documents: readonly KitDocument[], transports: readonly KitTransport[], currentStageOrder: number): KitJournal {
   const byType = new Map<string, KitRequirement>();
   for (const rule of requirements) {
-    const known = byType.get(rule.typeId);
+    const key = `${rule.typeId}|${rule.perVehicle && transports.length ? "v" : "s"}`;
+    const known = byType.get(key);
     // A type required at several stages counts at its earliest mandatory one.
-    if (!known || (rule.mandatory && !known.mandatory) || (rule.mandatory === known.mandatory && (rule.stageOrder ?? 999) < (known.stageOrder ?? 999))) byType.set(rule.typeId, rule);
+    if (!known || (rule.mandatory && !known.mandatory) || (rule.mandatory === known.mandatory && (rule.stageOrder ?? 999) < (known.stageOrder ?? 999))) byType.set(key, rule);
   }
+  const groups = new Map<string, { order: number; lines: KitLine[] }>();
+  const used = new Set<string>();
+  const vehicles = [...transports].sort((a, b) => a.sequenceNo - b.sequenceNo);
   for (const rule of byType.values()) {
-    const present = documents.filter(document => document.typeId === rule.typeId);
-    const stage = rule.stageName ?? "Вся поставка";
-    const order = rule.stageOrder ?? 0;
-    if (present.length) {
-      const approved = present.filter(document => document.status === "approved").length;
-      const count = present.length > 1 ? `${present.length} ${plural(present.length, "загружен", "загружено", "загружено")}` : "Загружен";
-      add(stage, order, approved === present.length
-        ? { name: rule.typeName, state: present.length > 1 ? `${present.length} утверждено` : "Утверждён", tone: "ok", counted: rule.mandatory }
-        : { name: rule.typeName, state: `${count} · ждёт проверки`, tone: "wait", counted: rule.mandatory });
-    } else if (!rule.mandatory) add(stage, order, { name: rule.typeName, state: "Необязательный", tone: "optional", counted: false });
-    else if (rule.stageOrder !== null && rule.stageOrder > currentStageOrder) add(stage, order, { name: rule.typeName, state: "Понадобится позже", tone: "later", counted: true });
-    else add(stage, order, { name: rule.typeName, state: "Нужен сейчас", tone: "now", counted: true });
+    const perVehicle = Boolean(rule.perVehicle && vehicles.length);
+    const targets: (KitTransport | null)[] = perVehicle ? vehicles : [null];
+    for (const vehicle of targets) {
+      const present = documents.filter(document => document.typeId === rule.typeId && (!vehicle
+        || (document.transportIds ?? []).includes(vehicle.id) || (Boolean(document.onShipment) && vehicles.length === 1)));
+      const answering = present.filter(document => document.status !== "rejected");
+      const base = { counted: rule.mandatory, documentIds: present.map(document => document.id) };
+      let line: Pick<KitLine, "state" | "tone">;
+      // A loaded document is ready (owner decision 21.12.2026: no approval step — «если документ загружен, то он
+      // автоматом правильный»). A document rejected before that decision does not answer the line.
+      if (answering.length) line = { state: answering.length > 1 ? `${answering.length} ${plural(answering.length, "загружен", "загружено", "загружено")}` : "Загружен", tone: "ok" };
+      else if (!rule.mandatory) line = { state: "Необязательный", tone: "optional" };
+      else if (rule.stageOrder !== null && rule.stageOrder > currentStageOrder) line = { state: "Понадобится позже", tone: "later" };
+      else line = { state: "Нужен сейчас", tone: "now" };
+      for (const id of base.documentIds) used.add(id);
+      const stage = rule.stageName ?? "Вся поставка";
+      const group = groups.get(stage) ?? { order: rule.stageOrder ?? 0, lines: [] };
+      group.lines.push({ key: `${rule.typeId}|${vehicle?.id ?? ""}`, typeId: rule.typeId, transportId: vehicle?.id ?? null,
+        name: vehicle ? `${rule.typeName} · машина №${vehicle.sequenceNo}` : rule.typeName, ...base, ...line });
+      groups.set(stage, group);
+    }
   }
-  // Documents of types no rule asks for: shown by type with their number, so a wrong type is easy to spot.
-  const other = new Map<string, number>();
-  for (const document of documents) if (!byType.has(document.typeId)) other.set(document.typeName, (other.get(document.typeName) ?? 0) + 1);
-  for (const [name, count] of [...other].sort((a, b) => a[0].localeCompare(b[0], "ru")))
-    add("Другие документы", 10000, { name, state: `${count} ${plural(count, "документ", "документа", "документов")}`, tone: "optional", counted: false });
-  return [...groups].sort((a, b) => a[1].order - b[1].order).map(([stage, group]) => ({ stage, items: group.items }));
+  const sorted = [...groups].sort((a, b) => a[1].order - b[1].order).map(([stage, group]) => ({ stage, lines: group.lines }));
+  const lines = sorted.flatMap(group => group.lines);
+  return {
+    groups: sorted,
+    other: documents.filter(document => !used.has(document.id)).map(document => document.id),
+    ready: lines.filter(line => line.counted && line.tone === "ok").length,
+    total: lines.filter(line => line.counted).length,
+    missingNow: lines.filter(line => line.tone === "now").map(line => line.name),
+  };
 }
 
 export type TodoInput = { uploadable: number; toConfirm: number; unreadable: number; errors: number; workbook: boolean };
@@ -63,30 +85,8 @@ export function todoCards(input: TodoInput, shipmentId: string): TodoCard[] {
   if (input.unreadable) cards.push({ key: "failed", count: input.unreadable, tone: "error", title: plural(input.unreadable, "документ не прочитан", "документа не прочитаны", "документов не прочитаны"),
     hint: "Откройте строку документа и повторите чтение или введите данные вручную. Внутренние таблицы (план-факт, самоинспекция) сюда не входят.", action: "Открыть", href: `${tab}#source-documents` });
   if (input.workbook) cards.push({ key: "workbook", count: null, tone: "ok", title: "Сверка с «Вн расчетами»",
-    hint: "Строки заказа, растаможка, стикеры и распределение из таблицы папки.", action: "Открыть сверку", href: `/shipments/${shipmentId}/workbook` });
+    hint: "Отличия товаров от таблицы, растаможка, стикеры и распределение. Только сверка.", action: "Открыть сверку", href: `/shipments/${shipmentId}/workbook` });
   return cards;
-}
-
-export type FolderGroup = { name: string; ids: string[]; open: boolean; summary: string };
-
-/** Documents by the top Drive subfolder they came from; small groups stay open, large ones start folded. */
-export function documentFolders(documents: readonly { id: string; status: string; path: string | null }[]): FolderGroup[] {
-  const MANUAL = "Загружены в Nexus вручную", ROOT = "Корень папки";
-  const groups = new Map<string, { id: string; status: string }[]>();
-  for (const document of documents) {
-    const parts = document.path ? document.path.split(" / ") : [];
-    const name = document.path === null ? MANUAL : parts.length > 1 ? parts[0].trim() || ROOT : ROOT;
-    groups.set(name, [...(groups.get(name) ?? []), document]);
-  }
-  const names = [...groups.keys()].sort((a, b) => (a === MANUAL ? 1 : 0) - (b === MANUAL ? 1 : 0) || a.localeCompare(b, "ru"));
-  return names.map(name => {
-    const rows = groups.get(name)!;
-    const approved = rows.filter(row => row.status === "approved").length, review = rows.filter(row => row.status === "under_review").length;
-    const rest = rows.length - approved - review;
-    const summary = [approved && `${approved} ${plural(approved, "утверждён", "утверждено", "утверждено")}`, review && `${review} на проверке`,
-      rest && `${rest} ${plural(rest, "загружен", "загружено", "загружено")}`].filter(Boolean).join(" · ");
-    return { name, ids: rows.map(row => row.id), open: names.length === 1 || rows.length <= 6, summary };
-  });
 }
 
 /** A short tag for a document type in the list («Инвойс» → «ИНВ»). */

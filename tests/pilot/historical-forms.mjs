@@ -45,6 +45,15 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     if(await field.evaluate(el=>el.tagName)==='SELECT')await field.selectOption(String(value));
     else await field.fill(String(value));
   }}
+  // The «Документы» tab of a shipment shows its blocks folded, one open at a time (16.12.2026): open the block first,
+  // the way a person does. «Распознать и сверить» sits in the bar above the blocks.
+  async function openBlock(id){
+    const block=page.locator(`details[data-fold="${id}"]`);
+    if(await block.getAttribute('open')===null)await block.locator('summary.fold-head').first().click();
+    await page.locator(`details[data-fold="${id}"][open]`).waitFor();
+  }
+  const docs=async block=>{await go(`/shipments/${shipment}?tab=documents`);await openBlock(block);};
+  const recognise=()=>page.locator('.docs-tab-toolbar form').filter({has:page.getByRole('button',{name:'Распознать и сверить',exact:true})});
   const formWith=(name,value)=>page.locator('form').filter({has:page.locator(`input[name="${name}"][value="${value}"]`)});
   const buttonForm=label=>page.locator('form').filter({has:page.getByRole('button',{name:label,exact:true})});
   const date=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,10);
@@ -94,8 +103,10 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     assert.equal(await page.getByRole('dialog',{name:'Карточка поставки'}).count(),0,'a tab of the full card opens no panel');
     step('shipment card in a panel from the list, full page on request');
     await go(`/shipments/${shipment}?tab=items`);
+    // Positions are a goods table (17.12.2026): the manual form opens from «+ Добавить вручную», a line's fields by ✎.
     for(const [product,quantity,price] of [[refs.a,100,2],[refs.b,50,3]]){
-      const f=page.locator('form').filter({has:page.locator('select[name="product_id"]')});
+      await page.locator('details.shipment-add-item > summary').click();
+      const f=page.locator('details.shipment-add-item form').filter({has:page.locator('select[name="product_id"]')});
       await fill(f,{product_id:product,ordered_quantity:quantity,unit_price:price});await submit(f,'Добавить');
       await go(`/shipments/${shipment}?tab=items`);
     }
@@ -111,18 +122,20 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     for(const [sku,qty,vehicle]of [['990001',60,vehicles[0]],['990001',40,vehicles[1]],['990002',50,vehicles[1]]]){
       await go(`/shipments/${shipment}?tab=items`);
       const item=items().find(i=>i.sku===sku&&!i.transport);assert.ok(item);
-      const f=formWith('item_id',item.id).filter({has:page.locator('select[name="transport_id"]')});
+      const line=page.locator('details.item-line').filter({has:page.locator(`input[name="item_id"][value="${item.id}"]`)});
+      await line.locator('summary').click();
+      const f=line.locator('form').filter({has:page.locator(`input[name="item_id"][value="${item.id}"]`)}).filter({has:page.locator('select[name="transport_id"]')});
       await fill(f,{transport_id:vehicle.id,quantity:qty});await submit(f,'Распределить');
     }
     assert.equal(items().reduce((n,i)=>n+Number(i.qty),0),150);step('two vehicles and cargo allocation');
-    await go(`/shipments/${shipment}?tab=documents`);
+    await docs('shipdocs.drive');
     let f=page.locator('#drive-folder form').filter({has:page.locator('[name="folder"]')});
     await fill(f,{folder:`https://drive.google.com/drive/folders/${fixtures.folder}`});await submit(f,'Привязать папку');
-    await go(`/shipments/${shipment}?tab=documents`);
+    await docs('shipdocs.drive');
     await submit(page.locator('#drive-folder form').filter({has:page.getByRole('button',{name:SCAN_FOLDER,exact:true})}),SCAN_FOLDER);
     const typeIds=q("select jsonb_object_agg(code,id) from public.document_types;");
     // The files of the folder are one line each (13.12.2026): the type of every file, its mark, then one upload.
-    await go(`/shipments/${shipment}?tab=documents`);
+    await docs('shipdocs.drive');
     for(const file of fixtures.files){
       const code=file.key.startsWith('cmr')?'cmr':file.key==='packing'?'packing_list':file.key==='customs'?'customs_declaration':'invoice';
       assert.ok(typeIds[code],code);
@@ -140,8 +153,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     assert.equal(q(`select count(*) from public.shipment_drive_files where shipment_id='${shipment}' and imported_document_id is not null;`),5);
     step('five files imported via read-only folder form');
     await go(`/shipments/${shipment}?tab=documents`);
-    f=page.locator('#source-documents form').filter({has:page.getByRole('button',{name:'Распознать и сверить',exact:true})});
-    await submit(f,'Распознать и сверить');
+    await submit(recognise(),'Распознать и сверить');
     const sources=()=>q(`select jsonb_agg(jsonb_build_object('id',e.id,'status',e.status,'file',f.file_id,'data',e.extracted_data,'confirmed',e.confirmed_data,'reviewed',e.reviewed_at,'transport',e.shipment_transport_id) order by e.id) from public.shipment_source_extractions e join public.shipment_drive_files f on f.imported_document_id=e.document_id and f.shipment_id=e.shipment_id where e.shipment_id='${shipment}' and e.status<>'superseded';`);
     assert.equal(sources().length,5);
     assert.ok(sources().every(s=>['extracted','needs_review'].includes(s.status)),JSON.stringify(sources()));
@@ -152,7 +164,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     step('real OCR pipeline through synthetic HTTP boundary');
     // Review generic requisites through the actual source forms. No direct review RPC.
     for(const source of sources()){
-      await go(`/shipments/${shipment}?tab=documents`);
+      await docs('shipdocs.reading');
       const details=page.locator('#source-documents details').filter({has:page.locator(`input[name="extraction_id"][value="${source.id}"]`)}).first();
       if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
       const file=fixtures.files.find(file=>file.id===source.file);
@@ -160,7 +172,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
         const contextForm=details.locator('form').filter({has:page.locator('[name="context_reason"]')});
         await fill(contextForm,{transport_id:vehicles[file.key==='cmr1'?0:1].id,context_reason:'Synthetic original identifies this transport'});
         await submit(contextForm,'Сохранить контекст');
-        await go(`/shipments/${shipment}?tab=documents`);
+        await docs('shipdocs.reading');
         if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
       }
       f=details.locator('form').filter({has:page.getByRole('button',{name:'Подтвердить данные',exact:true})});
@@ -177,9 +189,9 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     assert.equal(confirmedBefore.length,5,'All five sources must be manually confirmed');
     assert.equal(confirmedBefore.find(s=>s.file.endsWith('_invoice')).confirmed.order_number,'MANUAL-ORDER-VERIFIED');
     await go(`/shipments/${shipment}?tab=documents`);
-    await submit(page.locator('#source-documents form').filter({has:page.getByRole('button',{name:'Распознать и сверить',exact:true})}),'Распознать и сверить');
+    await submit(recognise(),'Распознать и сверить');
     assert.deepEqual(sources().filter(s=>s.status==='confirmed'),confirmedBefore);evidence.manualConfirmationsPreserved=true;
-    await go(`/shipments/${shipment}?tab=documents`);
+    await docs('shipdocs.drive');
     await submit(page.locator('#drive-folder form').filter({has:page.getByRole('button',{name:SCAN_FOLDER,exact:true})}),SCAN_FOLDER);
     assert.equal(q('select count(*) from public.documents;'),5);
     assert.equal(q('select count(*) from public.document_versions;'),5);
@@ -190,7 +202,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     // Its 100 pieces of Alpha are manually distributed 60/40 across the existing vehicle lines.
     const invoiceSource=sources().find(s=>s.file.endsWith('_invoice'));
     for(let attempt=0;attempt<2;attempt++){
-      await go(`/shipments/${shipment}?tab=documents`);
+      await docs('shipdocs.reading');
       const details=page.locator('#source-documents details').filter({has:page.locator(`input[name="extraction_id"][value="${invoiceSource.id}"]`)}).first();
       if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
       const quantities=details.locator('form.document-quantities');
@@ -323,10 +335,10 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await fill(f,{decision:'restock',note:'Synthetic inspection: intact'});await submit(f,'Принять решение');
     checkpoint('returned',{stock:{piece:77,box:1},reserved:0,movements:8,receipts:2});
     assert.deepEqual(provenance(),receivedBatches);
-    await go(`/finance?shipment=${shipment}`);f=buttonForm('Сохранить черновик');
+    // Created confirmed (owner 20.12.2026: no drafts).
+    await go(`/finance?shipment=${shipment}`);f=buttonForm('Создать расход');
     await fill(f,{shipment_id:shipment,expense_type:'transport',amount:50,currency_id:refs.eur,notes:'Synthetic actual freight'});
-    await submit(f,'Сохранить черновик');
-    await go(`/finance?shipment=${shipment}`);await submit(buttonForm('Подтвердить'),'Подтвердить');
+    await submit(f,'Создать расход');
     await go(`/finance?shipment=${shipment}`);f=buttonForm('Распределить');
     await fill(f,{method:'by_quantity',target_currency_id:refs.eur});await submit(f,'Распределить');
     await go(`/finance?shipment=${shipment}`);f=buttonForm('Рассчитать новую версию');
@@ -386,14 +398,15 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     f=page.locator('form.shipment-form');await fill(f,{project_code:'BROWSER-PAID-100-98',supplier_id:refs.supplier,
       route_id:refs.route,warehouse_id:refs.warehouse,currency_id:refs.eur});await submit(f,'Создать поставку');
     const paidShipment=new URL(page.url()).pathname.split('/').at(-1);assert.match(paidShipment,/^[0-9a-f-]{36}$/);
-    await go(`/shipments/${paidShipment}?tab=items`);f=buttonForm('Добавить');
+    await go(`/shipments/${paidShipment}?tab=items`);await page.locator('details.shipment-add-item > summary').click();f=buttonForm('Добавить');
     await fill(f,{product_id:refs.costProduct,ordered_quantity:100,unit_price:10});await submit(f,'Добавить');
     await go(`/shipments/${paidShipment}?tab=delivery`);await page.locator('details.transport-add > summary').click();
     f=page.locator('details.transport-add form');await fill(f,{vehicle_plate:'COST-100',driver_name:'Synthetic Cost Driver'});
     await submit(f,'Добавить автомобиль');
     const paidVehicle=q(`select to_jsonb(id) from public.shipment_transports where shipment_id='${paidShipment}';`);
     await go(`/shipments/${paidShipment}?tab=items`);
-    f=page.locator('form.allocation-form');await fill(f,{transport_id:paidVehicle,quantity:100});await submit(f,'Распределить');
+    await page.locator('details.item-line > summary').first().click();
+    f=page.locator('details.item-line[open] form.allocation-form');await fill(f,{transport_id:paidVehicle,quantity:100});await submit(f,'Распределить');
     for(const status of ['in_transit','arrived']){
       await go(`/shipments/${paidShipment}?tab=delivery`);
       f=formWith('transport_id',paidVehicle).filter({has:page.locator('select[name="status"]')});
@@ -403,10 +416,10 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await fill(f,{accepted_quantity:98,damaged_quantity:0,batch_number:'BROWSER-PAID-98',
       manufacture_date:date(-30),expiry_date:date(370),discrepancy_reason:'Synthetic shortfall of two units',performed_by_name:'Synthetic Receiver'});
     await submit(f,'Завершить приёмку');
-    await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Сохранить черновик');
+    // Created confirmed (owner 20.12.2026: no drafts).
+    await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Создать расход');
     await fill(f,{shipment_id:paidShipment,expense_type:'goods_cost',amount:1000,currency_id:refs.eur,notes:'Synthetic paid 100 at 10'});
-    await submit(f,'Сохранить черновик');
-    await go(`/finance?shipment=${paidShipment}`);await submit(buttonForm('Подтвердить'),'Подтвердить');
+    await submit(f,'Создать расход');
     await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Распределить');
     await fill(f,{method:'by_quantity',target_currency_id:refs.eur});await submit(f,'Распределить');
     await go(`/finance?shipment=${paidShipment}`);await submit(buttonForm('Оплачен'),'Оплачен');

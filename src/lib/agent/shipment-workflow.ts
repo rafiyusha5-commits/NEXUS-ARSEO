@@ -29,9 +29,11 @@ export function workspacePath(id: string, step: "files" | "review" | "operations
 export function documentActionReturn(form: FormData, id: string, kind: "success" | "error", message: string, source: boolean | "check" = false): string {
   if (!isUuid(id)) return "/shipments";
   const workflow = form.get("assistant_workflow") === "1";
-  const base = workflow ? workspacePath(id, source ? "review" : "files") : `/shipments/${id}?tab=documents`;
-  const prefix = source === "check" ? "check_" : source ? "source_" : "";
-  const anchor = source === "check" ? "document-check" : source ? "source-documents" : "drive-folder";
+  // «Прочитать строки» of «Товары из инвойса» (16.12.2026) returns to the «Товары» tab; the notice is the general one there.
+  const items = !workflow && source === true && form.get("return_tab") === "items";
+  const base = workflow ? workspacePath(id, source ? "review" : "files") : `/shipments/${id}?tab=${items ? "items" : "documents"}`;
+  const prefix = items ? "" : source === "check" ? "check_" : source ? "source_" : "";
+  const anchor = items ? "invoice-goods" : source === "check" ? "document-check" : source ? "source-documents" : "drive-folder";
   return `${base}&${prefix}${kind}=${encodeURIComponent(message)}#${anchor}`;
 }
 

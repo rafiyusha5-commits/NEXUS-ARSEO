@@ -14,7 +14,7 @@ import { customsIssues, isDistributionSheet, matchCustomer, overDistributed, par
 import { CustomsCheck, DistributionView, StickerCheck, type SaleTarget, type StickerRow } from "./phase2";
 import { PublicError } from "@/lib/errors/public-message";
 import { formatPrice, isOrderWorkbook, matchLine, orderWorkbooks, parseOrderWorkbook, planLines, type LinePlan, type OrderWorkbook, type ProductKeys } from "@/lib/shipments/order-workbook";
-import { shipmentOrderCodes, workbookOrderCode, workbookTransport } from "@/lib/shipments/order-codes";
+import { shipmentOrderCodes, workbookOrderCode } from "@/lib/shipments/order-codes";
 import { applyOrderWorkbook, chooseShipmentWorkbook } from "./actions";
 
 const REQUIRED = ["shipments.view", "shipments.update", "documents.view", "documents.drive.view", "prices.purchase.view"] as const;
@@ -23,13 +23,15 @@ const SHEET = "application/vnd.google-apps.spreadsheet";
 type Params = { file?: string; distribution?: string; choose?: string; order?: string; error?: string; success?: string };
 const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC" }).format(new Date(value)) : "—";
 const num = (value: number | null | undefined) => value === null || value === undefined ? "—" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 4 }).format(value);
-const kindLabel: Record<LinePlan["kind"], string> = { add: "Новая позиция", update: "Изменится", same: "Совпадает", split: "Распределена по машинам — не меняется", unknown: "Не сопоставлена" };
+// «Вн расчеты» are a reconciliation only (owner decision 16.12.2026): the goods come from the invoice («Товары из
+// инвойса» on the «Товары» tab); this page shows how the table differs from the shipment and changes nothing in its lines.
+const kindLabel: Record<LinePlan["kind"], string> = { add: "Нет в поставке", update: "Отличается", same: "Совпадает", split: "Распределена по машинам", unknown: "Не сопоставлена" };
 
 export default async function OrderWorkbookPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Params> }) {
   const { id } = await params; const query = await searchParams;
   if (!isUuid(id)) redirect("/shipments");
   const { profile, roles, supabase } = await requirePageUser();
-  const shell = (body: React.ReactNode, title = "Данные из «Вн расчетов»") => <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="shipments"/><section className="workspace admin-workspace">
+  const shell = (body: React.ReactNode, title = "Сверка с «Вн расчетами»") => <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="shipments"/><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · Google Таблицы только чтение</p><h1>{title}</h1></div><div className="topbar-actions"><Link className="ghost button-link" href={`/shipments/${id}?tab=documents#drive-folder`}>К поставке</Link></div></header>
     {query.error && <div className="login-error admin-message">{query.error}</div>}{query.success && <div className="login-success admin-message">{query.success}</div>}
     {body}</section></main>;
@@ -37,7 +39,7 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
   if (REQUIRED.some(code => !permissions[code])) return shell(<div className="setup-notice">Нужны права на изменение поставки, документы Google Drive и закупочные цены.</div>);
   const { data: shipment } = await supabase.from("shipments").select("id,shipment_number,project_code,supplier_id,planned_ready_date,planned_arrival_date,is_locked,status,currency_id").eq("id", id).maybeSingle();
   if (!shipment) return shell(<div className="setup-notice">Поставка недоступна.</div>);
-  const title = `«Вн расчеты» · ${shipment.shipment_number}`;
+  const title = `Сверка с «Вн расчетами» · ${shipment.shipment_number}`;
 
   // Several orders in one shipment (variant 1А): each order has its own «Вн расчеты»; the page works with one order.
   const codes = shipmentOrderCodes(shipment.project_code);
@@ -114,28 +116,23 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
   }
 
   const itemsOfOrder = supabase.from("shipment_items").select("id,product_id,ordered_quantity,currency_id,shipment_transport_id").eq("shipment_id", id);
-  const [products, identifiers, items, prices, currencies, transportRows] = await Promise.all([
+  const [products, identifiers, items, prices, currencies] = await Promise.all([
     selectAll((from, to) => supabase.from("products").select("id,internal_sku,name,hs_code,country_of_origin,requires_sticker").order("id").range(from, to)),
     selectAll((from, to) => supabase.from("product_identifiers").select("product_id,identifier_type,value,counterparty_id").order("id").range(from, to)),
     orderCode ? itemsOfOrder.eq("order_code", orderCode) : itemsOfOrder.is("order_code", null),
     supabase.rpc("my_shipment_item_purchase_prices", { p_shipment_id: id }),
     supabase.from("currencies").select("id,code"),
-    supabase.from("shipment_transports").select("id,sequence_no,status").eq("shipment_id", id).order("sequence_no"),
   ]);
-  const trucks = (transportRows.data ?? []).filter(truck => truck.status !== "cancelled");
-  // New lines of the order go to the truck of the table's folder («1 машина ЗАКУП / Вн расчеты …»).
-  const suggestedTruck = workbookTransport(chosen.path, trucks);
   if (products.error || identifiers.error || items.error || prices.error) return shell(<div className="setup-notice">Не удалось загрузить товары поставки. Обновите страницу.</div>, title);
   const keys: ProductKeys[] = (products.data ?? []).map(product => ({ id: product.id, sku: product.internal_sku,
     supplierSkus: (identifiers.data ?? []).filter(row => row.product_id === product.id && row.identifier_type === "supplier_sku" && (!shipment.supplier_id || row.counterparty_id === shipment.supplier_id)).map(row => row.value),
     eans: (identifiers.data ?? []).filter(row => row.product_id === product.id && (row.identifier_type === "gtin" || row.identifier_type === "unit_barcode")).map(row => row.value.replace(/\D/g, "")) }));
   const priceOf = new Map(((prices.data ?? []) as { item_id: string; unit_price: number | string | null }[]).map(row => [row.item_id, row.unit_price === null ? null : Number(row.unit_price)]));
-  const eur = currencies.data?.find(currency => currency.code === "EUR")?.id;
   const existing = (items.data ?? []).map(item => ({ id: item.id, product_id: item.product_id, quantity: Number(item.ordered_quantity), price: priceOf.get(item.id) ?? null, transport: item.shipment_transport_id, currency: item.currency_id }));
   const { plans, notInWorkbook } = planLines(workbook.lines, keys, existing);
   const productName = (productId: string) => { const product = products.data?.find(row => row.id === productId); if (!product) return "—"; const name = product.name as Record<string, string> | null; return `${product.internal_sku} · ${name?.ru ?? name?.en ?? ""}`; };
   const locked = shipment.is_locked || shipment.status === "closed" || shipment.status === "cancelled";
-  const changes = plans.filter(plan => plan.kind === "add" || plan.kind === "update");
+  const differences = plans.filter(plan => plan.kind !== "same").length + notInWorkbook.length;
   const readyChanges = workbook.loadingDate && workbook.loadingDate !== shipment.planned_ready_date;
 
   // ── Phase 2: customs and sticker checks, distribution and client order drafts ──
@@ -195,34 +192,23 @@ export default async function OrderWorkbookPage({ params, searchParams }: { para
       </dl>
       {workbook.warnings.length > 0 && <ul className="login-error">{workbook.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
     </section>
-    <form action={applyOrderWorkbook} className="panel admin-section">
-      <input type="hidden" name="shipment_id" value={id}/><input type="hidden" name="file" value={chosen.file_id}/>{orderCode && <input type="hidden" name="order" value={orderCode}/>}
+    <section className="panel admin-section">
       <div className="panel-heading"><div><p className="eyebrow">Сверка с поставкой{orderTitle}</p><h2>Строки заказа поставщику ({workbook.lines.length})</h2></div></div>
-      {orderCode && <p className="form-help">Сравниваются только строки заказа {orderCode}. Новые строки получат код заказа {orderCode}.</p>}
-      {trucks.length > 0 && plans.some(plan => plan.kind === "add") && <label className="workbook-truck">Новые строки поместить в
-        <select name="transport_id" defaultValue={suggestedTruck?.id ?? ""}><option value="">без автомобиля (распределить потом)</option>{trucks.map(truck => <option key={truck.id} value={truck.id}>Автомобиль №{truck.sequence_no}</option>)}</select>
-        {suggestedTruck && <small>предложено по папке таблицы</small>}</label>}
-      {readyChanges && <label className="check-label"><input type="checkbox" name="apply" value="ready_date" defaultChecked={!shipment.planned_ready_date}/> Плановая готовность товара: {date(shipment.planned_ready_date)} → {date(workbook.loadingDate)}<input type="hidden" name="ready_date" value={workbook.loadingDate ?? ""}/></label>}
-      <div className="compact-list">{plans.map(plan => {
-        const key = plan.kind === "add" ? `add:${plan.productId}` : plan.kind === "update" ? `update:${plan.itemId}` : "";
-        const item = plan.kind === "update" ? existing.find(row => row.id === plan.itemId) : undefined;
-        const keepPrice = plan.kind === "update" && item?.currency && item.currency !== eur;
-        const price = keepPrice ? plan.price : plan.line.price ?? (plan.kind === "update" ? plan.price : null);
-        return <div className="shipment-row" key={`${plan.line.row}`}>
-          <div style={{ minWidth: 0 }}><strong>Строка {plan.line.row}: {plan.line.sku || plan.line.factorySku || plan.line.ean}</strong><small>{plan.line.name}</small></div>
-          <div><strong>{kindLabel[plan.kind]}</strong><small>{plan.kind === "unknown" ? plan.reason : `${productName(plan.productId)} · по: ${plan.by}`}</small></div>
-          <div><strong>{num(plan.line.quantity)} шт · {formatPrice(plan.line.price)} €</strong><small>{plan.kind === "update" ? `в Nexus: ${num(plan.quantity)} шт · ${formatPrice(plan.price)}` : plan.kind === "split" ? `в Nexus всего: ${num(plan.quantity)} шт` : ""}{keepPrice ? " · цена в другой валюте не меняется" : ""}</small></div>
-          {key && !locked && <div><label className="check-label"><input type="checkbox" name="apply" value={key} defaultChecked/> Применить</label>
-            <input type="hidden" name={`quantity:${key}`} value={plan.line.quantity}/><input type="hidden" name={`price:${key}`} value={price ?? ""}/>
-            {plan.kind === "update" && <><input type="hidden" name={`seen_quantity:${key}`} value={plan.quantity}/><input type="hidden" name={`seen_price:${key}`} value={plan.price ?? ""}/></>}</div>}
-        </div>;
-      })}</div>
-      {notInWorkbook.length > 0 && <p className="form-help">В {orderCode ? `заказе ${orderCode}` : "поставке"} есть позиции, которых нет в таблице: {notInWorkbook.map(item => productName(item.product_id)).join("; ")}. Они не удаляются.</p>}
-      {locked ? <div className="setup-notice">Поставка закрыта для изменений.</div> : changes.length || readyChanges ? <>
-        <label className="check-label"><input type="checkbox" name="confirm" value="yes" required/> Проверил(а) изменения. Применить отмеченные к поставке</label>
-        <PendingSubmitButton pendingText="Применяем…" className="primary" type="submit">Применить отмеченные</PendingSubmitButton></>
-        : <p className="login-success">Поставка совпадает с таблицей: изменений нет.</p>}
-    </form>
+      <p className="form-help">Только сверка: товары поставки берутся из инвойса («Товары из инвойса» на вкладке «Товары»). Здесь видно, чем таблица отличается от поставки.{orderCode ? ` Сравниваются только строки заказа ${orderCode}.` : ""}</p>
+      <div className="compact-list">{plans.map(plan => <div className="shipment-row" key={`${plan.line.row}`}>
+        <div style={{ minWidth: 0 }}><strong>Строка {plan.line.row}: {plan.line.sku || plan.line.factorySku || plan.line.ean}</strong><small>{plan.line.name}</small></div>
+        <div><strong>{kindLabel[plan.kind]}</strong><small>{plan.kind === "unknown" ? plan.reason : `${productName(plan.productId)} · по: ${plan.by}`}</small></div>
+        <div><strong>{num(plan.line.quantity)} шт · {formatPrice(plan.line.price)} €</strong><small>{plan.kind === "update" ? `в поставке: ${num(plan.quantity)} шт · ${formatPrice(plan.price)}` : plan.kind === "split" ? `в поставке всего: ${num(plan.quantity)} шт` : plan.kind === "add" ? "в поставке нет" : ""}</small></div>
+      </div>)}</div>
+      {notInWorkbook.length > 0 && <p className="form-help">Нет в таблице, но есть в {orderCode ? `заказе ${orderCode}` : "поставке"}: {notInWorkbook.map(item => productName(item.product_id)).join("; ")}.</p>}
+      {!differences && <p className="login-success">Поставка совпадает с таблицей.</p>}
+      {readyChanges && !locked && <form action={applyOrderWorkbook} className="workbook-ready-date">
+        <input type="hidden" name="shipment_id" value={id}/><input type="hidden" name="file" value={chosen.file_id}/>{orderCode && <input type="hidden" name="order" value={orderCode}/>}
+        <input type="hidden" name="apply" value="ready_date"/><input type="hidden" name="ready_date" value={workbook.loadingDate ?? ""}/><input type="hidden" name="confirm" value="yes"/>
+        <p className="form-help">Плановая готовность товара: {date(shipment.planned_ready_date)} → {date(workbook.loadingDate)} (дата погрузки из таблицы).</p>
+        <PendingSubmitButton pendingText="Сохраняем…" className="ghost compact" type="submit">Взять дату готовности из таблицы</PendingSubmitButton>
+      </form>}
+    </section>
     <CustomsCheck lines={customsLines.length} issues={issues}/>
     <StickerCheck rows={stickerRows} size={stickerSheet.size} marking={stickerSheet.marking} templatesVisible={Boolean(permissions["stickers.view"])}/>
     <div id="distribution">

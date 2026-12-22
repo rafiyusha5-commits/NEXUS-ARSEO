@@ -4,7 +4,7 @@
 
 import { cleanFieldValue, detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, recognizedFieldCount, SOURCE_FIELD_DEFINITIONS, type ExtractionResult } from "../document-extraction/rules.ts";
 import type { CardFields } from "../document-extraction/card-fields.ts";
-import type { OcrResult, OcrWord, ReadDocument } from "./types.ts";
+import type { OcrResult, OcrWord, ReadDocument, ReadLine } from "./types.ts";
 
 /** Fields below this confidence are flagged for a closer look; the whole document needs review if any is. */
 export const LOW_CONFIDENCE = 0.8;
@@ -43,6 +43,15 @@ export type OcrProposal = {
 export const READ_CERTAIN = 0.9;
 export const READ_UNCERTAIN = 0.6;
 
+const plainNumber = (value: string) => value ? Number(value) : null;
+/** Goods lines read by Claude as invoice_items: numbered in order, numbers as numbers, nothing invented. */
+export function invoiceItemsFromRead(lines: readonly ReadLine[]) {
+  return lines.map((line, index) => ({
+    line_number: index + 1, product_name: line.name, sku: line.sku, ean: line.ean, hs_code: "", uom: line.unit,
+    quantity: Number(line.quantity), unit_price: plainNumber(line.unitPrice), line_total: plainNumber(line.amount), certain: line.certain,
+  }));
+}
+
 /** A proposal from the fields a reader returned (Claude), in the same shape as the text rules produce. */
 export function proposeFromRead(read: ReadDocument, hintedKind: string): OcrProposal {
   const sourceKind = hintedKind !== "other" ? hintedKind : read.kind;
@@ -62,6 +71,9 @@ export function proposeFromRead(read: ReadDocument, hintedKind: string): OcrProp
     card[field.key] = { value: field.value, confidence: field.certain ? READ_CERTAIN : READ_UNCERTAIN, ...(field.key === "amount" ? { currency: field.currency } : {}) };
   }
   if (read.language) card.language = { value: read.language, confidence: READ_CERTAIN };
+  // The goods lines of an invoice (16.12.2026), in the shape of the electronic invoice's lines: they only propose the
+  // goods of the shipment; an employee checks and confirms every line on the «Товары» tab.
+  if (sourceKind === "invoice" && read.lines?.length) data.invoice_items = invoiceItemsFromRead(read.lines);
   const result: ExtractionResult = { data, evidence, conflicts: [], ...(Object.keys(card).length ? { card } : {}) };
   if (!recognizedFieldCount(data)) {
     return { sourceKind, result, status: "needs_review", lowConfidence, confidence: null, error: "Документ прочитан, но реквизитов поставки в нём не найдено: проверьте, к этой ли поставке он относится" };

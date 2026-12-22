@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 // A block that folds (src/lib/ui/folds.ts). Folded, its header still says what is inside — the summary — and shows a
 // warning, if any: a warning is never folded away. The open state comes from the page (the remembered choice of this
 // device, else the default); FoldControls on the page remembers what the person changes.
-export function Fold({ id, open, defaultOpen, eyebrow, title, summary, alert, children, className }: {
+// Blocks of one `group` open one at a time: opening one folds the others (the browser's exclusive <details name>).
+export function Fold({ id, open, defaultOpen, eyebrow, title, summary, alert, children, className, group }: {
   id: string; open: boolean; defaultOpen: boolean; eyebrow?: string; title: ReactNode; summary?: ReactNode; alert?: ReactNode;
-  children: ReactNode; className?: string;
+  children: ReactNode; className?: string; group?: string;
 }) {
-  return <details className={`panel fold${className ? ` ${className}` : ""}`} data-fold={id} data-fold-default={defaultOpen ? "1" : "0"} open={open}>
+  return <details className={`panel fold${className ? ` ${className}` : ""}`} data-fold={id} data-fold-default={defaultOpen ? "1" : "0"} open={open} name={group}>
     <summary className="fold-head">
       <span className="fold-title">{eyebrow && <small>{eyebrow}</small>}<strong>{title}</strong></span>
       {summary && <span className="fold-summary">{summary}</span>}

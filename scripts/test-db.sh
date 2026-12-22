@@ -367,6 +367,14 @@ echo "re-applying document migrations (idempotency check)"
 # Claude reading shipment documents (202612130300) replaces agent_finish_run of 202609275400 and 202612050600 re-applied
 # above and grants its reserve after the hardening. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612130300_document_reader_ledger.sql" >/dev/null
+# Goods from the invoice (202612160500) grant their RPCs after the hardening re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612160500_invoice_goods.sql" >/dev/null
+# Its line-by-line version (202612160600) replaces apply_invoice_goods again: re-applied after it. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612160600_invoice_goods_orders.sql" >/dev/null
+# Lines split between orders (202612160700) replace apply_invoice_goods once more: re-applied after it. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612160700_invoice_goods_parts.sql" >/dev/null
+# Expenses from the documents of a shipment (202612210100) grant their RPCs after the hardening re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612210100_expenses_from_documents.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
