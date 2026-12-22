@@ -84,7 +84,7 @@ export async function ShipmentDocumentsTab({ shipmentId, query, templates, readi
           {data.workbook && <Link prefetch={false} href={`/shipments/${shipmentId}/workbook`}>Сверка с «Вн расчетами»</Link>}
           {data.canSeeDrive && !data.canImport && <Link prefetch={false} scroll={false} href={`${tab}&panel=drive`}>Папка Google Drive</Link>}
           {data.canExtract && <form action={extractShipmentSourcesAction} id="recognise-documents"><input type="hidden" name="shipment_id" value={shipmentId}/>
-            <PendingSubmitButton pendingText="Читаем документы… подождите">Распознать и сверить<small>прочитать новые документы</small></PendingSubmitButton></form>}
+            <PendingSubmitButton pendingText="Распознаём…">Распознать и сверить</PendingSubmitButton></form>}
         </DocumentMenu>
       </>}/>
     {drawer && <DocumentDrawer title={drawer.title} subtitle={drawer.subtitle || undefined} closeHref={tab}>

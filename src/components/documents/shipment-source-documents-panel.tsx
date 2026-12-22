@@ -150,8 +150,8 @@ export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readine
     const conflicts=Array.isArray(row.conflicts)?row.conflicts.length:0;const definitions=reviewDefinitions(row);const sourceCurrent=current(row);const quantityDocument=row.status==="confirmed"&&QUANTITY_SOURCE_KINDS.has(row.source_kind);
     const stale = !sourceCurrent&&<p className="login-error">Актуальность или полнота источника не подтверждена. Обновите страницу и повторите распознавание; подтверждение и запись количеств отключены.</p>;
     const vehicle = vehicles.length>0&&row.status!=="superseded"&&<div className="source-vehicle-binding">
-        <span>Относится к: <strong>{row.shipment_transport_id&&vehicleById.get(row.shipment_transport_id)?`автомобилю ${describeTransport(vehicleById.get(row.shipment_transport_id)!)}`:"ко всей поставке"}</strong></span>
-        <SourceTransportContext shipmentId={shipmentId} extractionId={row.id}
+        {!only&&<span>Относится к: <strong>{row.shipment_transport_id&&vehicleById.get(row.shipment_transport_id)?`автомобилю ${describeTransport(vehicleById.get(row.shipment_transport_id)!)}`:"ко всей поставке"}</strong></span>}
+        <SourceTransportContext short={Boolean(only)} shipmentId={shipmentId} extractionId={row.id}
           shipmentLabel={`${({ import: "Импорт", export: "Экспорт", domestic_transfer: "Перемещение" } as Record<string,string>)[shipmentContext?.type ?? ""] ?? "Операция"} · ${shipmentContext?.shipment_number ?? "текущая поставка"}`}
           transportId={row.shipment_transport_id} vehicles={vehicles.map(v=>({id:v.id,label:`Автомобиль ${describeTransport(v)}`}))}
           editable={sourceCurrent&&Boolean(permissions["source_documents.extract"])&&!["confirmed","pending","superseded"].includes(row.status)}

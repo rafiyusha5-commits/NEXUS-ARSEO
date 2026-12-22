@@ -45,15 +45,19 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     if(await field.evaluate(el=>el.tagName)==='SELECT')await field.selectOption(String(value));
     else await field.fill(String(value));
   }}
-  // The «Документы» tab of a shipment shows its blocks folded, one open at a time (16.12.2026): open the block first,
-  // the way a person does. «Распознать и сверить» sits in the bar above the blocks.
-  async function openBlock(id){
-    const block=page.locator(`details[data-fold="${id}"]`);
-    if(await block.getAttribute('open')===null)await block.locator('summary.fold-head').first().click();
-    await page.locator(`details[data-fold="${id}"][open]`).waitFor();
-  }
-  const docs=async block=>{await go(`/shipments/${shipment}?tab=documents`);await openBlock(block);};
-  const recognise=()=>page.locator('.docs-tab-toolbar form').filter({has:page.getByRole('button',{name:'Распознать и сверить',exact:true})});
+  // The «Документы» tab of a shipment is a list of things to do (22.12.2026): the Drive folder and one document open
+  // over it, the way a person gets there. «Распознать и сверить» is behind «⋯».
+  const drive=async()=>{await go(`/shipments/${shipment}?tab=documents`);await page.getByRole('button',{name:'+ Добавить',exact:true}).click();
+    await page.getByRole('link',{name:/^Из папки Google Drive/}).click();await page.locator('.doc-drawer #drive-folder').waitFor();await page.waitForLoadState('networkidle');};
+  const openDocument=async id=>{await go(`/shipments/${shipment}?tab=documents`);
+    const row=page.locator(`a.todo-row[data-document="${id}"]`),ready=page.locator('.todo-fold');
+    if(!await row.count()&&await ready.count())await ready.click();
+    await row.first().click();const drawer=page.locator('.doc-drawer');await drawer.locator('#source-documents').waitFor();await page.waitForLoadState('networkidle');return drawer;};
+  const recognise=async()=>{await page.getByRole('button',{name:'Другие действия с документами',exact:true}).click();return page.locator('#recognise-documents');};
+  // A value is a line with ✎; the input appears in its place.
+  async function correct(form,key,value){const line=form.locator('.review-field').filter({has:page.locator(`[name="field_${key}"]`)});
+    const missing=form.locator('details').filter({has:line});if(await missing.count()&&await missing.getAttribute('open')===null)await missing.locator('summary').click();
+    await line.getByRole('button').click();await form.locator(`input[name="field_${key}"]:not([type="hidden"])`).fill(value);}
   const formWith=(name,value)=>page.locator('form').filter({has:page.locator(`input[name="${name}"][value="${value}"]`)});
   const buttonForm=label=>page.locator('form').filter({has:page.getByRole('button',{name:label,exact:true})});
   const date=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,10);
@@ -128,14 +132,14 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
       await fill(f,{transport_id:vehicle.id,quantity:qty});await submit(f,'Распределить');
     }
     assert.equal(items().reduce((n,i)=>n+Number(i.qty),0),150);step('two vehicles and cargo allocation');
-    await docs('shipdocs.drive');
+    await drive();
     let f=page.locator('#drive-folder form').filter({has:page.locator('[name="folder"]')});
     await fill(f,{folder:`https://drive.google.com/drive/folders/${fixtures.folder}`});await submit(f,'Привязать папку');
-    await docs('shipdocs.drive');
+    await drive();
     await submit(page.locator('#drive-folder form').filter({has:page.getByRole('button',{name:SCAN_FOLDER,exact:true})}),SCAN_FOLDER);
     const typeIds=q("select jsonb_object_agg(code,id) from public.document_types;");
     // The files of the folder are one line each (13.12.2026): the type of every file, its mark, then one upload.
-    await docs('shipdocs.drive');
+    await drive();
     for(const file of fixtures.files){
       const code=file.key.startsWith('cmr')?'cmr':file.key==='packing'?'packing_list':file.key==='customs'?'customs_declaration':'invoice';
       assert.ok(typeIds[code],code);
@@ -153,8 +157,8 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     assert.equal(q(`select count(*) from public.shipment_drive_files where shipment_id='${shipment}' and imported_document_id is not null;`),5);
     step('five files imported via read-only folder form');
     await go(`/shipments/${shipment}?tab=documents`);
-    await submit(recognise(),'Распознать и сверить');
-    const sources=()=>q(`select jsonb_agg(jsonb_build_object('id',e.id,'status',e.status,'file',f.file_id,'data',e.extracted_data,'confirmed',e.confirmed_data,'reviewed',e.reviewed_at,'transport',e.shipment_transport_id) order by e.id) from public.shipment_source_extractions e join public.shipment_drive_files f on f.imported_document_id=e.document_id and f.shipment_id=e.shipment_id where e.shipment_id='${shipment}' and e.status<>'superseded';`);
+    await submit(await recognise(),'Распознать и сверить');
+    const sources=()=>q(`select jsonb_agg(jsonb_build_object('id',e.id,'document',e.document_id,'status',e.status,'file',f.file_id,'data',e.extracted_data,'confirmed',e.confirmed_data,'reviewed',e.reviewed_at,'transport',e.shipment_transport_id) order by e.id) from public.shipment_source_extractions e join public.shipment_drive_files f on f.imported_document_id=e.document_id and f.shipment_id=e.shipment_id where e.shipment_id='${shipment}' and e.status<>'superseded';`);
     assert.equal(sources().length,5);
     assert.ok(sources().every(s=>['extracted','needs_review'].includes(s.status)),JSON.stringify(sources()));
     assert.equal(sources().find(s=>s.file.endsWith('_invoice')).data.commodity_invoice.items.length,2);
@@ -164,34 +168,35 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     step('real OCR pipeline through synthetic HTTP boundary');
     // Review generic requisites through the actual source forms. No direct review RPC.
     for(const source of sources()){
-      await docs('shipdocs.reading');
-      const details=page.locator('#source-documents details').filter({has:page.locator(`input[name="extraction_id"][value="${source.id}"]`)}).first();
-      if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
+      let details=await openDocument(source.document);
       const file=fixtures.files.find(file=>file.id===source.file);
       if(file.key.startsWith('cmr')){
         const contextForm=details.locator('form').filter({has:page.locator('[name="context_reason"]')});
+        const machine=details.locator('details').filter({has:contextForm});if(await machine.getAttribute('open')===null)await machine.locator('summary').click();
         await fill(contextForm,{transport_id:vehicles[file.key==='cmr1'?0:1].id,context_reason:'Synthetic original identifies this transport'});
-        await submit(contextForm,'Сохранить контекст');
-        await docs('shipdocs.reading');
-        if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
+        await submit(contextForm,'Сохранить машину');
+        assert.equal(new URL(page.url()).searchParams.get('doc'),source.document,'the document stays open after its vehicle is saved');
+        details=page.locator('.doc-drawer');
       }
-      f=details.locator('form').filter({has:page.getByRole('button',{name:'Подтвердить данные',exact:true})});
+      f=details.locator('form').filter({has:page.getByRole('button',{name:'Всё верно',exact:true})});
       if(file.key==='customs'){
         f=details.locator('form').filter({has:page.locator('[name="review_note"]')});
         await fill(f,{review_note:'Synthetic declaration original and commodity lines checked; no company data'});
         await f.locator('[name="checked"]').check();await submit(f,'Подтвердить сверку декларации');
       }else{
-        if(file.key==='invoice')await fill(f,{field_order_number:'MANUAL-ORDER-VERIFIED'});
-        await submit(f,'Подтвердить данные');
+        if(file.key==='invoice')await correct(f,'order_number','MANUAL-ORDER-VERIFIED');
+        // The scenario fills the shipment by its own steps: the documents only confirm what they say.
+        const apply=f.locator('[name="apply_to_shipment"]');if(await apply.count())await apply.uncheck();
+        await submit(f,'Всё верно');
       }
     }
     const confirmedBefore=sources().filter(s=>s.status==='confirmed');
     assert.equal(confirmedBefore.length,5,'All five sources must be manually confirmed');
     assert.equal(confirmedBefore.find(s=>s.file.endsWith('_invoice')).confirmed.order_number,'MANUAL-ORDER-VERIFIED');
     await go(`/shipments/${shipment}?tab=documents`);
-    await submit(recognise(),'Распознать и сверить');
+    await submit(await recognise(),'Распознать и сверить');
     assert.deepEqual(sources().filter(s=>s.status==='confirmed'),confirmedBefore);evidence.manualConfirmationsPreserved=true;
-    await docs('shipdocs.drive');
+    await drive();
     await submit(page.locator('#drive-folder form').filter({has:page.getByRole('button',{name:SCAN_FOLDER,exact:true})}),SCAN_FOLDER);
     assert.equal(q('select count(*) from public.documents;'),5);
     assert.equal(q('select count(*) from public.document_versions;'),5);
@@ -202,10 +207,9 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     // Its 100 pieces of Alpha are manually distributed 60/40 across the existing vehicle lines.
     const invoiceSource=sources().find(s=>s.file.endsWith('_invoice'));
     for(let attempt=0;attempt<2;attempt++){
-      await docs('shipdocs.reading');
-      const details=page.locator('#source-documents details').filter({has:page.locator(`input[name="extraction_id"][value="${invoiceSource.id}"]`)}).first();
-      if(await details.getAttribute('open')===null)await details.locator('summary').first().click();
+      const details=await openDocument(invoiceSource.document);
       const quantities=details.locator('form.document-quantities');
+      const lines=details.locator('details').filter({has:quantities}).first();if(await lines.getAttribute('open')===null)await lines.locator('summary').first().click();
       for(const item of items())await quantities.locator(`[name="qty_${item.id}"]`).fill(String(item.qty));
       await quantities.locator('[name="target"]').selectOption('both');
       await quantities.locator('[name="checked"]').check();
@@ -380,7 +384,8 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     assert.match(restrictedText,/Нет доступа|нет прав/i);
     assert.doesNotMatch(restrictedText,/396(?:[,.]00)?\s*EUR/);
     await restrictedPage.goto(`${base}/shipments/${shipment}?tab=documents`);await restrictedPage.waitForLoadState('networkidle');
-    assert.equal(await restrictedPage.getByRole('button',{name:'Подтвердить данные',exact:true}).count(),0);
+    assert.equal(await restrictedPage.getByRole('button',{name:'Всё верно',exact:true}).count(),0);
+    assert.equal(await restrictedPage.locator('.todo-row').count(),0);
     assert.equal(await restrictedPage.getByText('MANUAL-ORDER-VERIFIED',{exact:true}).count(),0);
     await restrictedPage.screenshot({path:join(output,'restricted-user.png'),fullPage:true});
     await restrictedPage.goto(`${base}/shipments/prepare?shipment=${shipment}`);await restrictedPage.waitForLoadState('networkidle');
