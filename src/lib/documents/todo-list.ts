@@ -52,11 +52,12 @@ function term(document: Pick<ListedDocument, "validUntil">, today: string) {
   return { state, text: state === "valid" ? `срок до ${date}` : "", why: "" };
 }
 
-function documentItem(document: ListedDocument, today: string, state: Pick<DocumentItem, "mark" | "why" | "action" | "href" | "waits">): DocumentItem {
+export function documentItem(document: ListedDocument, today: string, state: Pick<DocumentItem, "mark" | "why" | "action" | "href" | "waits">): DocumentItem {
   const vehicles = [...document.vehicles].sort((a, b) => a - b).map(number => `№${number}`).join(", ");
+  const until = term(document, today); // said once: a term that is the task itself is not repeated in the line above it
   const line = [
     vehicles && `Машина ${vehicles}`, document.number && `№ ${document.number}`, document.date && `от ${formatDate(document.date)}`,
-    term(document, today).text, document.rejected && "отклонён, в комплект не входит",
+    !state.why.includes(until.why) && until.text, document.rejected && "отклонён, в комплект не входит",
     !document.number && !document.date && document.title !== document.typeName && document.title,
   ].filter(Boolean).join(" · ");
   return { key: document.id, documentId: document.id, title: document.typeName, line, ...state,
@@ -141,15 +142,26 @@ export function nextToCheck(list: Pick<DocumentTodoList, "todo">, current: strin
   return next && next.documentId !== current ? next.documentId : null;
 }
 
-/** Documents of a customer, supplier, product, warehouse, batch…: a task is only a term that is over or about to be. */
-export function expiryItems(documents: readonly ListedDocument[], options: { today: string; href: (id: string) => string }): DocumentTodoList {
+/** What one document asks for outside its shipment: its term, or a reading nobody has checked. */
+export function documentState(document: ListedDocument, today: string): Pick<DocumentItem, "mark" | "why" | "action" | "waits"> {
+  const { state, why } = term(document, today);
+  const waits = document.reading === "review" || document.reading === "failed" || document.reading === "stale";
+  const unread = waits ? UNREAD[document.reading] ?? ["Прочитан, но ещё не проверен"] : [];
+  if (state === "expired") return { mark: "need", why: [why, ...unread], action: "Обновить", waits };
+  if (state === "expiring") return { mark: "check", why: [why, ...unread], action: waits ? "Проверить" : "Открыть", waits };
+  return waits ? { mark: "check", why: unread, action: "Проверить", waits } : { mark: "ok", why: [], action: null, waits };
+}
+
+/** Documents of a customer, supplier, product, warehouse, batch…: a task is a term that is over or about to be, or an
+ *  unchecked reading where readings are known. */
+export function objectDocumentList(documents: readonly ListedDocument[], options: { today: string; href: (id: string) => string }): DocumentTodoList {
   const todo: { until: string; item: DocumentItem }[] = [], ready: { category: string; item: DocumentItem }[] = [];
   for (const document of documents) {
-    const { state, why } = term(document, options.today);
-    const href = options.href(document.id);
-    if (state === "expired" || state === "expiring") todo.push({ until: document.validUntil!, item: documentItem(document, options.today,
-      { mark: state === "expired" ? "need" : "check", why: [why], action: state === "expired" ? "Обновить" : "Открыть", href, waits: false }) });
-    else ready.push({ category: document.category, item: documentItem(document, options.today, { mark: "ok", why: [], action: null, href, waits: false }) });
+    const state = documentState(document, options.today);
+    const item = documentItem(document, options.today, { ...state, href: options.href(document.id) });
+    if (state.mark === "ok") ready.push({ category: document.category, item });
+    // First the terms, the nearest on top; then what is only unchecked.
+    else todo.push({ until: term(document, options.today).why ? document.validUntil! : "9999", item });
   }
   return { todo: todo.sort((a, b) => a.until.localeCompare(b.until)).map(entry => entry.item), ready: grouped(ready), later: [], documents: documents.length, warnings: 0 };
 }

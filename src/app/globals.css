@@ -451,7 +451,7 @@ input,select,textarea{border-radius:var(--radius-control)}
 .document-review-preview a { color: var(--document-link); }
 
 a:is([href^="/documents/"], [href^="/portal/documents/"]) {
-  &:not(:where(.doc-row, .reference-row)),
+  &:not(:where(.doc-row, .reference-row, .todo-row)),
   & > div:first-child > strong {
     color: var(--document-link);
     text-decoration: none;
@@ -1113,13 +1113,26 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
   .todo-need .todo-action,.todo-check .todo-action,.todo-new .todo-action{grid-column:2/-1;justify-self:start}
   .review-submit,.review-submit button{width:100%}
 }
-@media print{.todo-menus,.todo-find,.doc-drawer-layer{display:none}}
-/* Document requisites behind the ✎ of the current version (21.12.2026). */
-.doc-requisites-toggle{display:inline-grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--muted);font:inherit;font-size:16px;cursor:pointer}
-.doc-requisites-toggle:hover,.doc-requisites-toggle.is-open{color:var(--ink);border-color:var(--ink)}
-.doc-requisites-toggle:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
-.doc-requisites{padding:4px 0 16px;border-top:1px dashed var(--line)}
-.doc-requisites .doc-form{margin-top:12px}
+/* The common journal: a search and shelves; the card of a document has the look of an open one. */
+.journal-find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:0}
+.journal-find button{min-height:46px}
+.journal-views{display:flex;flex-wrap:wrap;gap:8px}
+.journal-views a{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}
+.journal-views a:hover{border-color:var(--ink)}
+.journal-views a[aria-current]{border-color:var(--ink);background:var(--ink);color:var(--surface)}
+.journal-shelf>summary{list-style:none}
+.journal-shelf>summary::-webkit-details-marker{display:none}
+.journal-shelf>summary>span:last-child::after{content:" ▾"}
+.journal-shelf[open]>summary>span:last-child::after{content:" ▴"}
+.journal-shelf[open]>summary{border-bottom:1px solid var(--line-soft)}
+.journal-found{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;font-size:14px}
+.journal-object{margin:0;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
+.journal-object+.todo-docs .todo-head h2{font-size:18px}
+.document-page .doc-sheet{top:24px}
+.document-page~.fold{margin-top:12px}
+.doc-places{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px;font-weight:600}
+.doc-places small{flex-basis:100%;color:var(--muted);font-size:13px;font-weight:400}
+@media print{.todo-menus,.todo-find,.journal-find,.journal-views,.doc-drawer-layer{display:none}}
 /* Shipment «Расходы» tab: expenses, proposals from the shipment's documents, manual form (20.12.2026). */
 .shipment-expenses .expense-table{display:grid;margin-top:12px}
 .expense-row{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(200px,1.6fr) minmax(130px,1fr) 92px minmax(120px,.8fr) minmax(110px,.7fr);gap:12px;align-items:center;padding:9px 6px;border-top:1px solid var(--line-soft);font-size:12px}
