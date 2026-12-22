@@ -26,6 +26,8 @@ export async function updateSession(request: NextRequest, extraHeaders?: Headers
   if (["/api/health/live", "/api/health/ready"].includes(request.nextUrl.pathname)) return next();
   // Exact internal worker route authenticates with its own server secret, never employee cookies.
   if (request.nextUrl.pathname === "/api/telegram/process") return next();
+  // Daily load of official rates: the same, with CRON_SECRET.
+  if (request.nextUrl.pathname === "/api/finance/national-bank-rates") return next();
   if (!hasSupabaseEnv()) return next();
 
   const { url, publishableKey } = getSupabaseEnv();
