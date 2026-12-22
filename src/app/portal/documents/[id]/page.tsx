@@ -28,22 +28,15 @@ export default async function PortalDocumentPage({ params, searchParams }: { par
   return <main className="app-shell">
     <PortalSidebar profile={profile} active="documents" />
     <section className="workspace admin-workspace portal-workspace">
-      <header className="topbar"><div><p className="eyebrow">{document.type_name ?? "Документ"}</p><h1>{document.title}</h1></div><Link className="ghost button-link" href="/portal/documents">К списку</Link></header>
-    <WorkflowHelp section="portal"/>
+      <header className="topbar"><div><p className="eyebrow">{document.title === document.type_name ? "Документ" : document.title}</p><h1>{document.type_name ?? "Документ"}{document.document_number ? ` № ${document.document_number}` : ""}</h1></div>
+        <div className="topbar-actions">{flags.download && <a className="primary button-link" href={`/portal/documents/${id}/download?version=${document.version_id}`}>Скачать</a>}<Link className="ghost button-link" href="/portal/documents">Все документы</Link></div></header>
+      <WorkflowHelp section="portal"/>
       {notice.error && <div className="login-error admin-message">{notice.error}</div>}
-      <section className="shipment-summary-grid">
-        <article className="summary-card"><p>Номер</p><strong>{document.document_number || "—"}</strong></article>
-        <article className="summary-card"><p>Дата документа</p><strong>{formatDate(document.document_date)}</strong></article>
-        <article className="summary-card"><p>Статус</p><strong>Доступен</strong></article>
-        <article className="summary-card"><p>Открыт</p><strong>{formatDateTime(document.created_at)}</strong></article>
-      </section>
       <section className="panel admin-section">
-        <div className="panel-heading"><div><p className="eyebrow">Файл</p><h2>Опубликованная версия</h2></div></div>
+        <div className="operation-facts"><div><small>Дата документа</small><strong>{formatDate(document.document_date)}</strong></div><div><small>Файл</small><strong>{document.original_filename}</strong></div>
+          <div><small>Размер</small><strong>{formatFileSize(document.file_size_bytes)}</strong></div><div><small>Загружен</small><strong>{formatDateTime(document.uploaded_at)}</strong></div></div>
         {document.description && <p className="doc-description">{document.description}</p>}
-        <div className="doc-version-list"><div className="doc-version-row is-current">
-          <span className="stage-number">v{document.version_number}</span><div><strong>{document.original_filename}</strong><small>{formatFileSize(document.file_size_bytes)}</small></div><div><strong>{formatDateTime(document.uploaded_at)}</strong></div>
-          <div className="doc-version-actions">{flags.download ? <a className="primary button-link compact" href={`/portal/documents/${id}/download?version=${document.version_id}`}>Скачать оригинал</a> : <span className="form-help">Скачивание отключено</span>}</div>
-        </div></div>
+        {!flags.download && <p className="form-help">Скачивание отключено. Обратитесь к менеджеру ARSEO.</p>}
       </section>
     </section>
   </main>;

@@ -11,11 +11,10 @@ export async function loadSaleDocumentTypes(supabase: SupabaseClient) {
   return saleDocumentTypes((data ?? []) as SaleDocumentType[]);
 }
 
-export function SaleDocumentUpload({ saleId, types, returnTab }: { saleId: string; types: SaleDocumentType[]; returnTab: "documents" | "related" }) {
+export function SaleDocumentUpload({ saleId, types }: { saleId: string; types: SaleDocumentType[] }) {
   if (!types.length) return <p className="form-help">В справочнике нет видов документов для заказа. Обратитесь к администратору.</p>;
   return <form action={attachSaleDocumentAction} className="related-upload">
     <input type="hidden" name="sale_id" value={saleId}/>
-    <input type="hidden" name="return_tab" value={returnTab}/>
     <label>Вид документа<select name="document_type_id" required defaultValue={types[0].id}>
       {types.map(type => <option value={type.id} key={type.id}>{type.name_ru}</option>)}
     </select></label>
