@@ -343,7 +343,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     f=page.locator('.doc-drawer form').filter({has:page.locator('[name="document_type_id"]')});await f.locator('input[type="file"]').setInputFiles(pdf('Synthetic waybill.pdf'));
     await f.locator('[name="document_number"]').fill('W-1');await submit(f,'Прикрепить к заказу');
     assert.equal(await page.locator('.doc-drawer').count(),0,'the form closes once the file is attached');
-    await page.getByRole('button',{name:/^✓ Готово/}).click();await page.locator('.todo-row').filter({hasText:'W-1'}).waitFor();
+    await page.getByRole('button',{name:/Готово: 1/}).click();await page.locator('.todo-row').filter({hasText:'W-1'}).waitFor();
     for(const [width,name] of [[1440,'sale-documents-1440'],[390,'sale-documents-390']]){await page.setViewportSize({width,height:900});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`no sideways scroll at ${width}`);await page.screenshot({path:join(output,`${name}.png`),fullPage:true});}
     await page.setViewportSize({width:1440,height:1000});evidence.documentsEverywhere=true;
