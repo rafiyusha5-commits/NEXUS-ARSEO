@@ -41,8 +41,9 @@ export type DocumentGateway = {
   insertVersion(input: InsertVersionCall): Promise<string | null>;
   archiveDocument(documentId: string, reason: string): Promise<string | null>;
   getVersionFile(documentId: string, versionId: string | null): Promise<{ path: string; filename: string; versionNumber: number } | null>;
-  createSignedUrl(path: string, expiresInSeconds: number, downloadName: string): Promise<string | null>;
-  recordDownload(documentId: string, versionNumber: number): Promise<void>;
+  /** `downloadName: null` — a link that shows the file instead of saving it. */
+  createSignedUrl(path: string, expiresInSeconds: number, downloadName: string | null): Promise<string | null>;
+  recordDownload(documentId: string, versionNumber: number, preview?: boolean): Promise<void>;
 };
 
 export type RegisterDocumentCall = DocumentMetadata & {
@@ -236,14 +237,16 @@ export async function createDocumentDownloadUrl(
   gateway: DocumentGateway,
   documentId: string,
   versionId: string | null,
+  /** The sheet beside the data (22.12.2026): the same checks and the same record, marked as a view. */
+  preview = false,
 ): Promise<OperationResult<string>> {
   if (!isUuid(documentId) || (versionId !== null && !isUuid(versionId))) return fail("invalid", "Некорректная ссылка");
   const permissions = await gateway.permissions();
   if (!permissions.view) return fail("forbidden", "Недостаточно прав для просмотра документа");
   const version = await gateway.getVersionFile(documentId, versionId);
   if (!version) return fail("not_found", "Файл документа не найден");
-  const url = await gateway.createSignedUrl(version.path, SIGNED_URL_TTL_SECONDS, version.filename);
+  const url = await gateway.createSignedUrl(version.path, SIGNED_URL_TTL_SECONDS, preview ? null : version.filename);
   if (!url) return fail("storage_unavailable", "Не удалось получить ссылку на файл. Проверьте настройку хранилища");
-  await gateway.recordDownload(documentId, version.versionNumber);
+  await gateway.recordDownload(documentId, version.versionNumber, preview);
   return { ok: true, value: url };
 }

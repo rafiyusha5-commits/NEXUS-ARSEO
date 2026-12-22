@@ -61,7 +61,7 @@ export default async function SplitDocumentPage({ params, searchParams }: { para
   if (version.mime_type !== "application/pdf") return notice("Разделить по страницам можно только PDF. Этот файл — изображение или документ другого вида.");
 
   const { data: blocking } = await supabase.from("shipment_source_extractions").select("status").eq("shipment_id", id).eq("document_version_id", version.id).in("status", ["confirmed", "pending"]);
-  if (blocking?.some(row => row.status === "confirmed")) return notice("Распознанные данные этого файла уже подтверждены. Чтобы разделить его, сначала отмените подтверждение на вкладке «Документы».");
+  if (blocking?.some(row => row.status === "confirmed")) return notice("Распознанные данные этого файла уже подтверждены. Чтобы разделить его, откройте его на вкладке «Документы» и прочитайте заново.");
   if (blocking?.length) return notice("Файл сейчас распознаётся. Дождитесь результата и откройте разделение снова.");
 
   const { data: file } = await supabase.storage.from(DOCUMENT_BUCKET).download(version.storage_path);

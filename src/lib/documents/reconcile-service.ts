@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { currentCommoditySource } from "@/lib/document-extraction/commodity-evidence";
 import { PublicError, ruleViolationMessage } from "@/lib/errors/public-message";
 import { selectAll } from "@/lib/supabase/select-all";
-import { agreedDecisions, confirmationPlan, isInternalTable, isOutsideReconciliation, reconcileRows, type ReconcileDecision, type ReconcileRow, type ReconcileSource } from "./reconcile";
+import { agreedDecisions, confirmationPlan, isInternalTable, isOutsideReconciliation, ownDecisions, reconcileRows, type ReconcileDecision, type ReconcileRow, type ReconcileSource } from "./reconcile";
 
 // «Сверка поставки»: reading the shipment's documents and decisions, writing decisions and confirming the documents
 // they complete. Everything runs with the employee's own session; the database checks every permission again.
@@ -105,4 +105,10 @@ export async function applyReconciliation(supabase: SupabaseClient, shipmentId: 
 export async function acceptAgreedAfterRecognition(supabase: SupabaseClient, shipmentId: string, canUpdate: boolean): Promise<ReconcileOutcome | null> {
   try { return await applyReconciliation(supabase, shipmentId, agreedDecisions, canUpdate); }
   catch { console.error("[reconcile]", "auto_accept_failed"); return null; }
+}
+
+/** After «Всё верно» in a document. The document is already confirmed: on a failure its values stay on «Сверка поставки». */
+export async function acceptOwnValues(supabase: SupabaseClient, shipmentId: string, extractionId: string, canUpdate: boolean): Promise<void> {
+  try { await applyReconciliation(supabase, shipmentId, rows => ownDecisions(rows, extractionId), canUpdate); }
+  catch { console.error("[reconcile]", "accept_own_failed"); }
 }

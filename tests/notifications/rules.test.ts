@@ -15,14 +15,14 @@ describe("notification links", () => {
     assert.deepEqual(notificationLink({ entity_type: "shipment", entity_id: SHIPMENT, shipment_id: SHIPMENT }), { href: `/shipments/${SHIPMENT}`, label: "Открыть поставку" });
     assert.deepEqual(notificationLink({ entity_type: "document", entity_id: TASK, shipment_id: null }), { href: `/documents/${TASK}`, label: "Открыть документ" });
     assert.deepEqual(notificationLink({ entity_type: "shipment_document_check", entity_id: SHIPMENT, shipment_id: SHIPMENT }),
-      { href: `/shipments/${SHIPMENT}?tab=documents#document-check`, label: "Открыть «Сверку»" });
+      { href: `/shipments/${SHIPMENT}?tab=documents&panel=check`, label: "Открыть «Сверку»" });
     assert.deepEqual(notificationLink({ entity_type: "shelf_life_control", entity_id: null, shipment_id: null }), { href: "/inventory/shelf-life", label: "Открыть «Контроль ОСГ»" });
     assert.deepEqual(notificationLink({ entity_type: "cash_calendar", entity_id: null, shipment_id: null }), { href: "/finance/cash", label: "Открыть платёжный календарь" });
     assert.deepEqual(notificationLink({ entity_type: "sale", entity_id: TASK, shipment_id: null }), { href: `/sales/${TASK}?tab=shipping`, label: "Открыть заказ" });
     assert.equal(notificationLink({ entity_type: "sale", entity_id: "../admin", shipment_id: null }), null);
     assert.deepEqual(notificationLink({ entity_type: "price_review", entity_id: TASK, shipment_id: null }), { href: `/sales/prices?tab=list&product=${TASK}`, label: "Открыть прайс товара" });
     assert.equal(notificationLink({ entity_type: "price_review", entity_id: "../admin", shipment_id: null }), null);
-    assert.deepEqual(notificationLink({ entity_type: "shipment_drive_folder", entity_id: TASK, shipment_id: TASK }), { href: `/shipments/${TASK}?tab=documents#drive-folder`, label: "Открыть папку поставки" });
+    assert.deepEqual(notificationLink({ entity_type: "shipment_drive_folder", entity_id: TASK, shipment_id: TASK }), { href: `/shipments/${TASK}?tab=documents&panel=drive`, label: "Открыть папку поставки" });
   });
 
   it("falls back to the shipment and to no link", () => {

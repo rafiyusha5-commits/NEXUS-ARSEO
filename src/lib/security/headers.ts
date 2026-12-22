@@ -31,6 +31,8 @@ export function contentSecurityPolicy(nonce: string, development = false): strin
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+    // The sheet of a document beside its data (22.12.2026): /documents/[id]/view redirects to a signed storage link.
+    "frame-src 'self' https://*.supabase.co",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join("; ");

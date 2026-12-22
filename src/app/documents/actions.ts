@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { documentReturn } from "@/lib/documents/return-to";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { publicErrorMessage } from "@/lib/errors/public-message";
@@ -105,7 +106,7 @@ export async function registerDocumentAction(formData: FormData) {
 export async function addDocumentVersionAction(formData: FormData) {
   const { supabase, user } = await requireUser();
   const documentId = text(formData, "document_id");
-  const back = isUuid(documentId) ? `/documents/${documentId}` : "/documents";
+  const back = isUuid(documentId) ? documentReturn(formData, documentId) : "/documents";
   const file = uploadedFile(formData);
   if (!file) redirect(withMessage(back, "error", "Выберите файл новой версии"));
 
@@ -117,7 +118,7 @@ export async function addDocumentVersionAction(formData: FormData) {
     optional(formData, "comment"),
   );
   if (!result.ok) redirect(withMessage(back, "error", result.error));
-  revalidatePath(back);
+  revalidatePath(back.split("?")[0]);
   revalidatePath("/documents");
   redirect(withMessage(back, "success", "Новая версия загружена"));
 }
@@ -137,9 +138,9 @@ export async function updateDocumentAction(formData: FormData) {
   const { supabase } = await requireUser();
   const documentId = text(formData, "document_id");
   if (!isUuid(documentId)) redirect(withMessage("/documents", "error", "Некорректный документ"));
-  const back = `/documents/${documentId}`;
+  const back = documentReturn(formData, documentId);
   // A refused save opens the requisites (behind the ✎ of the current version) again.
-  const retry = `${back}?edit=requisites`;
+  const retry = `${back}${back.includes("?") ? "&" : "?"}edit=requisites`;
 
   const metadata = readMetadata(formData);
   const error = validateDocumentMetadata(metadata);
@@ -152,7 +153,7 @@ export async function updateDocumentAction(formData: FormData) {
     .select("id");
   if (updateError) redirect(withMessage(retry, "error", publicErrorMessage(updateError,"Не удалось сохранить реквизиты документа.")));
   if (!data?.length) redirect(withMessage(retry, "error", "Изменения не сохранены: нет права или документ в архиве"));
-  revalidatePath(back);
+  revalidatePath(back.split("?")[0]);
   revalidatePath("/documents");
   redirect(withMessage(back, "success", "Реквизиты сохранены"));
 }
@@ -162,10 +163,10 @@ export async function clearDocumentAutofillAction(formData: FormData) {
   const { supabase } = await requireUser();
   const documentId = text(formData, "document_id");
   if (!isUuid(documentId)) redirect(withMessage("/documents", "error", "Некорректный документ"));
-  const back = `/documents/${documentId}`;
+  const back = documentReturn(formData, documentId);
   const { error } = await supabase.rpc("clear_document_autofill", { p_document_id: documentId });
   if (error) redirect(withMessage(back, "error", publicErrorMessage(error, "Не удалось отметить проверку")));
-  revalidatePath(back);
+  revalidatePath(back.split("?")[0]);
   redirect(withMessage(back, "success", "Данные, заполненные по документу, отмечены как проверенные"));
 }
 

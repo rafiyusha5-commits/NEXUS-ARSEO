@@ -1,4 +1,4 @@
-// The «Документы» tab of a shipment (2026-11-23, one table since 17.12.2026): pure functions, display only.
+// The required set of documents of a shipment (2026-11-23), the source of the list on its «Документы» tab: pure functions.
 
 export type KitRequirement = { typeId: string; typeName: string; mandatory: boolean; stageName: string | null; stageOrder: number | null;
   /** The rule asks for the document for every vehicle (document_requirements.applies_to = 'shipment_transport'). */
@@ -67,32 +67,4 @@ export function kitJournal(requirements: readonly KitRequirement[], documents: r
     total: lines.filter(line => line.counted).length,
     missingNow: lines.filter(line => line.tone === "now").map(line => line.name),
   };
-}
-
-export type TodoInput = { uploadable: number; toConfirm: number; unreadable: number; errors: number; workbook: boolean };
-export type TodoCard = { key: string; count: number | null; title: string; hint: string; action: string; href: string; tone: "now" | "wait" | "ok" | "error" };
-
-/** The «Что сделать сейчас» cards: only the ones with something to do. */
-export function todoCards(input: TodoInput, shipmentId: string): TodoCard[] {
-  const tab = `/shipments/${shipmentId}?tab=documents`;
-  const cards: TodoCard[] = [];
-  if (input.errors) cards.push({ key: "errors", count: input.errors, tone: "error", title: plural(input.errors, "ошибка в документах", "ошибки в документах", "ошибок в документах"),
-    hint: "Агент «Сверка» нашёл расхождения с карточкой поставки.", action: "Посмотреть ошибки", href: `${tab}#document-check` });
-  if (input.uploadable) cards.push({ key: "upload", count: input.uploadable, tone: "now", title: plural(input.uploadable, "файл в папке Drive не загружен", "файла в папке Drive не загружены", "файлов в папке Drive не загружены"),
-    hint: "Тип документа уже подставлен по названию — проверьте и загрузите.", action: "Загрузить файлы", href: `${tab}#drive-folder` });
-  if (input.toConfirm) cards.push({ key: "confirm", count: input.toConfirm, tone: "wait", title: plural(input.toConfirm, "документ ждёт сверки", "документа ждут сверки", "документов ждут сверки"),
-    hint: "Nexus сравнил документы между собой: совпавшее принято само, осталось выбрать верное там, где они расходятся.", action: "Открыть сверку", href: `/shipments/${shipmentId}/reconcile` });
-  if (input.unreadable) cards.push({ key: "failed", count: input.unreadable, tone: "error", title: plural(input.unreadable, "документ не прочитан", "документа не прочитаны", "документов не прочитаны"),
-    hint: "Откройте строку документа и повторите чтение или введите данные вручную. Внутренние таблицы (план-факт, самоинспекция) сюда не входят.", action: "Открыть", href: `${tab}#source-documents` });
-  if (input.workbook) cards.push({ key: "workbook", count: null, tone: "ok", title: "Сверка с «Вн расчетами»",
-    hint: "Отличия товаров от таблицы, растаможка, стикеры и распределение. Только сверка.", action: "Открыть сверку", href: `/shipments/${shipmentId}/workbook` });
-  return cards;
-}
-
-/** A short tag for a document type in the list («Инвойс» → «ИНВ»). */
-export function typeTag(typeName: string): string {
-  const known: Record<string, string> = { "Инвойс": "ИНВ", "Упаковочный лист": "УЛ", "Спецификация": "СП", "CMR": "CMR", "ТТН": "ТТН", "СНТ": "СНТ",
-    "Таможенная декларация": "ДТ", "Таможенный документ": "ТД", "Сертификат": "СЕР", "Договор-заявка на перевозку": "ДЗ", "Макет стикера": "СТ",
-    "Файл кодов маркировки": "ЧЗ", "Контракт с поставщиком": "КП", "Контракт с клиентом": "КК", "Гарантийное письмо": "ГП", "Накладная": "НАК" };
-  return known[typeName] ?? (typeName.replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").slice(0, 2).map(word => word[0]?.toLocaleUpperCase("ru") ?? "").join("") || "ДОК");
 }

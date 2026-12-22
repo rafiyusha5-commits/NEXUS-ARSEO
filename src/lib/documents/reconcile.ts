@@ -124,6 +124,12 @@ export function agreedDecisions(rows: readonly ReconcileRow[]): ReconcileDecisio
   return rows.filter(row => row.state === "agreed").map(row => ({ transportId: row.transportId, field: row.field, value: row.options[0].value, basis: basisOf(row), auto: true }));
 }
 
+/** «Всё верно» in a document: the values no other document has. Where documents differ the choice stays with «Сверка поставки». */
+export function ownDecisions(rows: readonly ReconcileRow[], sourceId: string): ReconcileDecision[] {
+  return rows.filter(row => row.state === "single" && row.cells.every(cell => cell.sourceId === sourceId))
+    .map(row => ({ transportId: row.transportId, field: row.field, value: row.options[0].value, basis: basisOf(row), auto: false }));
+}
+
 /** The employee's choice for a row; only a value one of the documents gives can be chosen. */
 export function chosenDecision(row: ReconcileRow, value: string): ReconcileDecision | null {
   const key = reconcileKey(row.field, value.trim());
