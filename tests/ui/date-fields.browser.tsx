@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { PeriodFilter } from "../../src/components/period-filter";
 import { ExpiryRegradePanel } from "../../src/components/inventory/expiry-regrade-panel";
+import { PartialShipmentForm } from "../../src/components/sales/partial-shipment-form";
 
 // Every kind of form that has a date field (owner decision of 01.12.2026: one look for all of them), with the markup of
 // the screens it stands for. data-sources names the files whose date fields the kind covers: the browser test checks
@@ -20,6 +21,9 @@ const kinds: Kind[] = [
     body: <details className="order-reschedule" open><summary>Перенести отгрузку · сейчас 05.12.2026</summary>
       <form className="inline-action" onSubmit={event => event.preventDefault()}><label>Новая дата<input name="planned_shipment_date" type="date" required/></label>
         <label>Причина<input name="reason" required placeholder="Почему переносится отгрузка"/></label><button className="secondary" type="submit">Перенести</button></form></details> },
+  { name: "Отгрузить не весь заказ: когда довезём остаток", sources: ["src/components/sales/partial-shipment-form.tsx"],
+    body: <PartialShipmentForm saleId="s1" today="2026-12-01" action={async () => {}}
+      lines={[{ itemId: "i1", sku: "ТЕСТ-001", name: "Конфеты шоколадные, 500 г", uom: "box", quantity: 100, available: 80 }]}/> },
   { name: "Справочная форма", sources: ["src/components/inventory/expiry-regrade-panel.tsx", "src/components/sales/customer-price-conditions.tsx",
     "src/components/sales/historical-sale-form.tsx", "src/components/finance/opening-balance-import.tsx", "src/components/finance/shipment-expenses-panel.tsx", "src/app/sales/page.tsx", "src/app/finance/cash/page.tsx",
     "src/app/finance/page.tsx", "src/app/finance/receivables/[id]/page.tsx", "src/app/finance/payables/[payee]/page.tsx", "src/app/purchase-plans/page.tsx",

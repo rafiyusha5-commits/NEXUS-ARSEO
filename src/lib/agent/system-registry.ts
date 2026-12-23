@@ -1843,6 +1843,34 @@ export const SYSTEM_SECTIONS: readonly SystemSection[] = [
     "idColumn": "id"
   },
   {
+    "key": "sale_shortages",
+    "title": "Недопоставки: что не вошло в отгрузку заказа",
+    "table": "sale_shortages",
+    "permissions": [
+      "sales.view"
+    ],
+    "columns": [
+      "id",
+      "sale_id",
+      "product_id",
+      "uom",
+      "quantity_before",
+      "quantity_left",
+      "decision",
+      "reason",
+      "note",
+      "remainder_sale_id",
+      "created_at"
+    ],
+    "search": [],
+    "date": "created_at",
+    "parent": "sale_id",
+    "path": "/sales/shortages",
+    "anyPermissions": [],
+    "rpc": null,
+    "idColumn": "id"
+  },
+  {
     "key": "sale_price_changes",
     "title": "История цен строк заказов",
     "table": "sale_item_price_changes",

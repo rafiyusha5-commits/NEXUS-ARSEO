@@ -15,6 +15,7 @@ const modules = {
 registerHooks({ resolve(specifier, context, next) {
   if (Object.hasOwn(modules, specifier)) return { url: `data:text/javascript,${encodeURIComponent(modules[specifier])}`, shortCircuit: true };
   if (specifier === '@/lib/errors/public-message') return next(new URL('../../src/lib/errors/public-message.ts', import.meta.url).href, context);
+  if (specifier === '@/lib/sales/order-shortage') return next(new URL('../../src/lib/sales/order-shortage.ts', import.meta.url).href, context);
   return next(specifier, context);
 } });
 globalThis.fetch = () => { throw new Error('NETWORK_FORBIDDEN'); };
