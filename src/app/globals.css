@@ -1130,6 +1130,49 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
 .journal-found{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;font-size:14px}
 .journal-object{margin:0;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
 .journal-object+.todo-docs .todo-head h2{font-size:18px}
+/* Price list by brands (owner decision 23.12.2026, price-groups.tsx): a line per product, its card in the same panel. */
+.list-tools{display:flex;flex-wrap:wrap;gap:8px}
+.list-tools .todo-find{flex:1 1 260px;width:auto}
+.list-chip{min-height:46px;padding:0 18px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.list-chip:hover{border-color:var(--ink)}
+.list-chip[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--surface)}
+.workspace>.price-list,.workspace>.price-on-date{margin-top:20px}
+.price-brand{container-type:inline-size}
+.price-brand .todo-fold small{display:block;color:var(--warning);font-size:13px;font-weight:400}
+.price-brand div.todo-fold{cursor:default;background:none}
+.price-table{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.price-table :is(th,td){padding:10px 14px;border-top:1px solid var(--line-soft);text-align:right;vertical-align:top;font-size:15px;font-weight:400}
+.price-table :is(th,td) small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.price-table thead th{padding-block:8px;background:var(--surface-2);font-size:14px;font-weight:600;vertical-align:bottom}
+.price-table :is(thead th:first-child,tbody th){text-align:left}
+.price-table thead th:first-child{width:32%}
+.price-table tbody th{overflow-wrap:anywhere}
+.price-table tbody th a{color:var(--ink);font-weight:600;text-decoration:none}
+.price-table tbody tr{cursor:pointer}
+.price-table tbody tr:hover{background:var(--surface-2)}
+.price-table tbody td{white-space:nowrap}
+.price-manual{margin-right:5px;color:var(--muted)}
+@container(max-width:700px){.price-table :is(th,td):nth-child(n+3){display:none}.price-table thead th:first-child{width:62%}}
+.price-card h3{margin:0 0 6px;color:var(--muted);font-family:inherit;font-size:14px;font-weight:600}
+.price-line{border-top:1px solid var(--line-soft)}
+h3+.price-line{border-top:0}
+.price-line>span,.price-line>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;list-style:none}
+div.price-line>span{display:block}
+.price-line>summary{cursor:pointer}
+.price-line>summary::-webkit-details-marker{display:none}
+.price-line small,.price-history small{display:block;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.price-line b{display:block;font-size:17px;font-weight:600}
+.price-line[open]{margin-inline:-14px;padding-inline:14px;border-color:transparent;border-radius:12px;background:var(--surface-2)}
+.price-line .doc-form{grid-template-columns:repeat(2,minmax(0,1fr));margin:4px 0 14px}
+.price-history{display:grid;margin:0;padding:0;list-style:none}
+.price-history li{padding:9px 0;border-top:1px solid var(--line-soft)}
+.price-history li:first-child{border-top:0}
+.price-history b{font-size:15px;font-weight:600}
+.todo-pop .price-date{display:grid;gap:8px;margin-top:6px;padding:12px;border-top:1px solid var(--line-soft)}
+.price-date label{display:grid;gap:6px;color:var(--muted);font-size:13px}
+.price-date input{min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px}
+.todo-pop .price-date button{border:1px solid var(--line-strong);text-align:center}
+@media(max-width:640px){.price-line .doc-form{grid-template-columns:minmax(0,1fr)}}
 .document-page .doc-sheet{top:24px}
 .document-page~.fold{margin-top:12px}
 .doc-places{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px;font-weight:600}
