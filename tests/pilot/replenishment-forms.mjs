@@ -107,6 +107,17 @@ export async function runReplenishmentForms({ chromium, base, email, password, r
     assert.equal((await context.request.get(base + '/replenishment/export?run=' + run)).status(), 409);
     await page.reload(); assert.ok(await page.getByText('Данные изменились или наступил новый рабочий день.', { exact: false }).count());
     assert.equal(await page.getByRole('button', { name: 'Подготовить черновик плана закупки', exact: true }).isDisabled(), true);
+    // The same plan in its card (docs/purchase-plans.md): a quantity in boxes, then every step up to the approval.
+    await page.setViewportSize({ width: 1440, height: 1000 }); await page.goto(base + '/purchase-plans?plan=' + plan);
+    const pack = Number(sql(`select pack_multiple from public.purchase_plan_lines where purchase_plan_id='${plan}';`));
+    await page.locator('.plan-lines summary').first().click();
+    const boxes = page.getByRole('spinbutton', { name: /^Заказываем, коробов/ }), more = Number(await boxes.inputValue()) + 1;
+    await boxes.fill(String(more)); await submit('Сохранить');
+    assert.equal(Number(sql(`select approved_quantity from public.purchase_plan_lines where purchase_plan_id='${plan}';`)), more * pack);
+    for (const [label, status] of [['На логистическую проверку', 'in_review'], ['Логистика проверила', 'in_review'], ['Утвердить план', 'approved']]) {
+      await submit(label); assert.equal(sql(`select status from public.purchase_plans where id='${plan}';`).trim(), status);
+    }
+    await page.getByRole('button', { name: 'Создать поставку', exact: true }).waitFor();
     sql(`insert into public.user_permission_overrides(user_id,permission_id,effect,reason,granted_by)
       select u.id,p.id,'deny','Synthetic replenishment access test','${refs.user}' from auth.users u cross join public.permissions p where u.email='${restrictedEmail}' and p.code='customers.view';`);
     await context.clearCookies(); await login(restrictedEmail);

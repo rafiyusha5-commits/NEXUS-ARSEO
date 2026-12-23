@@ -1,47 +1,113 @@
-import { PendingSubmitButton } from "@/components/pending-submit-button";
-import { WorkflowHelp } from "@/components/workflow-help";
 import Link from "next/link";
+import { approvePurchasePlan, archivePurchasePlan, createPurchasePlan, createPurchasePlanVersion, createShipmentFromPlan, removePurchasePlanLine, reviewPurchasePlan, savePurchasePlanLine, submitPurchasePlan } from "@/app/purchase-plans/actions";
 import { AppSidebar } from "@/components/app-sidebar";
+import { DocumentDrawer } from "@/components/documents/document-drawer";
+import { DocumentMenu } from "@/components/documents/document-menu";
+import { EnteredForm } from "@/components/entered-form";
+import { PendingSubmitButton } from "@/components/pending-submit-button";
+import { PlanCard } from "@/components/replenishment/plan-card";
+import { PlanGroups } from "@/components/replenishment/plan-groups";
+import type { PlanProduct } from "@/components/replenishment/plan-line-form";
+import { WorkflowHelp } from "@/components/workflow-help";
 import { requirePageUser } from "@/lib/auth/access";
-import { approvePurchasePlan,archivePurchasePlan,createPurchasePlan,createPurchasePlanVersion,createShipmentFromPlan,removePurchasePlanLine,reviewPurchasePlan,savePurchasePlanLine,submitPurchasePlan } from "./actions";
+import { PLAN_STEPS, planHref, planId, planStep, type Plan, type PlanGoods, type PlanLine, type PlanStep } from "@/lib/replenishment/purchase-plans";
 import { selectAll } from "@/lib/supabase/select-all";
+import { dayText } from "@/lib/ui/format";
 
-const statusLabel:Record<string,string>={draft:"Черновик",in_review:"На согласовании",approved:"Утверждён",ordered:"Поставка создана",superseded:"Заменён",archived:"Архив"};
-const unitLabel:Record<string,string>={piece:"шт.",box:"короб",layer:"слой",pallet:"паллета",truck:"фура"};
-function localized(value:unknown){if(!value||typeof value!=="object")return"—";const item=value as Record<string,unknown>;return String(item.ru??item.en??item.kz??"—");}
-function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
-function date(value:string|null|undefined){return value?new Intl.DateTimeFormat("ru-RU").format(new Date(`${value}T00:00:00`)):"—";}
-function number(value:number|string){return Number(value).toLocaleString("ru-RU");}
-type Plan={id:string;name:string;version:number;status:string;source?:string;horizon_start:string;horizon_end:string;logistic_reviewed_at:string|null;review_comment:string|null;forecast:{name:string;version:number}|{name:string;version:number}[]|null;supplier:{legal_name:string;short_name:string|null}|{legal_name:string;short_name:string|null}[]|null;supplier_id:string};
-type Line={id:string;forecast_demand:number|string;stock_on_hand:number|string;stock_in_transit:number|string;stock_reserved:number|string;safety_stock:number|string;expiring_before_sale:number|string;suggested_quantity:number|string;rounding_uom:string;pack_multiple:number|string;rounded_quantity:number|string;approved_quantity:number|string;planned_order_date:string|null;shipment_id:string|null;comment:string|null;product:{internal_sku:string;name:unknown}|{internal_sku:string;name:unknown}[]|null};
+type One<T> = T | T[] | null;
+const one = <T,>(value: One<T> | undefined) => (Array.isArray(value) ? value[0] : value ?? undefined);
+type Numeric = number | string;
+type Name = { legal_name: string; short_name: string | null };
+type Product = { internal_sku: string; name: unknown };
+type PlanRow = { id: string; name: string; version: number; status: string; source: string | null; horizon_start: string; horizon_end: string; created_at: string; created_by: string | null; logistic_reviewed_at: string | null; approved_at: string | null;
+  review_comment: string | null; supplier_id: string; forecast: One<{ name: string; version: number }>; supplier: One<Name> };
+type GoodsRow = { id: string; purchase_plan_id: string; approved_quantity: Numeric; product: One<Product> };
+type LineRow = GoodsRow & { product_id: string; forecast_demand: Numeric; stock_on_hand: Numeric; stock_in_transit: Numeric; stock_reserved: Numeric; safety_stock: Numeric; expiring_before_sale: Numeric; suggested_quantity: Numeric; rounded_quantity: Numeric;
+  rounding_uom: string; pack_multiple: Numeric; planned_order_date: string | null; shipment_id: string | null; comment: string | null };
+type ProductRow = Product & { id: string; product_packaging: { uom: string; units_per_parent: Numeric }[] | null };
 
-export default async function PurchasePlansPage({searchParams}:{searchParams:Promise<{plan?:string;success?:string;error?:string}>}){
- const{profile,roles,supabase}=await requirePageUser();const query=await searchParams;const codes=["purchase_plans.view","purchase_plans.detail","purchase_plans.create","purchase_plans.update","purchase_plans.review","purchase_plans.approve","purchase_plans.order","purchase_plans.archive"];const{data:permissions}=await supabase.rpc("my_permissions",{p_codes:codes});const access=new Set((permissions??[])as string[]);
- if(!access.has("purchase_plans.view"))return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="purchase-plans"/><section className="workspace admin-workspace"><header className="topbar"><div><p className="eyebrow">Планирование</p><h1>План закупок</h1></div></header><div className="login-error admin-message">Нет доступа к планам закупок.</div></section></main>;
- const [{data:rawPlans,error},{data:forecasts},{data:suppliers}]=await Promise.all([
-  supabase.from("purchase_plans").select("*,forecast:forecasts(name,version),supplier:counterparties(legal_name,short_name)").order("created_at",{ascending:false}),
-  access.has("purchase_plans.create")?supabase.from("forecasts").select("id,name,version,horizon_start,horizon_end").eq("status","approved").order("approved_at",{ascending:false}):Promise.resolve({data:[]}),
-  access.has("purchase_plans.create")?selectAll((from,to)=>supabase.from("counterparties").select("id,legal_name,short_name").eq("status","active").overlaps("roles",["supplier","manufacturer"]).order("legal_name").order("id").range(from,to)):Promise.resolve({data:[]}),
- ]);const plans=(rawPlans??[])as Plan[];const selected=plans.find(item=>item.id===query.plan)??plans[0]??null;const detail=Boolean(selected&&access.has("purchase_plans.detail"));
- const [linesResult,productsResult,routesResult,warehousesResult,currenciesResult,profilesResult]=await Promise.all([
-  detail?supabase.from("purchase_plan_lines").select("*,product:products(internal_sku,name)").eq("purchase_plan_id",selected!.id).order("planned_order_date"):Promise.resolve({data:[]}),
-  detail?selectAll((from,to)=>supabase.from("products").select("id,internal_sku,name,product_packaging(uom,units_per_parent),product_suppliers!inner(supplier_id,status)").eq("status","active").eq("product_suppliers.supplier_id",selected!.supplier_id).eq("product_suppliers.status","active").order("internal_sku").order("id").range(from,to)):Promise.resolve({data:[]}),
-  detail?supabase.from("routes").select("id,name").eq("status","active").order("origin_country"):Promise.resolve({data:[]}),
-  detail?supabase.from("warehouses").select("id,code,name").eq("status","active").eq("is_virtual",false).order("code"):Promise.resolve({data:[]}),
-  detail?supabase.from("currencies").select("id,code").eq("is_active",true).order("code"):Promise.resolve({data:[]}),
-  detail?supabase.from("profiles").select("id,full_name").eq("is_active",true).order("full_name"):Promise.resolve({data:[]}),
- ]);const lines=(linesResult.data??[])as Line[];const products=productsResult.data??[];const routes=routesResult.data??[];const warehouses=warehousesResult.data??[];const currencies=currenciesResult.data??[];const profiles=profilesResult.data??[];
- return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="purchase-plans"/><section className="workspace admin-workspace">
-  <header className="topbar"><div><p className="eyebrow">Планирование</p><h1>План закупок</h1></div><span className="page-count">{plans.length} версий</span></header>
-    <WorkflowHelp section="planning"/>{query.error&&<div className="login-error admin-message">{query.error}</div>}{query.success&&<div className="login-success admin-message">{query.success}</div>}{error&&<div className="setup-notice">Не удалось загрузить данные раздела. Обновите страницу. Если ошибка повторится, сообщите администратору название раздела.</div>}
-  {!access.has("purchase_plans.create")&&<div className="setup-notice">Текущая роль показывает реестр и статусы. Создание плана доступно директору, директору по логистике и старшему менеджеру по логистике.</div>}
-  {access.has("purchase_plans.create")&&<section className="panel admin-section"><p className="eyebrow">Новая версия</p><h2>Создать план из утверждённого прогноза</h2><form action={createPurchasePlan} className="reference-form"><label>Название<input name="name" required placeholder="Закупки Fazer · Q1"/></label><label>Прогноз<select name="forecast_id" required defaultValue=""><option value="" disabled>Выберите утверждённый прогноз</option>{forecasts?.map(f=><option key={f.id} value={f.id}>{f.name} · v{f.version} · {date(f.horizon_start)}—{date(f.horizon_end)}</option>)}</select></label><label>Поставщик<select name="supplier_id" required defaultValue=""><option value="" disabled>Выберите поставщика</option>{suppliers?.map(s=><option key={s.id} value={s.id}>{s.short_name||s.legal_name}</option>)}</select></label><PendingSubmitButton pendingText="Выполняем…" className="primary">Создать план</PendingSubmitButton></form></section>}
-  <div className="forecast-layout"><section className="panel admin-section forecast-list"><p className="eyebrow">Версии</p><h2>Реестр планов</h2>{plans.map(plan=>{const supplier=one(plan.supplier);const forecast=one(plan.forecast);return <Link href={`/purchase-plans?plan=${plan.id}`} key={plan.id} className={`version-card ${selected?.id===plan.id?"selected":""}`}><strong>{plan.name} · v{plan.version}</strong><small>{supplier?.short_name||supplier?.legal_name} · {plan.source==="supplier_order"?"из заказа поставщику":`прогноз ${forecast?.name} v${forecast?.version}`}</small><span className={`status ${plan.status}`}>{statusLabel[plan.status]??plan.status}</span></Link>})}{!plans.length&&!error&&<p className="empty-state">Планов закупок пока нет.</p>}</section>
-  <section className="panel admin-section forecast-detail">{selected?(()=>{const supplier=one(selected.supplier);const forecast=one(selected.forecast);return <><p className="eyebrow">Версия {selected.version}</p><h2>{selected.name}</h2><div className="forecast-summary"><span>{supplier?.short_name||supplier?.legal_name}</span><span>{selected.source==="supplier_order"?"Из заказа поставщику, без прогноза":`Прогноз ${forecast?.name} · v${forecast?.version}`}</span><span>{date(selected.horizon_start)} — {date(selected.horizon_end)}</span><span className={`status ${selected.status}`}>{statusLabel[selected.status]}</span></div>{selected.review_comment&&<p className="form-help">Комментарий проверки: {selected.review_comment}</p>}
-   <div className="inline-form">{selected.status==="draft"&&access.has("purchase_plans.update")&&<form action={submitPurchasePlan}><input type="hidden" name="p_plan_id" value={selected.id}/><PendingSubmitButton pendingText="Выполняем…" className="primary compact">На логистическую проверку</PendingSubmitButton></form>}{selected.status==="in_review"&&selected.logistic_reviewed_at&&access.has("purchase_plans.approve")&&<form action={approvePurchasePlan}><input type="hidden" name="p_plan_id" value={selected.id}/><PendingSubmitButton pendingText="Выполняем…" className="primary compact">Утвердить план</PendingSubmitButton></form>}{["approved","ordered","superseded"].includes(selected.status)&&access.has("purchase_plans.create")&&<form action={createPurchasePlanVersion}><input type="hidden" name="p_plan_id" value={selected.id}/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Новая версия</PendingSubmitButton></form>}{!["approved","ordered"].includes(selected.status)&&(access.has("purchase_plans.archive")||selected.status==="draft")&&<form action={archivePurchasePlan}><input type="hidden" name="p_plan_id" value={selected.id}/><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">В архив</PendingSubmitButton></form>}</div>
-   {selected.status==="in_review"&&access.has("purchase_plans.review")&&<form action={reviewPurchasePlan} className="reference-form forecast-review"><input type="hidden" name="p_plan_id" value={selected.id}/><label className="wide-field">Комментарий<input name="comment" placeholder="Обоснование или причина возврата"/></label><PendingSubmitButton pendingText="Выполняем…" name="decision" value="approve" className="primary">Логистика проверила</PendingSubmitButton><PendingSubmitButton pendingText="Выполняем…" name="decision" value="return" className="secondary">Вернуть в черновик</PendingSubmitButton></form>}
-   {!detail?<p className="empty-state">Детализация недоступна текущей роли.</p>:<><h3>Позиции закупки</h3>{selected.status==="draft"&&access.has("purchase_plans.update")&&<form action={savePurchasePlanLine} className="reference-form purchase-line-form"><input type="hidden" name="p_plan_id" value={selected.id}/><label className="wide-field">Товар<select name="p_product_id" required defaultValue=""><option value="" disabled>Выберите товар производителя</option>{products.map(product=><option key={product.id} value={product.id}>{product.internal_sku} · {localized(product.name)}</option>)}</select></label><label>Остаток<input name="p_stock_on_hand" type="number" min="0" step="0.001" defaultValue="0" required/></label><label>В пути<input name="p_stock_in_transit" type="number" min="0" step="0.001" defaultValue="0" required/></label><label>Зарезервировано<input name="p_stock_reserved" type="number" min="0" step="0.001" defaultValue="0" required/></label><label>Страховой запас<input name="p_safety_stock" type="number" min="0" step="0.001" defaultValue="0" required/></label><label>Не успеет продаться<input name="p_expiring_before_sale" type="number" min="0" step="0.001" defaultValue="0" required/></label><label>Предложено вручную<input name="p_suggested_quantity" type="number" min="0" step="0.001" required/></label><label>Уровень округления<select name="p_rounding_uom" defaultValue="box">{Object.entries(unitLabel).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><label>Кратность<input name="p_pack_multiple" type="number" min="0.001" step="0.001" defaultValue="1" required/></label><label>Утверждаемое количество<input name="p_approved_quantity" type="number" min="0.001" step="0.001" required/></label><label>Дата заказа<input name="p_planned_order_date" type="date"/></label><label className="wide-field">Комментарий<input name="p_comment"/></label><PendingSubmitButton pendingText="Выполняем…" className="primary">Сохранить строку</PendingSubmitButton><p className="form-help wide-field">Спрос подставится из утверждённого прогноза. Предложение пока задаётся вручную; округление рассчитывается вверх по кратности.</p></form>}
-   <div className="table-scroll"><table className="data-table purchase-table"><thead><tr><th>Товар</th><th>Спрос</th><th>Остаток / резерв</th><th>В пути</th><th>Страховой</th><th>Предложено</th><th>Округлено</th><th>Утверждено</th><th>Заказ</th><th/></tr></thead><tbody>{lines.map(line=>{const product=one(line.product);return <tr key={line.id}><td><strong>{product?.internal_sku}</strong><br/>{localized(product?.name)}</td><td>{number(line.forecast_demand)}</td><td>{number(line.stock_on_hand)} / {number(line.stock_reserved)}</td><td>{number(line.stock_in_transit)}</td><td>{number(line.safety_stock)}</td><td>{number(line.suggested_quantity)}</td><td>{number(line.rounded_quantity)} ({unitLabel[line.rounding_uom]})</td><td><strong>{number(line.approved_quantity)}</strong></td><td>{line.shipment_id?<Link href={`/shipments/${line.shipment_id}`}>Открыть поставку</Link>:date(line.planned_order_date)}</td><td>{selected.status==="draft"&&access.has("purchase_plans.update")&&<form action={removePurchasePlanLine}><input type="hidden" name="p_plan_id" value={selected.id}/><input type="hidden" name="p_line_id" value={line.id}/><PendingSubmitButton pendingText="Выполняем…" className="text-action">Удалить</PendingSubmitButton></form>}</td></tr>})}</tbody></table>{!lines.length&&<p className="empty-state">Добавьте товары производителя в план.</p>}</div>
-   {selected.status==="approved"&&access.has("purchase_plans.order")&&<section className="shipment-create-box"><h3>Создать поставку RVI</h3><form action={createShipmentFromPlan} className="reference-form"><input type="hidden" name="p_plan_id" value={selected.id}/><label>Маршрут<select name="p_route_id" required defaultValue=""><option value="" disabled>Выберите</option>{routes.map(route=><option key={route.id} value={route.id}>{localized(route.name)}</option>)}</select></label><label>Валюта<select name="p_currency_id" required defaultValue=""><option value="" disabled>Выберите</option>{currencies.map(currency=><option key={currency.id} value={currency.id}>{currency.code}</option>)}</select></label><label>Склад назначения<select name="p_warehouse_id" required defaultValue=""><option value="" disabled>Выберите</option>{warehouses.map(warehouse=><option key={warehouse.id} value={warehouse.id}>{warehouse.code} · {localized(warehouse.name)}</option>)}</select></label><label>Ответственный<select name="p_responsible_user_id" required defaultValue={profile.id}>{profiles.map(person=><option key={person.id} value={person.id}>{person.full_name}</option>)}</select></label><label>Готовность<input name="p_planned_ready_date" type="date"/></label><label>Прибытие<input name="p_planned_arrival_date" type="date"/></label><PendingSubmitButton pendingText="Выполняем…" className="primary">Создать поставку</PendingSubmitButton></form></section>}</>}</>})():<p className="empty-state">Создайте первый план закупок.</p>}</section></div>
- </section></main>;
+const CODES = ["view", "detail", "create", "update", "review", "approve", "order", "archive"].map(code => `purchase_plans.${code}`);
+const localized = (value: unknown) => { if (!value || typeof value !== "object") return "—"; const name = value as Record<string, unknown>; return String(name.ru ?? name.en ?? name.kz ?? "—"); };
+const nameOf = (value: One<Name> | undefined) => { const name = one(value); return name ? name.short_name || name.legal_name : "Поставщик"; };
+const NONE = { data: null };
+
+// Purchase plans by supplier (owner decision 23.12.2026): the list, and what is open over it on the right by the address —
+// a plan (?plan=) or «+ План» (?panel=new). The list reads the plans and what each orders in all; the products of the
+// supplier, routes and employees, read on every visit before, only for the plan whose step needs them.
+export default async function PurchasePlansPage({ searchParams }: { searchParams: Promise<{ plan?: string; panel?: string; success?: string; error?: string }> }) {
+  const { profile, roles, supabase } = await requirePageUser();
+  const query = await searchParams;
+  const { data: granted } = await supabase.rpc("my_permissions", { p_codes: CODES });
+  const access = new Set((granted ?? []) as string[]);
+  if (!access.has("purchase_plans.view")) return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="purchase-plans"/><section className="workspace admin-workspace"><header className="topbar"><div><p className="eyebrow">Планирование</p><h1>План закупок</h1></div></header><div className="login-error admin-message">Нет доступа к планам закупок.</div></section></main>;
+  const detail = access.has("purchase_plans.detail"), canCreate = access.has("purchase_plans.create");
+  const asked = planId(query.plan), panel = !asked && query.panel === "new" && canCreate;
+
+  const [{ data: rows, error }, { data: goodsRows, error: goodsError }, { data: lineRows, error: linesError }, { data: forecasts }, { data: suppliers }] = await Promise.all([
+    selectAll((from, to) => supabase.from("purchase_plans").select("id,name,version,status,source,horizon_start,horizon_end,created_at,created_by,logistic_reviewed_at,approved_at,review_comment,supplier_id,forecast:forecasts(name,version),supplier:counterparties(legal_name,short_name)")
+      .order("created_at", { ascending: false }).order("id").range(from, to).returns<PlanRow[]>()),
+    detail ? selectAll((from, to) => supabase.from("purchase_plan_lines").select("id,purchase_plan_id,approved_quantity,product:products(internal_sku,name)").order("id").range(from, to).returns<GoodsRow[]>()) : { data: null, error: null },
+    detail && asked ? selectAll((from, to) => supabase.from("purchase_plan_lines").select("*,product:products(internal_sku,name)").eq("purchase_plan_id", asked).order("created_at").order("id").range(from, to).returns<LineRow[]>()) : { data: null, error: null },
+    panel ? supabase.from("forecasts").select("id,name,version,horizon_start,horizon_end").eq("status", "approved").order("approved_at", { ascending: false }) : NONE,
+    panel ? selectAll((from, to) => supabase.from("counterparties").select("id,legal_name,short_name").eq("status", "active").overlaps("roles", ["supplier", "manufacturer"]).order("legal_name").order("id").range(from, to)) : NONE,
+  ]);
+
+  const plans: Plan[] = (rows ?? []).map(row => { const forecast = one(row.forecast); return { id: row.id, name: row.name, version: row.version, status: row.status, fromOrder: row.source === "supplier_order", forecast: forecast ? `«${forecast.name}», версия ${forecast.version}` : null,
+    supplierId: row.supplier_id, supplier: nameOf(row.supplier), start: row.horizon_start, end: row.horizon_end, createdAt: row.created_at, reviewedAt: row.logistic_reviewed_at, approvedAt: row.approved_at, comment: row.review_comment, createdBy: row.created_by }; });
+  const goods: Record<string, PlanGoods> = detail && !goodsError ? Object.fromEntries(plans.map(plan => [plan.id, { products: 0, pieces: 0, text: "" }])) : {};
+  for (const row of goodsRows ?? []) { const total = goods[row.purchase_plan_id], product = one(row.product); if (total) { total.products += 1; total.pieces += Number(row.approved_quantity); total.text += ` ${product?.internal_sku ?? ""} ${localized(product?.name)}`; } }
+
+  const plan = asked ? plans.find(item => item.id === asked) ?? null : null, step = plan && planStep(plan);
+  const editing = plan && detail && step === "submit" && access.has("purchase_plans.update"), ordering = plan && detail && step === "order" && access.has("purchase_plans.order");
+  const [{ data: products }, { data: routes }, { data: warehouses }, { data: currencies }, { data: people }] = await Promise.all([
+    editing ? selectAll((from, to) => supabase.from("products").select("id,internal_sku,name,product_packaging(uom,units_per_parent),product_suppliers!inner(supplier_id,status)").eq("status", "active").eq("product_suppliers.supplier_id", plan.supplierId).eq("product_suppliers.status", "active")
+      .order("internal_sku").order("id").range(from, to).returns<ProductRow[]>()) : NONE,
+    ordering ? supabase.from("routes").select("id,name").eq("status", "active").order("origin_country") : NONE,
+    ordering ? supabase.from("warehouses").select("id,code,name").eq("status", "active").eq("is_virtual", false).order("code") : NONE,
+    ordering ? supabase.from("currencies").select("id,code").eq("is_active", true).order("code") : NONE,
+    ordering ? supabase.from("profiles").select("id,full_name").eq("is_active", true).order("full_name") : NONE,
+  ]);
+  const lines: PlanLine[] | null = detail ? (lineRows ?? []).map(row => { const product = one(row.product); return { id: row.id, productId: row.product_id, sku: product?.internal_sku ?? "—", name: localized(product?.name), demand: Number(row.forecast_demand), stock: Number(row.stock_on_hand), transit: Number(row.stock_in_transit),
+    reserved: Number(row.stock_reserved), safety: Number(row.safety_stock), expiring: Number(row.expiring_before_sale), suggested: Number(row.suggested_quantity), rounded: Number(row.rounded_quantity), unit: row.rounding_uom, pack: Number(row.pack_multiple), ordered: Number(row.approved_quantity),
+    orderDate: row.planned_order_date, shipmentId: row.shipment_id, comment: row.comment }; }) : null;
+  const offered: PlanProduct[] = (products ?? []).map(product => ({ id: product.id, label: `${product.internal_sku} · ${localized(product.name)}`, packs: Object.fromEntries((product.product_packaging ?? []).filter(pack => Number(pack.units_per_parent) > 0).map(pack => [pack.uom, Number(pack.units_per_parent)])) }));
+  const mine = Object.fromEntries(Object.entries(PLAN_STEPS).map(([code, item]) => [code, detail && access.has(item.right)])) as Record<PlanStep, boolean>;
+  const messages = <>{query.error && <div className="login-error admin-message" role="alert">{query.error}</div>}{query.success && <div className="login-success admin-message" role="status">{query.success}</div>}</>;
+
+  return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="purchase-plans"/><section className="workspace admin-workspace">
+    <header className="topbar"><div><p className="eyebrow">Планирование</p><h1>План закупок</h1></div><div className="topbar-actions todo-menus">
+      {canCreate && <Link className="primary button-link" href={planHref({ panel: "new" })} prefetch={false} scroll={false}>+ План</Link>}
+      <DocumentMenu label="⋯" name="Связанные экраны" className="ghost todo-more">
+        <Link href="/replenishment/stock" prefetch={false}>Хватит ли товара<small>остатки и продажи сейчас</small></Link>
+        <Link href="/replenishment/order" prefetch={false}>Заказ поставщику<small>сколько заказать по расчёту</small></Link>
+        <Link href="/forecasts" prefetch={false}>Прогнозы продаж<small>основание плана из прогноза</small></Link>
+      </DocumentMenu></div></header>
+    <WorkflowHelp section="purchasePlans"/>
+    {!plan && !panel && messages}
+    {(error || goodsError || linesError) && <div className="setup-notice">Не удалось загрузить данные раздела. Обновите страницу. Если ошибка повторится, сообщите администратору название раздела.</div>}
+    {asked && !plan && !error && <div className="setup-notice">План не найден или у вас нет доступа к нему.</div>}
+    <PlanGroups plans={plans} goods={goods} mine={mine} shown={`${plan?.id ?? ""}|${panel}`}/>
+    {!plans.length && !error && <p className="todo-done">Планов закупок пока нет.{canCreate && " Создайте первый кнопкой «+ План»."}</p>}
+
+    {plan && !linesError && <DocumentDrawer title={plan.name} subtitle={<>{plan.supplier} · версия {plan.version} · {dayText(plan.start)} — {dayText(plan.end)} · {plan.fromOrder ? "из заказа поставщику" : `прогноз ${plan.forecast ?? "—"}`}</>} closeHref={planHref()}>
+      {messages}
+      <PlanCard key={plan.id} plan={plan} lines={lines} products={offered} userId={profile.id} permissions={access}
+        choices={{ routes: (routes ?? []).map(route => ({ id: route.id, label: localized(route.name) })), warehouses: (warehouses ?? []).map(place => ({ id: place.id, label: `${place.code} · ${localized(place.name)}` })),
+          currencies: (currencies ?? []).map(currency => ({ id: currency.id, label: currency.code })), people: (people ?? []).map(person => ({ id: person.id, label: person.full_name })) }}
+        actions={{ save: savePurchasePlanLine, remove: removePurchasePlanLine, submit: submitPurchasePlan, review: reviewPurchasePlan, approve: approvePurchasePlan, version: createPurchasePlanVersion, archive: archivePurchasePlan, order: createShipmentFromPlan }}/>
+    </DocumentDrawer>}
+
+    {panel && <DocumentDrawer title="Новый план" subtitle="План закупок одного поставщика" closeHref={planHref()}>
+      {messages}<div className="doc-side plan-card">
+      <section className="bank-answer"><p><b>По расчёту Nexus</b><small>Nexus посчитает, сколько заказать по остаткам, продажам и срокам поставщика. Вы поправите количество и нажмёте «В план закупок».</small></p>
+        <p><Link className="primary button-link" href="/replenishment/order" prefetch={false}>Открыть «Заказ поставщику»</Link></p></section>
+      <section className="bank-answer"><p><b>Из утверждённого прогноза</b><small>Создаётся пустой план на период прогноза, товары добавляете сами.</small></p>
+        {forecasts?.length ? <EnteredForm action={createPurchasePlan} className="doc-form">
+          <label className="doc-form-full">Название<input name="name" required minLength={2} maxLength={160} placeholder="Например: закупка на первый квартал"/></label>
+          <label>Прогноз<select name="forecast_id" required defaultValue=""><option value="" disabled>Выберите прогноз</option>{forecasts.map(item => <option key={item.id} value={item.id}>{item.name}, версия {item.version} · {dayText(item.horizon_start)} — {dayText(item.horizon_end)}</option>)}</select></label>
+          <label>Поставщик<select name="supplier_id" required defaultValue=""><option value="" disabled>Выберите поставщика</option>{suppliers?.map(item => <option key={item.id} value={item.id}>{item.short_name || item.legal_name}</option>)}</select></label>
+          <PendingSubmitButton className="secondary" pendingText="Создаём…">Создать план</PendingSubmitButton></EnteredForm>
+          : <p>Утверждённых прогнозов нет. <Link href="/forecasts" prefetch={false}>Открыть прогнозы</Link></p>}</section></div>
+    </DocumentDrawer>}
+  </section></main>;
 }

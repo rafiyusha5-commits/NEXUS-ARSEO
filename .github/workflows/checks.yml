@@ -313,6 +313,8 @@ jobs:
         run: node scripts/test-list-search-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/list-search
       - name: 'Bank: payments with a card beside them, proposals, the next one after a decision (synthetic, no external services)'
         run: node scripts/test-bank-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/bank
+      - name: 'Purchase plans: by supplier, quantities in packs, the steps to a shipment (synthetic, no external services)'
+        run: node scripts/test-purchase-plans-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/purchase-plans
       - name: 'Shipment workflow: no GET mutation, return context, confirmation (synthetic HTTP)'
         run: node scripts/test-shipment-workflow-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/shipment-workflow
       - name: 'Transport context: operation, vehicle, reason, immutable once confirmed (synthetic HTTP)'
