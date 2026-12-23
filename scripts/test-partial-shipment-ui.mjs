@@ -81,6 +81,10 @@ try {
     const sent = JSON.parse(await page.locator('[data-sent]').textContent());
     assert.equal(sent.remainder_date, '2027-01-10'); assert.equal(sent.note, 'Повреждена упаковка');
     assert.deepEqual(JSON.parse(sent.lines).map(x => [x.item_id.at(-1), x.quantity, x.left, x.choice]), [['1', 100, 80, 'later'], ['2', 20, 0, 'out_of_stock'], ['3', 40, 39.5, 'other']]);
+    // A refusal of the database comes back to the same form: it still shows what was chosen, not its first options.
+    await page.waitForTimeout(150);
+    assert.deepEqual(await Promise.all(['ТЕСТ-002', 'ТЕСТ-003'].map(sku => line(sku).getByRole('combobox').inputValue())), ['out_of_stock', 'other']);
+    assert.equal(await page.locator('[name=remainder_date]').inputValue(), '2027-01-10');
     await page.close();
 
     page = await show('screen=order');
