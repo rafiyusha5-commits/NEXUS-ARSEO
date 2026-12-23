@@ -1,10 +1,10 @@
 // The price list shows only products that already have a price (public.price_list). A manual price can be set for
-// any active product (public.set_price_list_price), so the manager picks a product without prices from this list —
+// any active product (public.set_price_list_price), so the manager finds a product without prices under «Без цены» —
 // for example a price type the calculator has no column for, such as consignment.
 
-export type CatalogProduct = { id: string; internal_sku: string; name: unknown };
-export type PricedProduct = { id: string; sku: string; name: string };
-export type PriceProductChoice = { id: string; sku: string; name: string; hasPrices: boolean };
+export type CatalogProduct = { id: string; internal_sku: string; name: unknown; brand?: string | null };
+export type PricedProduct = { id: string; sku: string; name: string; brand?: string | null };
+export type PriceProductChoice = { id: string; sku: string; name: string; brand: string | null; hasPrices: boolean };
 
 // The same name as public.price_list shows: the Russian name, otherwise the article.
 export function productLabel(product: CatalogProduct): string {
@@ -17,7 +17,7 @@ export function productsWithoutPrices(catalog: readonly CatalogProduct[], priced
   const withPrices = new Set(priced.map((row) => row.id));
   return catalog
     .filter((product) => !withPrices.has(product.id))
-    .map((product) => ({ id: product.id, sku: product.internal_sku, name: productLabel(product), hasPrices: false }))
+    .map((product) => ({ id: product.id, sku: product.internal_sku, name: productLabel(product), brand: product.brand ?? null, hasPrices: false }))
     .sort((a, b) => a.sku.localeCompare(b.sku, "ru") || a.id.localeCompare(b.id));
 }
 
@@ -29,6 +29,6 @@ export function selectedPriceProduct(
 ): PriceProductChoice | null {
   if (!productId) return null;
   const row = priced.find((item) => item.id === productId);
-  if (row) return { id: row.id, sku: row.sku, name: row.name, hasPrices: true };
+  if (row) return { id: row.id, sku: row.sku, name: row.name, brand: row.brand ?? null, hasPrices: true };
   return withoutPrices.find((item) => item.id === productId) ?? null;
 }

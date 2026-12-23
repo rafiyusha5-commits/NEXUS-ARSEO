@@ -4,7 +4,7 @@ import { productLabel, productsWithoutPrices, selectedPriceProduct } from "../..
 
 const a = "a1a1a1a1-1111-4111-8111-111111111111", b = "b2b2b2b2-2222-4222-8222-222222222222", c = "c3c3c3c3-3333-4333-8333-333333333333";
 const catalog = [
-  { id: c, internal_sku: "SKU-3", name: { ru: "Конфеты" } },
+  { id: c, internal_sku: "SKU-3", name: { ru: "Конфеты" }, brand: "Альфа" },
   { id: a, internal_sku: "SKU-1", name: { ru: "Шоколад" } },
   { id: b, internal_sku: "SKU-2", name: { en: "Biscuits" } },
 ];
@@ -26,8 +26,8 @@ describe("products for a manual price", () => {
 
   it("opens a product with prices or one without prices yet, and nothing else", () => {
     const without = productsWithoutPrices(catalog, priced);
-    assert.deepEqual(selectedPriceProduct(a, priced, without), { id: a, sku: "SKU-1", name: "Шоколад", hasPrices: true });
-    assert.deepEqual(selectedPriceProduct(c, priced, without), { id: c, sku: "SKU-3", name: "Конфеты", hasPrices: false });
+    assert.deepEqual(selectedPriceProduct(a, priced, without), { id: a, sku: "SKU-1", name: "Шоколад", brand: null, hasPrices: true });
+    assert.deepEqual(selectedPriceProduct(c, priced, without), { id: c, sku: "SKU-3", name: "Конфеты", brand: "Альфа", hasPrices: false });
     assert.equal(selectedPriceProduct("d4d4d4d4-4444-4444-8444-444444444444", priced, without), null);
     assert.equal(selectedPriceProduct(null, priced, without), null);
   });
