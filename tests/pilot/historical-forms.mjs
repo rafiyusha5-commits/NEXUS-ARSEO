@@ -401,11 +401,17 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await go(`/finance?shipment=${shipment}&panel=new`);f=buttonForm('Создать расход');
     await fill(f,{shipment_id:shipment,expense_type:'transport',amount:50,currency_id:refs.eur,notes:'Synthetic actual freight'});
     await submit(f,'Создать расход');
-    await go(`/finance?shipment=${shipment}&expense=${expenseOf(shipment)}`);f=buttonForm('Распределить');
-    await fill(f,{method:'by_quantity',target_currency_id:refs.eur});await submit(f,'Распределить');
-    await go(`/finance?cost=${shipment}`);f=buttonForm('Рассчитать новую версию');
-    await fill(f,{target_currency_id:refs.eur});await submit(f,'Рассчитать новую версию');
-    await go(`/finance?cost=${shipment}`);await submit(buttonForm('Утвердить себестоимость'),'Утвердить себестоимость');
+    // The list of things to do (docs/finance-costing.md): one thing leads to the next one — the last expense to the landed
+    // cost, the calculation to its approval, the approval to the payment. The currency of the cost is folded.
+    const inEuro=async form=>{await form.getByText('Другая валюта себестоимости',{exact:true}).click();await fill(form,{target_currency_id:refs.eur});};
+    await go(`/finance?shipment=${shipment}`);await page.locator('.job-row').filter({hasText:'Распределить'}).click();await page.locator('.doc-drawer').waitFor();
+    f=buttonForm('Распределить');await f.getByRole('radio',{name:'По количеству'}).check();await inEuro(f);await submit(f,'Распределить');
+    assert.equal(new URL(page.url()).searchParams.get('cost'),shipment,'the last expense leads to the landed cost');
+    f=buttonForm('Рассчитать себестоимость');await inEuro(f);await submit(f,'Рассчитать себестоимость');
+    await page.locator('.cost-units tbody tr').first().waitFor();await page.locator('.cost-declarations li').first().waitFor();
+    await submit(buttonForm('Всё верно, утвердить'),'Всё верно, утвердить');
+    assert.equal(new URL(page.url()).searchParams.get('expense'),expenseOf(shipment),'the approval leads to the payment');
+    await page.locator('.doc-drawer').getByRole('button',{name:'Отметить оплату',exact:true}).waitFor();
     const costs=q(`select jsonb_build_object('goods',goods_total,'expenses',expenses_total,'total',landed_total,'status',status) from public.cost_calculations where shipment_id='${shipment}' order by version_number desc limit 1;`);
     assert.deepEqual(costs,{goods:346,expenses:50,total:396,status:'approved'});evidence.cost=costs;step('expense and costing approved through forms');
     // A bank's rate by hand (docs/national-bank-rates.md): it is in the days of the panel and in a sum on the date.
@@ -508,10 +514,11 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await fill(f,{shipment_id:paidShipment,expense_type:'goods_cost',amount:1000,currency_id:refs.eur,notes:'Synthetic paid 100 at 10'});
     await submit(f,'Создать расход');
     await go(`/finance?shipment=${paidShipment}&expense=${expenseOf(paidShipment)}`);f=buttonForm('Распределить');
-    await fill(f,{method:'by_quantity',target_currency_id:refs.eur});await submit(f,'Распределить');
-    await go(`/finance?shipment=${paidShipment}`);await submit(buttonForm('Отметить оплату'),'Отметить оплату');
-    await go(`/finance?cost=${paidShipment}`);f=buttonForm('Рассчитать новую версию');
-    await fill(f,{target_currency_id:refs.eur});await submit(f,'Рассчитать новую версию');
+    // What the product will get, in tenge by the bank's rate entered above: 1 000 × 505,40.
+    assert.match((await f.locator('.spread-parts li').innerText()).replace(/\s+/g,' '),/505 400 ₸$/);
+    await f.getByRole('radio',{name:'По количеству'}).check();await inEuro(f);await submit(f,'Распределить');
+    await go(`/finance?shipment=${paidShipment}&expense=${expenseOf(paidShipment)}`);await submit(buttonForm('Отметить оплату'),'Отметить оплату');
+    await go(`/finance?cost=${paidShipment}`);f=buttonForm('Рассчитать себестоимость');await inEuro(f);await submit(f,'Рассчитать себестоимость');
     const paidCost=q(`select jsonb_build_object('goods',i.goods_amount,'received',i.quantity,'basis',i.cost_quantity,'unitCost',i.unit_landed_cost)
       from public.cost_calculation_items i join public.cost_calculations c on c.id=i.calculation_id where c.shipment_id='${paidShipment}';`);
     assert.deepEqual(paidCost,{goods:1000,received:98,basis:100,unitCost:10});

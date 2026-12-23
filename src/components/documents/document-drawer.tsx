@@ -9,7 +9,7 @@ const FOCUSABLE = "a[href],button:not([disabled]),input:not([type=hidden]):not([
 // A document, or a step of adding one, over the list on the right (22.12.2026). What is open is in the address: a
 // link can be sent, and the browser's Back closes it. Closing is a link too, so it works the same on the full page
 // and in the shipment's own panel over the list of shipments (shipment-side-panel.tsx).
-export function DocumentDrawer({ title, subtitle, closeHref, children }: { title: string; subtitle?: ReactNode; closeHref: string; children: ReactNode }) {
+export function DocumentDrawer({ title, subtitle, closeHref, nav, place, children }: { title: string; subtitle?: ReactNode; closeHref: string; /** The previous and the next thing. */ nav?: ReactNode; /** What is open, when titles may repeat. */ place?: string; children: ReactNode }) {
   const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
@@ -23,8 +23,12 @@ export function DocumentDrawer({ title, subtitle, closeHref, children }: { title
       if (before?.isConnected) before.focus({ preventScroll: true });
     };
   }, []);
-  // «Всё верно» opens the next document in the same panel: from its top.
-  useEffect(() => { panel.current?.scrollTo({ top: 0 }); }, [title, closeHref, subtitle]);
+  // «Всё верно» opens the next document in the same panel: from its top, and the keyboard stays in the panel though the
+  // pressed button is gone.
+  useEffect(() => {
+    panel.current?.scrollTo({ top: 0 });
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
+  }, [title, closeHref, subtitle, place]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) {
@@ -47,7 +51,7 @@ export function DocumentDrawer({ title, subtitle, closeHref, children }: { title
     <section ref={panel} className="doc-drawer" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
       <header className="doc-drawer-head">
         <div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
-        <Link ref={close} className="ghost button-link compact" href={closeHref} prefetch={false} scroll={false}><span aria-hidden="true">×</span> Закрыть</Link>
+        <div className="doc-drawer-tools">{nav}<Link ref={close} className="ghost button-link compact" href={closeHref} prefetch={false} scroll={false}><span aria-hidden="true">×</span> Закрыть</Link></div>
       </header>
       {children}
     </section>
