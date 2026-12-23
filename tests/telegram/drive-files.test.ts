@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { processTelegramMessage, TELEGRAM_TEXT } from "../../src/lib/telegram/pipeline.ts";
 import { harness, answered, update, CHAT } from "./pipeline-fakes.ts";
 import { ScriptedProvider, fakeData, toolCall, finalAnswer } from "../agent/fakes.ts";
-const fileId = "1axwibtZqGf4lBDrYojBsBw64mJibfrIt";
+const fileId = "Synthetic_drive_file_id_000000001";
 it("search renders a file button from a verified result, not a model URL", async () => {
   const provider = new ScriptedProvider([toolCall("drive1", "find_drive_documents", { query: "Belgian ДС", offset: null }), finalAnswer({ facts: [{ call: "drive1", row: 0, fields: ["file_name"] }], commentary: [], limitations: [] })]);
   const h = harness(provider); h.granted.add("documents.drive.view"); h.granted.add("documents.view"); h.deps.botUsername = "NEXUS_ARSEO_bot";

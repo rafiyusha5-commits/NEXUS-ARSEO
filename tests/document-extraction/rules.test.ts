@@ -19,26 +19,26 @@ describe("shipment source document extraction", () => {
       Дата заказа: 14.05.2026
       Дата отгрузки: 23.09.2026
       Фамилия и инициалы водителя: Иванов И.И.
-      Гос.номер авто: 754BA04
+      Гос.номер авто: 111BA99
       Марка авто: SCANIA
-      Гос.номер прицепа: 66DLA04
-      Наименование перевозчика: ТОО «Rokos logistics»
+      Гос.номер прицепа: 66DLB99
+      Наименование перевозчика: ТОО «Test logistics»
       Количество паллет: 32
-      Номера пломб: 10123, 10124
+      Номера пломб: 90001, 90002
     `);
     assert.equal(result.data.order_number, "HS-41.1");
     assert.equal(result.data.order_date, "2026-05-14");
     assert.equal(result.data.shipping_date, "2026-09-23");
-    assert.equal(result.data.vehicle_plate, "754BA04");
-    assert.equal(result.data.trailer_plate, "66DLA04");
+    assert.equal(result.data.vehicle_plate, "111BA99");
+    assert.equal(result.data.trailer_plate, "66DLB99");
     assert.equal(result.data.pallet_count, 32);
-    assert.match(String(result.data.carrier_name), /Rokos logistics/u);
+    assert.match(String(result.data.carrier_name), /Test logistics/u);
   });
 
   it("reports only materially different values across source documents", () => {
     const conflicts = conflictsAcrossDocuments([
-      { documentId: "invoice", result: { data: { vehicle_plate: "754 BA 04", pallet_count: 32 }, evidence: {}, conflicts: [] } },
-      { documentId: "order", result: { data: { vehicle_plate: "755 BA 04", pallet_count: 32 }, evidence: {}, conflicts: [] } },
+      { documentId: "invoice", result: { data: { vehicle_plate: "111 BA 99", pallet_count: 32 }, evidence: {}, conflicts: [] } },
+      { documentId: "order", result: { data: { vehicle_plate: "112 BA 99", pallet_count: 32 }, evidence: {}, conflicts: [] } },
     ]);
     assert.deepEqual(conflicts.map(item => item.field), ["vehicle_plate"]);
     assert.deepEqual(conflicts[0].documents, ["invoice", "order"]);
@@ -47,9 +47,9 @@ describe("shipment source document extraction", () => {
   it("overlays confirmed source values onto shipment and first transport", () => {
     const merged = mergeConfirmedSourceData(
       { shipment_number: "EXP-1", items: [{ product_name: "Dumle" }], transports: [{ vehicle_plate: "OLD", driver_name: "" }] },
-      [{ vehicle_plate: "754BA04", driver_name: "Иванов И.И." }],
+      [{ vehicle_plate: "111BA99", driver_name: "Иванов И.И." }],
     );
-    assert.equal((merged.transports as Array<Record<string, unknown>>)[0].vehicle_plate, "754BA04");
+    assert.equal((merged.transports as Array<Record<string, unknown>>)[0].vehicle_plate, "111BA99");
     assert.equal((merged.transports as Array<Record<string, unknown>>)[0].driver_name, "Иванов И.И.");
     assert.deepEqual(merged.items, [{ product_name: "Dumle" }]);
   });
@@ -67,28 +67,28 @@ describe("shipment source document extraction", () => {
 
   it("does not treat contract prose as shipment requisites", () => {
     const result = extractShipmentFields(`
-Договор-Заявка на международные перевозки груза No ARS-04 от 23 сентября 2026 г.
+Договор-Заявка на международные перевозки груза No TST-04 от 15 января 2026 г.
 Заказчик
 ТОО «ARSEO»
 Перевозчик
-ИП WST AUTO
-Адрес места загрузки Баишева 7
-Адрес места выгрузки г. Екатеринбург, ул. Айвазовского 52
+ИП TEST AUTO
+Адрес места загрузки Складская 7
+Адрес места выгрузки г. Тестоград, ул. Складская 52
 ФИО, паспортные данные, моб. тел.
 водителя
 Номер а/м, п/п
-Толыбай Ануар Серікболатұлы
+Үлгібай Сынақ Тестібекұлы
 уд/лич: 123456789 выдано МВД РК
 Машина: ГАЗ 27055
 Заказчик Перевозчик
 Водитель должен быть штатным работником перевозчика.
 Разгрузки до даты, указанной в графе «срок доставки».
     `);
-    assert.equal(result.data.contract_number, "ARS-04");
-    assert.equal(result.data.carrier_name, "ИП WST AUTO");
-    assert.equal(result.data.loading_address, "Баишева 7");
-    assert.equal(result.data.unloading_address, "г. Екатеринбург, ул. Айвазовского 52");
-    assert.equal(result.data.driver_name, "Толыбай Ануар Серікболатұлы");
+    assert.equal(result.data.contract_number, "TST-04");
+    assert.equal(result.data.carrier_name, "ИП TEST AUTO");
+    assert.equal(result.data.loading_address, "Складская 7");
+    assert.equal(result.data.unloading_address, "г. Тестоград, ул. Складская 52");
+    assert.equal(result.data.driver_name, "Үлгібай Сынақ Тестібекұлы");
     assert.equal(result.data.driver_document, "123456789 выдано МВД РК");
     assert.equal(result.data.vehicle_make, "ГАЗ 27055");
     assert.equal(result.data.order_number, undefined);
@@ -99,13 +99,13 @@ describe("shipment source document extraction", () => {
     const result = extractShipmentFields(`
 РЕСПУБЛИКА КАЗАХСТАН УДОСТОВЕРЕНИЕ ЛИЧНОСТИ
 ТЕП/ ФАМИЛИЯ
-ТОЛЫБАЙ
+ҮЛГІБАЙ
 АТЫ/ ИМЯ
-АНУАР
+СЫНАҚ
 ӘКЕСІНІҢ АТЫ / ОТЧЕСТВО,
-СЕР1КБОЛАТУЛЫ
+ТЕСТ1БЕКУЛЫ
 `);
-    assert.equal(result.data.driver_name, "ТОЛЫБАЙ АНУАР СЕР1КБОЛАТУЛЫ");
+    assert.equal(result.data.driver_name, "ҮЛГІБАЙ СЫНАҚ ТЕСТ1БЕКУЛЫ");
     assert.equal(result.data.driver_document, undefined);
   });
 
@@ -117,10 +117,10 @@ describe("shipment source document extraction", () => {
   it("extracts plate and make from a Kazakhstan vehicle registration certificate", () => {
     const result = extractShipmentFields(`
 REPUBLIC OF KAZAKHSTAN CERTIFICAT D'IMMATRICULATION
-1. 044WSTO4 2. ГАЗ 27055 3. B/N1
-4. 14.08.2026 5. X96270550C0737744
+1. 888WWWO9 2. ГАЗ 27055 3. B/N1
+4. 14.08.2026 5. TEST0000000000001
 `);
-    assert.equal(result.data.vehicle_plate, "044WSTO4");
+    assert.equal(result.data.vehicle_plate, "888WWWO9");
     assert.equal(result.data.vehicle_make, "ГАЗ 27055");
   });
 });
