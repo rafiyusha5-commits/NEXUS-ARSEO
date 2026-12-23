@@ -13,3 +13,4 @@ const subscribe = (listener: () => void) => {
 export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
 export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname);
 export function redirect(href: string): never { throw new Error(`REDIRECT:${href}`); }
+export const useRouter = () => ({ push: () => {}, replace: () => {}, refresh: () => {}, back: () => {}, forward: () => {}, prefetch: () => {} });

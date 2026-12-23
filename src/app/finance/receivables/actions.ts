@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { ruleViolationMessage } from "@/lib/errors/public-message";
+import { bankAnswer } from "@/lib/finance/bank-list";
 import { normalizeBankPayments } from "@/lib/finance/bank-statement";
 import { normalizeOpeningRows } from "@/lib/finance/opening-balances";
 
@@ -43,21 +44,21 @@ export async function importBankStatementAction(formData: FormData) {
     (result.duplicates ? `, уже были в прошлых выписках: ${result.duplicates}` : ""));
 }
 
+// The answer opens the next payment of the list; a refusal leaves the same one open (docs/bank-screen.md).
 export async function resolveBankLineAction(formData: FormData) {
+  const answer = (kind: "error" | "success", message: string, stay = false): never => redirect(bankAnswer(formData, kind, message, stay));
   const lineId = value(formData, "line_id");
   const action = value(formData, "action");
   const customerId = value(formData, "customer_id");
-  if (!UUID.test(lineId) || !["match", "ignore", "reset"].includes(action) || (customerId && !UUID.test(customerId))) {
-    go("/finance/bank", "error", "Некорректные данные");
-  }
-  if (action === "match" && !customerId) go("/finance/bank", "error", "Выберите покупателя");
+  if (!UUID.test(lineId) || !["match", "ignore", "reset"].includes(action) || (customerId && !UUID.test(customerId))) answer("error", "Некорректные данные");
+  if (action === "match" && !customerId) answer("error", "Выберите покупателя");
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("resolve_bank_line", {
     p_line_id: lineId, p_action: action, p_customer_id: action === "match" ? customerId : null, p_sale_id: null, p_note: value(formData, "note") || null,
   });
-  if (error) go("/finance/bank", "error", ruleViolationMessage(error, "Не удалось разнести платёж."));
+  if (error) answer("error", ruleViolationMessage(error, "Не удалось разнести платёж."));
   refresh(customerId || undefined);
-  go("/finance/bank", "success", action === "match" ? "Платёж разнесён" : action === "ignore" ? "Платёж отмечен как не относящийся к покупателям" : "Платёж возвращён в неразнесённые");
+  answer("success", action === "match" ? "Платёж разнесён" : action === "ignore" ? "Платёж отмечен как не относящийся к покупателям" : "Платёж снова ждёт решения", action === "reset");
 }
 
 export async function importOpeningBalancesAction(formData: FormData) {

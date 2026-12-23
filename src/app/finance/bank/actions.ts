@@ -8,6 +8,7 @@ import { loadPermissions } from "@/lib/permissions";
 import { PdfTextError, readPdfText } from "@/lib/document-extraction/pdf-text";
 import { ruleViolationMessage } from "@/lib/errors/public-message";
 import type { ParsedStatement } from "@/lib/finance/bank-statement";
+import { bankAnswer } from "@/lib/finance/bank-list";
 import { outgoingPayload } from "@/lib/finance/bank-outgoing";
 import { readPdfStatement, toParsedStatement, type PdfStatement, type StatementOperation } from "@/lib/finance/bank-statement-pdf";
 
@@ -78,47 +79,48 @@ export async function importBankOutgoing(data: FormData): Promise<{ ok: boolean;
   const counts = (result ?? {}) as { new?: number; duplicates?: number; own?: number };
   revalidatePath("/finance/bank");
   return { ok: true, message: `Списаний загружено: ${counts.new ?? 0}` + (counts.own ? `, из них на свои счета: ${counts.own}` : "") +
-    (counts.duplicates ? `, уже были в прошлых выписках: ${counts.duplicates}` : "") + ". Разнесите их ниже — оплата вносится только после подтверждения." };
+    (counts.duplicates ? `, уже были в прошлых выписках: ${counts.duplicates}` : "") + ". Разберите их в списке — оплата вносится только после подтверждения." };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const field = (data: FormData, key: string) => { const value = data.get(key); return typeof value === "string" ? value.trim() : ""; };
-const back = (kind: "success" | "error", message: string): never => redirect(`/finance/bank?${kind}=${encodeURIComponent(message)}#outgoing`);
+// The answer opens the next payment of the list; a refusal leaves the same one open (docs/bank-screen.md).
+const back = (data: FormData, kind: "success" | "error", message: string, stay = false): never => redirect(bankAnswer(data, kind, message, stay));
 
-async function decide(rpc: string, args: Record<string, unknown>, done: string, failed: string) {
+async function decide(data: FormData, rpc: string, args: Record<string, unknown>, done: string, failed: string, stay = false) {
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc(rpc, args);
-  if (error) back("error", ruleViolationMessage(error, failed));
+  if (error) back(data, "error", ruleViolationMessage(error, failed));
   revalidatePath("/finance/bank");
   revalidatePath("/finance/payables");
-  back("success", done);
+  back(data, "success", done, stay);
 }
 function line(data: FormData) {
   const id = field(data, "line_id");
-  if (!UUID.test(id)) back("error", "Некорректное списание");
+  if (!UUID.test(id)) back(data, "error", "Некорректное списание");
   return id;
 }
 
 export async function payExpenseFromBankLine(data: FormData) {
   const expense = field(data, "expense_id");
-  if (!UUID.test(expense)) back("error", "Выберите расход");
-  await decide("pay_expense_from_bank_line", { p_line_id: line(data), p_expense_id: expense }, "Оплата расхода внесена по списанию", "Не удалось внести оплату.");
+  if (!UUID.test(expense)) back(data, "error", "Выберите расход");
+  await decide(data, "pay_expense_from_bank_line", { p_line_id: line(data), p_expense_id: expense }, "Оплата расхода внесена по списанию", "Не удалось внести оплату.");
 }
 export async function advanceFromBankLine(data: FormData) {
   const kind = field(data, "advance_for");
-  if (kind !== "goods" && kind !== "services") back("error", "Укажите, за что аванс: товар или услуги");
-  await decide("advance_from_bank_line", { p_line_id: line(data), p_advance_for: kind },
+  if (kind !== "goods" && kind !== "services") back(data, "error", "Укажите, за что аванс: товар или услуги");
+  await decide(data, "advance_from_bank_line", { p_line_id: line(data), p_advance_for: kind },
     "Аванс получателю внесён: зачтите его на расходы в «Кредиторке»", "Не удалось внести аванс.");
 }
 export async function linkBankLineToPayment(data: FormData) {
   const payment = field(data, "payment_id");
-  if (!UUID.test(payment)) back("error", "Выберите оплату");
-  await decide("link_bank_line_to_payment", { p_line_id: line(data), p_payment_id: payment }, "Списание связано с уже внесённой оплатой", "Не удалось связать.");
+  if (!UUID.test(payment)) back(data, "error", "Выберите оплату");
+  await decide(data, "link_bank_line_to_payment", { p_line_id: line(data), p_payment_id: payment }, "Списание связано с уже внесённой оплатой", "Не удалось связать.");
 }
 export async function ignoreBankLine(data: FormData) {
-  await decide("ignore_bank_outgoing_line", { p_line_id: line(data), p_category: field(data, "category"), p_note: field(data, "note") || null },
+  await decide(data, "ignore_bank_outgoing_line", { p_line_id: line(data), p_category: field(data, "category"), p_note: field(data, "note") || null },
     "Списание отмечено: не расход Nexus", "Не удалось отметить.");
 }
 export async function resetBankLine(data: FormData) {
-  await decide("reset_bank_outgoing_line", { p_line_id: line(data) }, "Отметка снята: списание снова ждёт решения", "Не удалось снять отметку.");
+  await decide(data, "reset_bank_outgoing_line", { p_line_id: line(data) }, "Отметка снята: списание снова ждёт решения", "Не удалось снять отметку.", true);
 }

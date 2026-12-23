@@ -359,7 +359,7 @@ input,select,textarea{border-radius:var(--radius-control)}
 .admin-section>p:not([class]){margin-top:10px;color:var(--ink);font-size:14px;line-height:1.6;max-width:880px}.admin-section>h2+p:not([class]){margin-top:12px}.admin-section>form{margin-top:12px}
 .data-table td small{display:inline-block;margin-top:2px;color:var(--muted);font-size:12px;line-height:1.5}
 /* Receivables */
-.receivables-workspace{min-width:0}.receivables-workspace .table-wrap{contain:inline-size}.receivables-table td:first-child{min-width:200px}.receivables-workspace .data-table td small{display:block}.receivables-workspace .reference-form .wide-field{grid-column:span 2}.receivables-workspace .reference-row .reference-tag{justify-self:end;width:max-content}.receivable-overdue td:nth-child(2) strong{color:var(--danger)}.bank-import{display:grid;gap:4px}.bank-import>button{justify-self:start;margin-top:12px}.bank-import .inline-form{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-top:14px}.bank-import .inline-form label{display:grid;gap:7px;color:var(--muted);font-size:12px;font-weight:700}.bank-line{gap:12px}.bank-line>div:first-child small{overflow-wrap:anywhere}.bank-line-actions{display:flex;flex-wrap:wrap;gap:10px}.bank-line-actions .inline-form{grid-template-columns:minmax(180px,280px) auto}.bank-line-actions input{min-height:36px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:9px;font:inherit}.credit-warning{margin-top:16px}.credit-decision{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:12px}.credit-decision input{min-height:42px;padding:9px 12px;border:1px solid var(--line-strong);border-radius:9px;font:inherit;font-size:13px}.credit-payments-title{margin-top:22px;font-size:15px}.bank-import>label{display:grid;gap:7px;color:var(--muted);font-size:12px;font-weight:700}.bank-import>label input{font-size:13px}.bank-line-actions input,.bank-line-actions select{font-size:13px}.credit-warning a{color:inherit;font-weight:700}@media(max-width:600px){.bank-line-actions,.bank-line-actions .inline-form,.credit-decision{grid-template-columns:1fr;width:100%}}
+.receivables-workspace{min-width:0}.receivables-workspace .table-wrap{contain:inline-size}.receivables-table td:first-child{min-width:200px}.receivables-workspace .data-table td small{display:block}.receivables-workspace .reference-form .wide-field{grid-column:span 2}.receivables-workspace .reference-row .reference-tag{justify-self:end;width:max-content}.receivable-overdue td:nth-child(2) strong{color:var(--danger)}.bank-import{display:grid;gap:4px}.bank-import>button{justify-self:start;margin-top:12px}.bank-import .inline-form{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin-top:14px}.bank-import .inline-form label{display:grid;gap:7px;color:var(--muted);font-size:12px;font-weight:700}.credit-warning{margin-top:16px}.credit-decision{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:12px}.credit-decision input{min-height:42px;padding:9px 12px;border:1px solid var(--line-strong);border-radius:9px;font:inherit;font-size:13px}.credit-payments-title{margin-top:22px;font-size:15px}.bank-import>label{display:grid;gap:7px;color:var(--muted);font-size:12px;font-weight:700}.bank-import>label input{font-size:13px}.credit-warning a{color:inherit;font-weight:700}@media(max-width:600px){.credit-decision{grid-template-columns:1fr;width:100%}}
 /* Narrow screens: page actions wrap under the title instead of widening the page. */
 @media (max-width:900px){.topbar{flex-wrap:wrap;align-items:flex-start}.topbar-actions{flex-wrap:wrap}.topbar-actions .button-link{white-space:nowrap}}
 /* Google Drive archive: search form and catalogue buttons. */
@@ -869,7 +869,6 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 .trade-actions input{min-height:36px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
 .trade-actions input[type=date]{flex:0 0 150px}
 .trade-actions input:not([type=date]){flex:1 1 130px;min-width:0}
-.bank-out-options{display:grid;gap:8px;min-width:0}.bank-out-option{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.bank-out-option>span{min-width:0;flex:1 1 260px;font-size:12px;overflow-wrap:anywhere}.bank-out-option small{display:block;margin-top:3px;color:var(--muted)}.bank-out-options .inline-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.bank-out-options .inline-form input,.bank-out-options .inline-form select{min-height:36px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}.bank-out-options .inline-form input{flex:1 1 200px;min-width:0}
 
 /* «Связанные документы» of a customer order and a shipment (owner decision 09.12.2026) */
 .related-chain-panel h2{margin:0 0 4px}
@@ -1225,6 +1224,64 @@ div.price-line>span{display:block}
 .cost-version li{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid var(--line-soft)}
 .cost-unit{flex:none;text-align:right}
 .cost-new{margin-top:4px}
+/* The bank (owner decision 23.12.2026, bank-payments.tsx): payments on the left, the open one on the right. A phone shows
+   one of them at a time: the card once a payment is asked for in the address. */
+.workspace>.bank-list{margin-top:20px}
+.bank-pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:start;gap:18px}
+.bank-side{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.bank-side ul{margin:0;padding:0;list-style:none}
+.bank-side li+li{border-top:1px solid var(--line-soft)}
+.bank-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px 14px;padding:11px 16px;color:var(--ink);text-decoration:none}
+.bank-row:hover{background:var(--surface-2)}
+.bank-row:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+.bank-row[aria-current]{background:var(--info-soft);box-shadow:inset 4px 0 0 var(--info)}
+.bank-row>span{min-width:0}
+.bank-row strong{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.bank-row small{display:block;overflow:hidden;color:var(--muted);font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.bank-row b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bank-row .bank-in{color:var(--success)}
+.bank-card{position:sticky;top:20px;box-sizing:border-box;max-height:calc(100vh - 40px);overflow-y:auto;padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
+.bank-card:focus{outline:none}
+.bank-card h2{margin:0;font-size:24px;line-height:1.2;overflow-wrap:anywhere}
+.bank-card h3{margin:4px 0 0;font-family:inherit;font-size:17px;font-weight:600}
+.bank-card header p{margin:4px 0 0;font-size:16px;overflow-wrap:anywhere}
+.bank-card .cost-values>div{grid-template-columns:minmax(90px,150px) minmax(0,1fr);padding:7px 0}
+.bank-card .cost-values dd{font-weight:500}
+.bank-list>.admin-message{margin:0}
+.bank-card>form{margin:0}
+.bank-back{display:none}
+.bank-answer{display:grid;gap:12px;margin:0;padding:14px;border-radius:12px;background:var(--surface-2)}
+.bank-answer p{margin:0;overflow-wrap:anywhere}
+.bank-answer b{display:block;font-size:17px;font-weight:600}
+.bank-answer small{display:block;margin-top:2px;color:var(--muted);font-size:14px}
+.bank-card :is(.primary,.secondary,.ghost):not(.compact){min-height:44px}
+.bank-find{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.bank-find ul,.bank-options{margin:0;padding:0;list-style:none}
+.bank-find ul{overflow:hidden;border:1px solid var(--line);border-radius:12px}
+.bank-find li+li{border-top:1px solid var(--line-soft)}
+.bank-find li button{display:block;width:100%;min-height:48px;padding:8px 14px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;font-weight:600;text-align:left;overflow-wrap:anywhere;cursor:pointer}
+.bank-find li button:hover{background:var(--surface-2)}
+.bank-find li small,.bank-options small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.bank-options{display:grid;gap:8px}
+.bank-options form{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px}
+.bank-options form>span{min-width:0;overflow-wrap:anywhere}
+.bank-options form>button{flex:none;min-height:42px}
+.bank-options b{display:block;font-size:15px;font-weight:600}
+.bank-options .bank-why{color:var(--success)}
+.bank-options .warning-text{color:var(--warning)}
+.bank-other{display:grid;gap:12px;margin:0 0 12px}
+.bank-other label{display:grid;gap:6px;color:var(--muted);font-size:14px}
+.bank-other :is(input:not([type=hidden]),select){width:100%;box-sizing:border-box;min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px}
+.bank-other button{justify-self:start}
+@media(max-width:900px){
+  .bank-pair{grid-template-columns:minmax(0,1fr)}
+  .bank-pair:not([data-opened])>.bank-card,.bank-pair[data-opened]>.bank-side,.bank-list:has(>.bank-pair[data-opened])>.bank-hide{display:none}
+  .bank-pair:not([data-opened]) .bank-row[aria-current]{background:none;box-shadow:none}
+  .bank-card{position:static;max-height:none;padding:16px}
+  .bank-card .cost-values>div{grid-template-columns:104px minmax(0,1fr)}
+  .bank-back{display:block;justify-self:start;min-height:44px}
+  .bank-options form{flex-direction:column;align-items:stretch}
+}
 .document-page .doc-sheet{top:24px}
 .document-page~.fold{margin-top:12px}
 .doc-places{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px;font-weight:600}
