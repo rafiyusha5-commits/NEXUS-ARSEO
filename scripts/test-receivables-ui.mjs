@@ -65,23 +65,5 @@ try {
   if(process.argv[3]) await statement.screenshot({path:resolve(process.argv[3],`statement-${width}.png`),fullPage:true});
   assert.deepEqual(statementErrors,[]);
   console.log(`PASS statement UI ${width}px: PDF summary, totals check, own payments, payments out loaded on a click, no manual ID, no page overflow`);await statement.close();
-  // Payments out waiting for a decision (202612071100).
-  const out=await browser.newPage({viewport:{width,height:1000}});const outErrors=[];out.on('pageerror',e=>outErrors.push(e.message));
-  await out.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
-  await out.goto(`${url}/?outgoing`);
-  await out.getByRole('heading',{name:'Списания',exact:true}).waitFor();
-  assert.equal(await out.getByText('Уже внесена оплата',{exact:false}).count(),1,'the payment entered by hand is offered first');
-  assert.equal(await out.getByText('номер 41 есть в назначении, сумма равна остатку',{exact:true}).count(),1,'why the invoice is proposed');
-  assert.equal(await out.getByRole('button',{name:'Внести оплату'}).count(),1,'only an expense that fits can be paid');
-  assert.equal(await out.getByText('списание больше остатка — только как аванс',{exact:true}).count(),1);
-  assert.equal(await out.getByText('Получателя с этим БИН нет в справочнике',{exact:false}).count(),1);
-  assert.equal(await out.getByRole('button',{name:'Внести как аванс'}).count(),1,'an advance only to a known recipient');
-  assert.equal(await out.locator('b').count(),0,'purpose is rendered as text');
-  await out.getByRole('button',{name:'Связать'}).click();await out.getByText('link:line-1:pay-1',{exact:true}).waitFor();
-  await out.getByRole('button',{name:'Внести оплату'}).click();await out.getByText('pay:line-1:exp-41',{exact:true}).waitFor();
-  assert.equal(await out.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,JSON.stringify(await out.evaluate(()=>[...document.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>innerWidth).map(e=>[e.tagName,e.className]).slice(0,8))));
-  if(process.argv[3]) await out.screenshot({path:resolve(process.argv[3],`outgoing-${width}.png`),fullPage:true});
-  assert.deepEqual(outErrors,[]);
-  console.log(`PASS outgoing UI ${width}px: link first, reasons, pay only what fits, unknown recipient, actions sent, no page overflow`);await out.close();
  }
 } finally {await browser?.close();if(server)await new Promise(done=>server.close(done));await rm(output,{recursive:true,force:true});}

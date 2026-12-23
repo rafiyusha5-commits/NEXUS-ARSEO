@@ -408,6 +408,23 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await go(`/finance?cost=${shipment}`);await submit(buttonForm('Утвердить себестоимость'),'Утвердить себестоимость');
     const costs=q(`select jsonb_build_object('goods',goods_total,'expenses',expenses_total,'total',landed_total,'status',status) from public.cost_calculations where shipment_id='${shipment}' order by version_number desc limit 1;`);
     assert.deepEqual(costs,{goods:346,expenses:50,total:396,status:'approved'});evidence.cost=costs;step('expense and costing approved through forms');
+    // The bank (docs/bank-screen.md): two synthetic payments; a decision opens the next one, a mark is taken back.
+    assert.equal(q(`with i as (insert into public.bank_statement_imports(file_name,file_sha256,currency_id,imported_by) values('synthetic.txt',repeat('b',64),'${refs.eur}','${refs.user}') returning id),
+      l as (insert into public.bank_statement_lines(import_id,line_key,doc_number,doc_date,amount,currency_id,payer_name,purpose)
+        select i.id,'browser-bank-'||n,n::text,current_date-n,100+n,'${refs.eur}','Synthetic payer '||n,'Synthetic payment '||n from i,generate_series(1,2) n returning 1) select to_jsonb(count(*)) from l;`),2);
+    const payment=page.locator('.bank-card'),bankLines=()=>q(`select jsonb_object_agg(doc_number,status) from public.bank_statement_lines where line_key like 'browser-bank-%';`);
+    const buyer=q(`select to_jsonb(coalesce(nullif(short_name,''),legal_name)) from public.counterparties where id='${refs.customer}';`);
+    await go('/finance/bank');await payment.getByText('Synthetic payment 1',{exact:true}).waitFor();
+    await payment.getByRole('searchbox',{name:'Найти покупателя'}).fill(buyer);
+    await payment.locator('.bank-find li button').filter({hasText:buyer}).first().click();
+    await submit(payment,'Разнести на этого покупателя');
+    await payment.getByText('Synthetic payment 2',{exact:true}).waitFor();
+    await payment.getByText('Это не оплата покупателя',{exact:true}).click();
+    await payment.locator('input[name="note"]').fill('Synthetic own transfer');await submit(payment,'Отметить');
+    await page.getByText('✓ Все платежи разобраны',{exact:true}).waitFor();assert.deepEqual(bankLines(),{1:'matched',2:'ignored'});
+    await page.locator('.list-chip').filter({hasText:'Разобрано'}).click();await page.locator('.bank-row').filter({hasText:'Synthetic payer 2'}).click();
+    await submit(payment,'Отменить решение');await payment.getByText('Synthetic payment 2',{exact:true}).waitFor();
+    assert.deepEqual(bankLines(),{1:'matched',2:'unmatched'});step('bank payments decided one after another');
     const unfinished=()=>q(`select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'code',s.code) order by s.sequence_order,r.id),'[]') from public.shipment_stage_runs r join public.shipment_stages s on s.id=r.stage_id where r.shipment_id='${shipment}' and r.status not in('completed','skipped','not_applicable');`);
     for(const run of unfinished()){
       await go(`/shipments/${shipment}?tab=stages`);f=formWith('run_id',run.id);

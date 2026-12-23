@@ -100,7 +100,7 @@ export function BankStatementImport({ currencies, canImportIncoming = true, canP
         {parsed.incoming.map((payment, index) => <tr key={index}><td>{day(payment.doc_date)}</td><td>{payment.doc_number ?? "—"}</td><td>{payment.payer_name ?? "—"}<br/><small>{payment.payer_bin ? `БИН ${payment.payer_bin}` : ""}{own(payment.payer_bin) ? " · свои счета, не покупатель" : ""}</small></td><td>{money(payment.amount)}</td><td>{payment.purpose ?? "—"}</td></tr>)}
       </tbody></table></div>
       {summary && summary.outgoing.length > 0 && <>
-        <p className="form-help">Списания загружаются отдельно. Nexus найдёт получателя по БИН и предложит расход по номеру счёта или акта и сумме; оплата вносится только после того, как вы её подтвердите в списке «Списания» ниже. Списания на свои счета отмечаются сразу.</p>
+        <p className="form-help">Списания загружаются отдельно. Nexus найдёт получателя по БИН и предложит расход по номеру счёта или акта и сумме; оплата вносится только после того, как вы её подтвердите в списке платежей. Списания на свои счета отмечаются сразу.</p>
         <div className="table-wrap"><table className="data-table"><thead><tr><th>Дата</th><th>№</th><th>Получатель</th><th>Сумма</th><th>Назначение</th></tr></thead><tbody>
           {summary.outgoing.map(operation => <tr key={operation.row}><td>{day(operation.postingDate)}</td><td>{operation.docNumber}</td><td>{operation.counterpartyName ?? "—"}<br/><small>{operation.counterpartyBin ? `БИН/ИИН ${operation.counterpartyBin}` : ""}</small></td><td>{money(operation.amount)}</td><td>{operation.purpose ?? "—"}</td></tr>)}
         </tbody></table></div>
