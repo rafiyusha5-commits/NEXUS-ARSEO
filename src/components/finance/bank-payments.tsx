@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { advanceFromBankLine, ignoreBankLine, linkBankLineToPayment, payExpenseFromBankLine, resetBankLine } from "@/app/finance/bank/actions";
 import { resolveBankLineAction } from "@/app/finance/receivables/actions";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
@@ -20,6 +20,9 @@ const plainClick = (event: MouseEvent) => event.button === 0 && !event.metaKey &
 const payments = (n: number) => `${n.toLocaleString("ru-RU")} ${plural(n, "платёж", "платежа", "платежей")}`;
 const CUSTOMERS_SHOWN = 8;
 
+/** React resets a form when its action ends. After a refusal of the database what was entered stays for a correction; after a
+ *  decision the card shows another payment with its own new forms. */
+const keepEntered = (event: FormEvent) => event.preventDefault();
 const Facts = ({ rows }: { rows: [string, ReactNode][] }) => <dl className="cost-values">{rows.filter(([, value]) => value).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 
 /** Whose payment it is: the proposed customer or one found by a name or BIN, then one press. */
@@ -45,7 +48,7 @@ function Incoming({ line, at, customers, decided }: { line: IncomingLine; at: Re
       {query.trim() && !found.length && <p className="form-help">Такого покупателя нет. Добавьте карточку в разделе <Link href="/counterparties" prefetch={false}>«Покупатели»</Link>.</p>}
     </div>}
     <details className="docs-collapse"><summary>Это не оплата покупателя</summary>
-      <form action={resolveBankLineAction} className="bank-other">{at}<input type="hidden" name="action" value="ignore"/>
+      <form action={resolveBankLineAction} className="bank-other" onReset={keepEntered}>{at}<input type="hidden" name="action" value="ignore"/>
         <label>Что это за деньги<input name="note" required maxLength={500} placeholder="Например: перевод со своего счёта"/></label>
         <PendingSubmitButton className="secondary" pendingText="Сохраняем…">Отметить</PendingSubmitButton></form></details>
   </>;
@@ -72,11 +75,11 @@ function Outgoing({ line, at }: { line: OutgoingLine; at: ReactNode }) {
         {candidate.fits && <PendingSubmitButton className={!line.existing.length && index === pays ? "primary compact" : "secondary compact"} pendingText="…">Внести оплату</PendingSubmitButton>}</form></li>)}
     </ul>}
     {line.payee && <details className="docs-collapse" open={none || undefined}><summary>Внести как аванс</summary>
-      <form action={advanceFromBankLine} className="bank-other">{at}
+      <form action={advanceFromBankLine} className="bank-other" onReset={keepEntered}>{at}
         <label>За что<select name="advance_for" required defaultValue=""><option value="" disabled>Выберите</option><option value="services">Услуги</option><option value="goods">Товар</option></select></label>
         <PendingSubmitButton className="secondary" pendingText="Сохраняем…">Внести как аванс</PendingSubmitButton></form></details>}
     <details className="docs-collapse" open={(!line.payee && none) || undefined}><summary>Это не расход из Nexus</summary>
-      <form action={ignoreBankLine} className="bank-other">{at}
+      <form action={ignoreBankLine} className="bank-other" onReset={keepEntered}>{at}
         <label>Что это за списание<select name="category" required defaultValue=""><option value="" disabled>Выберите</option>{Object.entries(OUTGOING_CATEGORIES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label>Примечание<input name="note" maxLength={500} placeholder="Для «Другое» обязательно"/></label>
         <PendingSubmitButton className="secondary" pendingText="Сохраняем…">Отметить</PendingSubmitButton></form></details>

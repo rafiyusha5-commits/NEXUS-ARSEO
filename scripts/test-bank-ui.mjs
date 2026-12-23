@@ -107,7 +107,9 @@ try {
     await card.getByText('Это не оплата покупателя', { exact: true }).click();
     await card.getByLabel('Что это за деньги').fill('отказ'); await press('Отметить');
     await page.getByRole('alert').getByText('База не приняла решение').waitFor(); assert.equal(at('line'), uuid('a1', 3));
-    if (!await card.getByLabel('Что это за деньги').isVisible()) await card.getByText('Это не оплата покупателя', { exact: true }).click();
+    // React resets a form when its action ends, after the answer is shown: what was entered must stay for a correction.
+    await page.waitForFunction(() => !document.querySelector('.bank-card button[aria-busy=true],.bank-card button:disabled')); await page.waitForTimeout(150);
+    assert.equal(await card.getByLabel('Что это за деньги').inputValue(), 'отказ', 'a refused note stays in the form');
     await card.getByLabel('Что это за деньги').fill('возврат займа'); await press('Отметить');
     await sent(`line_id=${uuid('a1', 3)}|action=ignore|note=возврат займа|action:resolve`);
     // A recipient missing from the directory: no advance, only the mark.
