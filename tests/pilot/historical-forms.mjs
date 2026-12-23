@@ -373,6 +373,19 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await Promise.all([post(page),post(second)]);await second.close();
     assert.equal(q(`select to_jsonb(status) from public.sales where id='${sale}';`),'shipped');
     checkpoint('shipped',{stock:{piece:77},reserved:0,movements:7,receipts:2});evidence.twoTabWrites=true;
+    // Search of the registers (docs/list-search.md); Back from the order returns to the same row.
+    const searchField=name=>page.getByRole('searchbox',{name,exact:true});
+    const saleNumber=q(`select to_jsonb(sale_number) from public.sales where id='${sale}';`),orderRow=page.locator('.list-search .reference-row');
+    await go('/sales');await searchField('Найти заказ').fill(saleNumber.toLowerCase());
+    await orderRow.filter({hasText:'Отгружен'}).waitFor();assert.equal(await orderRow.count(),1);
+    await orderRow.click();await page.waitForURL(url=>url.pathname===`/sales/${sale}`);await page.goBack();
+    await orderRow.filter({hasText:saleNumber}).waitFor();assert.equal(await orderRow.count(),1);
+    assert.equal(await searchField('Найти заказ').inputValue(),saleNumber.toLowerCase());
+    await go('/inventory');await searchField('Найти остаток').fill('990001');
+    const stockRows=page.locator('.list-search tbody tr');await stockRows.first().waitFor();
+    assert.ok((await stockRows.allInnerTexts()).every(text=>text.includes('990001')));
+    for(const [path,name] of [['/counterparties','Найти покупателя'],['/suppliers','Найти поставщика'],['/finance/receivables','Найти покупателя']]){await go(path);await searchField(name).waitFor();}
+    step('registers searched, Back keeps the search');
     await go(`/sales/${sale}?tab=returns`);
     f=page.locator('form.customer-return-form');
     const returnRow=f.locator('tbody tr').filter({hasText:'BROWSER-0-990001'});

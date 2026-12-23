@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppSidebar } from "@/components/app-sidebar";
+import { ListSearch } from "@/components/lists/list-search";
 import { requirePageUser } from "@/lib/auth/access";
 import { money, payableTotals, payeeHref, type PayableRow } from "@/lib/finance/payables";
+import { searchText } from "@/lib/ui/list-search";
 
 const day = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "—";
 
@@ -28,17 +30,19 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
         {!totals.length && <article className="summary-card"><p>Остаток к оплате</p><strong>0</strong><small>долгов нет</small></article>}
       </section>
       <section className="panel admin-section">
-        <div className="panel-heading"><div><p className="eyebrow">По получателям</p><h2>Начислено, оплачено, остаток</h2></div><span className="page-count">{rows.length}</span></div>
+        <div className="panel-heading"><div><p className="eyebrow">По получателям</p><h2>Начислено, оплачено, остаток</h2></div></div>
         <p className="form-help">В реестре фактические расходы с момента подтверждения, без отменённых и сторнированных. Оплаты вносятся частями в карточке получателя. Расход без срока оплаты отмечен «срок не задан» и просроченным не считается. Стоимость товара видна только с правом на закупочные цены. Плановые расходы сюда не входят. Аванс получателю показан отдельно и зачитывается в его расходы в карточке получателя.</p>
-        <div className="import-table-wrap"><table className="import-table">
-          <thead><tr><th>Получатель</th><th>Валюта</th><th>Начислено</th><th>Оплачено</th><th>Остаток</th><th>Аванс без зачёта</th><th>Переплата</th><th>Ближайший срок</th><th>Просрочка</th></tr></thead>
-          <tbody>{rows.map(row => <tr key={`${row.payee_id}-${row.currency}`} className={row.overdue_days ? "has-error" : ""}>
+        <ListSearch label="Найти получателя" placeholder="Название получателя" nouns={["строка", "строки", "строк"]} all="Показать всех получателей" wrapClass="import-table-wrap" tableClass="import-table"
+          filters={[{ code: "overdue", label: "Просрочено" }, { code: "no_due", label: "Срок не задан" }, { code: "advance", label: "Есть аванс" }]}
+          head={<tr><th>Получатель</th><th>Валюта</th><th>Начислено</th><th>Оплачено</th><th>Остаток</th><th>Аванс без зачёта</th><th>Переплата</th><th>Ближайший срок</th><th>Просрочка</th></tr>}
+          rows={rows.map(row => ({ id: `${row.payee_id}-${row.currency}`, text: searchText(row.payee ?? "Получатель не указан", row.currency),
+            keys: [...(row.overdue_days ? ["overdue"] : []), ...(row.no_due_date ? ["no_due"] : []), ...(Number(row.advances ?? 0) ? ["advance"] : [])],
+            node: <tr className={row.overdue_days ? "has-error" : ""}>
             <td><Link href={payeeHref(row.payee_id)}>{row.payee ?? "Получатель не указан"}</Link><br/><small>открытых расходов: {row.open_expenses}{row.no_due_date ? ` · срок не задан: ${row.no_due_date}` : ""}</small></td>
             <td>{row.currency}</td><td>{money(row.accrued)}</td><td>{money(row.paid)}</td><td><strong>{money(row.rest)}</strong></td><td>{Number(row.advances ?? 0) ? money(row.advances) : "—"}</td><td>{Number(row.overpaid ?? 0) ? money(row.overpaid) : "—"}</td>
             <td>{day(row.nearest_due)}</td>
             <td>{row.overdue_days ? <>{row.overdue_days} дн.<br/><small>{money(row.overdue_amount, row.currency)}</small></> : "—"}</td>
-          </tr>)}</tbody>
-        </table></div>
+          </tr> }))}/>
         {!rows.length && <p className="empty-state">Подтверждённых фактических расходов нет.</p>}
         <form className="inline-action" action="/finance/payables"><label>Открыть получателя (например, чтобы внести аванс)<select name="open" required defaultValue="">
           <option value="" disabled>Выберите получателя</option>{(payees ?? []).map(payee => <option key={payee.id} value={payee.id}>{payee.short_name || payee.legal_name}</option>)}</select></label>

@@ -1136,6 +1136,14 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
 .list-chip{min-height:46px;padding:0 18px;border:1px solid var(--line-strong);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .list-chip:hover{border-color:var(--ink)}
 .list-chip[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--surface)}
+/* Registers with a search above them (components/lists/list-search.tsx). */
+.list-search{display:grid;gap:12px;margin-top:16px;min-width:0}
+.list-search>.journal-found{min-height:24px;margin:0}
+.list-search>:is(.reference-list,.table-wrap,.import-table-wrap){margin-top:0;min-width:0}
+.list-search>.inventory-table-wrap{margin-block:0}
+.list-more{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.list-more small{color:var(--muted);font-size:13px}
+.create-disclosure-body.inventory-forms>.admin-section{margin:0;box-shadow:none}
 .workspace>.price-list,.workspace>.price-on-date{margin-top:20px}
 .price-brand{container-type:inline-size}
 .price-brand .todo-fold small{display:block;color:var(--warning);font-size:13px;font-weight:400}
@@ -1225,7 +1233,7 @@ div.price-line>span{display:block}
 /* «Скачать» here is the button of the row, not a file name in a text: the blue underline would double it. */
 .portal-row a.todo-action[href*="/download"]{color:var(--ink);text-decoration:none}
 .portal-row a.todo-action[href*="/download"]:hover{border-color:var(--ink)}
-@media print{.todo-menus,.todo-find,.journal-find,.journal-views,.doc-drawer-layer{display:none}}
+@media print{.todo-menus,.list-tools,.list-more .ghost,.todo-find,.journal-find,.journal-views,.doc-drawer-layer{display:none}}
 /* Shipment «Расходы» tab: expenses, proposals from the shipment's documents, manual form (20.12.2026). */
 .shipment-expenses .expense-table{display:grid;margin-top:12px}
 .expense-row{display:grid;grid-template-columns:minmax(110px,.8fr) minmax(200px,1.6fr) minmax(130px,1fr) 92px minmax(120px,.8fr) minmax(110px,.7fr);gap:12px;align-items:center;padding:9px 6px;border-top:1px solid var(--line-soft);font-size:12px}
