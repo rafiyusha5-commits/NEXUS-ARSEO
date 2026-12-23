@@ -305,6 +305,8 @@ jobs:
         run: node scripts/test-document-list-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/document-list
       - name: 'Price list by brands: search, card of a product, a new price in place (synthetic, no external services)'
         run: node scripts/test-price-list-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/price-list
+      - name: 'Expenses by shipment: next steps, card beside its document, landed cost (synthetic, no external services)'
+        run: node scripts/test-expense-list-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/expense-list
       - name: 'Shipment workflow: no GET mutation, return context, confirmation (synthetic HTTP)'
         run: node scripts/test-shipment-workflow-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/shipment-workflow
       - name: 'Transport context: operation, vehicle, reason, immutable once confirmed (synthetic HTTP)'
