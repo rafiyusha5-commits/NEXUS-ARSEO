@@ -1,16 +1,15 @@
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
-import Link from "next/link";
 import { AppSidebar } from "@/components/app-sidebar";
 import { requirePageUser } from "@/lib/auth/access";
 import { businessToday } from "@/lib/dates/business-day";
 import { createCustomerOrder } from "./actions";
 import { selectAll } from "@/lib/supabase/select-all";
 import { HistoricalSaleForm } from "@/components/sales/historical-sale-form";
+import { OrderList } from "@/components/lists/order-list";
 
 function name(value:unknown){if(!value||typeof value!=="object")return "—";const row=value as Record<string,unknown>;return String(row.ru??row.en??"—");}
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
-const statusLabel:Record<string,string>={draft:"Черновик",reserved:"Зарезервирован",confirmed:"Подтверждён",shipped:"Отгружен",cancelled:"Отменён"};
 
 export default async function SalesPage({searchParams}:{searchParams:Promise<{error?:string;success?:string}>}){
   const {profile,roles,supabase}=await requirePageUser();const notices=await searchParams;
@@ -18,7 +17,7 @@ export default async function SalesPage({searchParams}:{searchParams:Promise<{er
   // Confirmed orders of this employee that can no longer ship become notifications (idempotent).
   await supabase.rpc("refresh_my_order_notifications");
   const [{data:sales,error},{data:customers},{data:warehouses},{data:currencies},{data:contracts}]=await Promise.all([
-    supabase.from("sales").select("id,sale_number,planned_shipment_date,status,created_at,customer:counterparties(short_name,legal_name),warehouse:warehouses(code,name)").order("created_at",{ascending:false}),
+    selectAll((from,to)=>supabase.from("sales").select("id,sale_number,planned_shipment_date,status,created_at,customer:counterparties(short_name,legal_name),warehouse:warehouses(code,name)").order("created_at",{ascending:false}).order("id").range(from,to)),
     selectAll((from,to)=>supabase.from("counterparties").select("id,short_name,legal_name,min_remaining_shelf_life_pct").contains("roles",["customer"]).eq("status","active").order("legal_name").order("id").range(from,to)),
     supabase.from("warehouses").select("id,code,name").eq("status","active").eq("is_virtual",false).order("code"),
     supabase.from("currencies").select("id,code").eq("is_active",true).order("code"),
@@ -28,7 +27,7 @@ export default async function SalesPage({searchParams}:{searchParams:Promise<{er
   const {data:rests}=await selectAll((from,to)=>supabase.from("sales").select("id,remainder_of_sale_id").not("remainder_of_sale_id","is",null).order("id").range(from,to));
   const parents=new Map((rests??[]).map(rest=>[rest.id,sales?.find(sale=>sale.id===rest.remainder_of_sale_id)?.sale_number]));
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="sales"/><section className="workspace admin-workspace">
-    <header className="topbar"><div><p className="eyebrow">Продажи</p><h1>Заказы покупателей</h1></div><span className="page-count">{sales?.length??0} заказов</span></header>
+    <header className="topbar"><div><p className="eyebrow">Продажи</p><h1>Заказы покупателей</h1></div></header>
     <WorkflowHelp section="sales"/>
     {notices.error&&<div className="login-error admin-message">{notices.error}</div>}{notices.success&&<div className="login-success admin-message">{notices.success}</div>}
     {error&&<div className="setup-notice">Не удалось загрузить данные раздела. Обновите страницу. Если ошибка повторится, сообщите администратору название раздела.</div>}
@@ -46,9 +45,10 @@ export default async function SalesPage({searchParams}:{searchParams:Promise<{er
       currencies={(currencies??[]).map(c=>({id:c.id,label:c.code}))}
       contracts={(contracts??[]).map(c=>({id:c.id,label:`${one(c.counterparty)?.short_name||one(c.counterparty)?.legal_name} · № ${c.number}`}))}
     />}
-    <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Реестр</p><h2>Заказы покупателей</h2></div></div><div className="reference-list">
-      {sales?.map(s=>{const customer=one(s.customer);const warehouse=one(s.warehouse);return <Link className="reference-row" href={`/sales/${s.id}`} key={s.id}><div><strong>{s.sale_number}</strong><small>{customer?.short_name||customer?.legal_name}{parents.has(s.id)?` · остаток заказа ${parents.get(s.id)??""}`:""}</small></div><span className="status">{statusLabel[s.status]??s.status}</span><span className="reference-meta">{warehouse?.code} · {new Intl.DateTimeFormat("ru-RU").format(new Date(s.planned_shipment_date))}</span></Link>;})}
+    <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Реестр</p><h2>Заказы покупателей</h2></div></div>
+      <OrderList orders={(sales??[]).map(s=>{const customer=one(s.customer);const warehouse=one(s.warehouse);return {id:s.id,number:s.sale_number,customer:customer?.short_name||customer?.legal_name||"—",legal:customer?.short_name?customer.legal_name:null,status:s.status,
+        warehouse:warehouse?.code??"—",warehouseName:name(warehouse?.name),date:s.planned_shipment_date,restOf:parents.has(s.id)?parents.get(s.id)??"":null};})}/>
       {!sales?.length&&!error&&<p className="empty-state">Клиентских заказов пока нет.</p>}
-    </div></section>
+    </section>
   </section></main>;
 }
