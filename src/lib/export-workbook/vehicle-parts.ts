@@ -1,8 +1,8 @@
-// Documents and forms often put make and plate in one field ("SCANIA 754BA04", "Прицеп 66DLA04 SCHMITZ").
+// Documents and forms often put make and plate in one field ("SCANIA 111BA99", "Прицеп 66DLB99 SCHMITZ").
 // The export workbook has separate cells for the plate and the make of the truck and of the trailer, so the
 // two are separated here. Anything that does not look like a plate is left exactly as typed.
 
-// Kazakh/CIS style (754BA04, 66DLA04) and Russian style (A123BC77).
+// Kazakh/CIS style (111BA99, 66DLB99) and Russian style (A123BC77).
 const PLATE = /(?<![\p{L}\p{N}])(?:\d{2,3}\s?[A-ZА-ЯЁ]{2,3}\s?\d{2,3}|[A-ZА-ЯЁ]\s?\d{3}\s?[A-ZА-ЯЁ]{2}\s?\d{2,3})(?![\p{L}\p{N}])/iu;
 
 const squeeze = (value: string) => value.replace(/\s+/g, " ").trim();

@@ -114,14 +114,14 @@ def test_a_blank_page_has_no_text():
 
 @pytest.mark.parametrize("fmt,mime", [("PNG", "image/png"), ("JPEG", "image/jpeg")])
 def test_recognises_cyrillic_and_kazakh_text_in_images(fmt, mime):
-    source = Image.open(io.BytesIO(png(1400, 260, "Әбдірахманов Қайрат 754BA04")))
+    source = Image.open(io.BytesIO(png(1400, 260, "Әліппеев Қиял 111BA99")))
     buffer = io.BytesIO()
     source.save(buffer, fmt)
     response = client.post("/v1/recognize", json=payload(buffer.getvalue(), mime), headers=AUTH)
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["pages"] == 1 and body["words"] and 0 <= body["confidence"] <= 1
-    assert "754" in body["text"] and "Қайрат" in body["text"]
+    assert "111" in body["text"] and "Қиял" in body["text"]
 
 
 def test_recognises_a_scanned_pdf_without_a_text_layer():
