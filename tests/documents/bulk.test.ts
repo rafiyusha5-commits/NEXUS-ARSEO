@@ -13,7 +13,7 @@ const types = [
 describe("bulk document upload helpers", () => {
   it("suggests common source types from file names", () => {
     assert.equal(inferDocumentTypeId("Invoice 458.pdf", types), "invoice-id");
-    assert.equal(inferDocumentTypeId("Договор-заявка Rokos.docx", types), "order-id");
+    assert.equal(inferDocumentTypeId("Договор-заявка Carrier.docx", types), "order-id");
     assert.equal(inferDocumentTypeId("Удостоверение водителя.jpg", types), "driver-id");
     assert.equal(inferDocumentTypeId("Техпаспорт прицепа.pdf", types), "vehicle-id");
   });

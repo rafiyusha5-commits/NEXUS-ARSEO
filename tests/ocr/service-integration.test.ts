@@ -35,13 +35,13 @@ describe("live nexus-ocr service", { skip: enabled ? false : "set NEXUS_OCR_TEST
       assert.equal(result.data.driver_phone, "+7 701 123 45 67", name);
     }
     const kaz = await read("kaz.jpg", "jpeg");
-    assert.equal(kaz.result.data.driver_name, "Әбдірахманов Қайрат Ұлықбекұлы");
+    assert.equal(kaz.result.data.driver_name, "Әліппеев Қиял Ұлгібекұлы");
   });
 
   it("reads the identity-card imitation and refuses empty forms", async () => {
     const card = await read("idcard.png", "png");
     assert.equal(card.result.data.driver_document, "123456789");
-    assert.equal(card.result.data.driver_name, "ТОЛЫБАЙ АНУАР СЕРІКБОЛАТҰЛЫ");
+    assert.equal(card.result.data.driver_name, "ҮЛГІБАЙ СЫНАҚ ТЕСТІБЕКҰЛЫ");
     for (const name of ["empty_fields.png", "labels_only.png"]) assert.deepEqual((await read(name, "png")).result.data, {}, name);
   });
 
