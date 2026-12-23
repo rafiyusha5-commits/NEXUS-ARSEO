@@ -19,7 +19,7 @@ const recording = (answer: () => Promise<Response>) => {
   return { seen, fetcher };
 };
 const visionWord = (text: string, confidence: number) => ({ confidence, symbols: [...text].map(character => ({ text: character })) });
-const visionBody = { responses: [{ fullTextAnnotation: { text: "Госномер: 754BA04", pages: [{ blocks: [{ paragraphs: [{ words: [visionWord("Госномер:", 0.99), visionWord("754BA04", 0.62)] }] }] }] } }] };
+const visionBody = { responses: [{ fullTextAnnotation: { text: "Госномер: 111BA99", pages: [{ blocks: [{ paragraphs: [{ words: [visionWord("Госномер:", 0.99), visionWord("111BA99", 0.62)] }] }] }] } }] };
 
 const rejection = async (promise: Promise<unknown>) => {
   try { await promise; } catch (error) { return error as OcrError; }
@@ -38,8 +38,8 @@ describe("Google Vision provider", () => {
     const body = JSON.parse(String(seen[0].init.body));
     assert.equal(body.requests[0].features[0].type, "DOCUMENT_TEXT_DETECTION");
     assert.deepEqual(body.requests[0].imageContext.languageHints, ["ru", "en"]);
-    assert.equal(result.text, "Госномер: 754BA04");
-    assert.deepEqual(result.words.map(word => word.text), ["Госномер:", "754BA04"]);
+    assert.equal(result.text, "Госномер: 111BA99");
+    assert.deepEqual(result.words.map(word => word.text), ["Госномер:", "111BA99"]);
     assert.ok(Math.abs((result.confidence ?? 0) - 0.805) < 1e-9, "mean word confidence");
   });
 

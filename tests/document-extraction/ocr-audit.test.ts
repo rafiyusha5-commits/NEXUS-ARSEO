@@ -18,25 +18,25 @@ describe("recognition of recorded real OCR output (PDF, JPEG, PNG; Russian and K
       const { result } = proposal(name);
       assert.equal(result.data.driver_name, "Иванов Иван Иванович", `${name}: the name stops before the next label`);
       assert.equal(result.data.driver_phone, "+7 701 123 45 67");
-      assert.equal(result.data.vehicle_plate, "754ВА04", "OCR wrote Cyrillic В and А: kept as read, for the employee to see");
+      assert.equal(result.data.vehicle_plate, "111ВА99", "OCR wrote Cyrillic В and А: kept as read, for the employee to see");
       assert.equal(result.data.vehicle_make, "SCANIA");
-      assert.equal(result.data.carrier_name, "ТОО Рокос");
+      assert.equal(result.data.carrier_name, "ТОО Пример");
       assert.ok(String(result.data.trailer_make).startsWith("SCHMITZ"));
     }
   });
 
   it("keeps Kazakh letters (Ә Қ Ұ Ү Ғ Ң Ө Һ І) in names read from a JPEG", () => {
     const { result } = proposal("kaz.jpg");
-    assert.equal(result.data.driver_name, "Әбдірахманов Қайрат Ұлықбекұлы");
+    assert.equal(result.data.driver_name, "Әліппеев Қиял Ұлгібекұлы");
     assert.equal(result.data.driver_phone, "8 (701) 123-45-67");
-    assert.equal(result.data.vehicle_plate, "044WST04");
+    assert.equal(result.data.vehicle_plate, "888WWW99");
     assert.equal(result.data.vehicle_make, "ГАЗ 27055");
   });
 
   it("reads the identity-card number and the name from the printed Kazakh labels, but asks for review", () => {
     const card = proposal("idcard.png");
     assert.equal(card.result.data.driver_document, "123456789");
-    assert.equal(card.result.data.driver_name, "ТОЛЫБАЙ АНУАР СЕРІКБОЛАТҰЛЫ");
+    assert.equal(card.result.data.driver_name, "ҮЛГІБАЙ СЫНАҚ ТЕСТІБЕКҰЛЫ");
     assert.equal(card.status, "needs_review", "an identity-card name is never certain enough to skip review");
     assert.ok(card.result.evidence.driver_name.confidence < LOW_CONFIDENCE);
   });
@@ -52,7 +52,7 @@ describe("recognition of recorded real OCR output (PDF, JPEG, PNG; Russian and K
 
   it("sends a plate that does not look like a plate (a misread trailer number) to review", () => {
     const p = proposal("ru.png");
-    assert.equal(p.result.data.trailer_plate, "6601А04");
+    assert.equal(p.result.data.trailer_plate, "6601899");
     assert.ok(p.lowConfidence.includes("trailer_plate"));
     assert.equal(p.status, "needs_review");
     assert.ok(!p.lowConfidence.includes("vehicle_plate"), "a well-formed plate is not flagged");
@@ -72,20 +72,20 @@ describe("labels are never values", () => {
   it("cuts a label glued to the tail of a real value, on one line and across lines", () => {
     assert.equal(read("Водитель: Иванов Иван Иванович\nТелефон водителя: +7 701 123 45 67").driver_name, "Иванов Иван Иванович");
     assert.equal(read("Водитель: Иванов Иван Телефон: +7 701 123 45 67").driver_name, "Иванов Иван");
-    assert.equal(read("Гос.номер авто: 754BA04 Марка авто: SCANIA").vehicle_plate, "754BA04");
-    assert.equal(read("Гос.номер авто: 754BA04 Марка авто: SCANIA").vehicle_make, "SCANIA");
+    assert.equal(read("Гос.номер авто: 111BA99 Марка авто: SCANIA").vehicle_plate, "111BA99");
+    assert.equal(read("Гос.номер авто: 111BA99 Марка авто: SCANIA").vehicle_make, "SCANIA");
   });
 
   it("still reads values placed on the line after their label, and a name wrapped under a heading", () => {
-    assert.equal(read("Гос.номер авто:\n754BA04").vehicle_plate, "754BA04");
-    assert.equal(read("ФИО, паспортные данные, моб. тел.\nводителя\nНомер а/м, п/п\nТолыбай Ануар Серікболатұлы\nуд/лич: 123456789 выдано МВД РК").driver_name, "Толыбай Ануар Серікболатұлы");
+    assert.equal(read("Гос.номер авто:\n111BA99").vehicle_plate, "111BA99");
+    assert.equal(read("ФИО, паспортные данные, моб. тел.\nводителя\nНомер а/м, п/п\nҮлгібай Сынақ Тестібекұлы\nуд/лич: 123456789 выдано МВД РК").driver_name, "Үлгібай Сынақ Тестібекұлы");
   });
 
   it("exposes the helpers it relies on", () => {
     assert.equal(cleanFieldValue("vehicle_plate", "Марка авто"), "");
-    assert.equal(cleanFieldValue("vehicle_plate", "754BA04 Марка авто"), "754BA04");
+    assert.equal(cleanFieldValue("vehicle_plate", "111BA99 Марка авто"), "111BA99");
     assert.equal(cleanFieldValue("contract_number", "Марка авто"), "", "a printed label is not a document number");
-    assert.equal(looksPlausible("vehicle_plate", "754 BA 04"), true);
+    assert.equal(looksPlausible("vehicle_plate", "111 BA 99"), true);
     assert.equal(looksPlausible("vehicle_plate", "A123BC77"), true);
     assert.equal(looksPlausible("vehicle_plate", "Марка"), false);
     assert.equal(looksPlausible("driver_phone", "87011234567"), true);
@@ -109,28 +109,28 @@ describe("conflicts between documents", () => {
 
   it("treats the same plate, phone and trailer written differently as the same fact", () => {
     const conflicts = conflictsAcrossDocuments([
-      doc("a", { vehicle_plate: "754 BA 04", driver_phone: "+7 701 123 45 67", trailer_plate: "66DLA04" }),
-      doc("b", { vehicle_plate: "754ВА04", driver_phone: "87011234567", trailer_plate: "66-DLA-04" }),
+      doc("a", { vehicle_plate: "111 BA 99", driver_phone: "+7 701 123 45 67", trailer_plate: "66DLB99" }),
+      doc("b", { vehicle_plate: "111ВА99", driver_phone: "87011234567", trailer_plate: "66-DLB-99" }),
     ]);
     assert.deepEqual(conflicts, [], "Latin/Cyrillic look-alikes, spacing, dashes and phone prefixes are not disagreements");
-    assert.equal(comparableValue("vehicle_plate", "754ВА04"), comparableValue("vehicle_plate", "754ba04"));
+    assert.equal(comparableValue("vehicle_plate", "111ВА99"), comparableValue("vehicle_plate", "111ba99"));
     assert.equal(comparableValue("driver_phone", "+7 (701) 123-45-67"), "7011234567");
   });
 
   it("still reports genuinely different values, showing them as written", () => {
     const conflicts = conflictsAcrossDocuments([
-      doc("a", { vehicle_plate: "754BA04", driver_name: "Иванов Иван", order_number: "HS-41" }),
-      doc("b", { vehicle_plate: "755BA04", driver_name: "иванов  иван", order_number: "HS-42" }),
-      doc("c", { vehicle_plate: "754ВА04" }),
+      doc("a", { vehicle_plate: "111BA99", driver_name: "Иванов Иван", order_number: "HS-41" }),
+      doc("b", { vehicle_plate: "112BA99", driver_name: "иванов  иван", order_number: "HS-42" }),
+      doc("c", { vehicle_plate: "111ВА99" }),
     ]);
     assert.deepEqual(conflicts.map(item => item.field).sort(), ["order_number", "vehicle_plate"]);
     const plate = conflicts.find(item => item.field === "vehicle_plate")!;
-    assert.deepEqual(plate.values, ["754BA04", "755BA04"], "values are shown as written, one per distinct fact");
+    assert.deepEqual(plate.values, ["111BA99", "112BA99"], "values are shown as written, one per distinct fact");
     assert.deepEqual([...(plate.documents ?? [])].sort(), ["a", "b", "c"]);
   });
 
   it("ignores empty values and objects", () => {
-    assert.deepEqual(conflictsAcrossDocuments([doc("a", { vehicle_plate: "" , invoice_items: [{ x: 1 }] }), doc("b", { vehicle_plate: "754BA04" })]), []);
+    assert.deepEqual(conflictsAcrossDocuments([doc("a", { vehicle_plate: "" , invoice_items: [{ x: 1 }] }), doc("b", { vehicle_plate: "111BA99" })]), []);
   });
 });
 
@@ -148,7 +148,7 @@ describe("several files uploaded at once", () => {
 
 describe("what the OCR provider can and cannot do to the data", () => {
   it("hands back text only: a hostile service cannot name fields, statuses or targets", async () => {
-    const hostile = (async () => new Response(JSON.stringify({ text: "Гос.номер авто: 754BA04", status: "confirmed", extracted_data: { driver_name: "X" }, shipment_id: "other", words: [] }), { status: 200 })) as typeof fetch;
+    const hostile = (async () => new Response(JSON.stringify({ text: "Гос.номер авто: 111BA99", status: "confirmed", extracted_data: { driver_name: "X" }, shipment_id: "other", words: [] }), { status: 200 })) as typeof fetch;
     const result = await new HttpOcrProvider("https://ocr.example/v1/recognize", "t", hostile).recognize({ bytes: new Uint8Array([1]), kind: "png", mimeType: "image/png", maxPages: 1, languageHints: [] }, { signal: new AbortController().signal });
     assert.deepEqual(Object.keys(result).sort(), ["confidence", "pageCount", "text", "words"]);
     const p = proposeFromOcr(result, "other");
