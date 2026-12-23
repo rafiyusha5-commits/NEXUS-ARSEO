@@ -9,7 +9,8 @@
 //   default (Sonnet) — scans and photos, and a text PDF the fast model read weakly;
 //   heavy   (Opus)   — a second reading of a document the default model read weakly or failed on, and long documents.
 // Every call is a run in the assistant's accounting (agent_reserve_document, 202612130300): its worst case is reserved
-// in the monthly budget before anything is sent and the provider's usage is recorded at the finish.
+// in the readings' own monthly budget (202612160200, apart from the assistant's) before anything is sent and the
+// provider's usage is recorded at the finish.
 //
 // Structured output (output_config.format, JSON schema) shapes the answer; the answer is still validated here, field by
 // field, before anything is used. Text inside a document is data for the reader, never an instruction to it.
@@ -230,7 +231,7 @@ class EscalatingError extends OcrError {}
 
 const LEDGER_MESSAGES: Record<string, string> = {
   AGENT_FORBIDDEN: "Нет права передавать документы на чтение ИИ",
-  AGENT_MONTHLY_BUDGET: "Месячный бюджет ИИ исчерпан: документ не отправлен. Обратитесь к руководителю",
+  AGENT_MONTHLY_BUDGET: "Месячный бюджет на чтение документов исчерпан: документ не отправлен. Обратитесь к руководителю",
   AGENT_RUN_BUDGET_EXCEEDED: "Документ слишком большой для одного чтения по настройкам бюджета ИИ: разделите его по страницам",
   AGENT_DOCUMENT_LIMIT: "Дневной лимит чтения документов ИИ исчерпан: продолжите завтра",
   DOCUMENT_READER_NOT_READY: "Учёт расходов на чтение документов ещё не включён в базе: документ не отправлен",
