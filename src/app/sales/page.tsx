@@ -24,6 +24,9 @@ export default async function SalesPage({searchParams}:{searchParams:Promise<{er
     supabase.from("currencies").select("id,code").eq("is_active",true).order("code"),
     supabase.from("contracts").select("id,number,counterparty:counterparties(short_name,legal_name)").eq("status","active").eq("type","sale").order("number"),
   ]);
+  // The rest of an order names the order it came from (202612230100).
+  const {data:rests}=await selectAll((from,to)=>supabase.from("sales").select("id,remainder_of_sale_id").not("remainder_of_sale_id","is",null).order("id").range(from,to));
+  const parents=new Map((rests??[]).map(rest=>[rest.id,sales?.find(sale=>sale.id===rest.remainder_of_sale_id)?.sale_number]));
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="sales"/><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Продажи</p><h1>Заказы покупателей</h1></div><span className="page-count">{sales?.length??0} заказов</span></header>
     <WorkflowHelp section="sales"/>
@@ -44,7 +47,7 @@ export default async function SalesPage({searchParams}:{searchParams:Promise<{er
       contracts={(contracts??[]).map(c=>({id:c.id,label:`${one(c.counterparty)?.short_name||one(c.counterparty)?.legal_name} · № ${c.number}`}))}
     />}
     <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Реестр</p><h2>Заказы покупателей</h2></div></div><div className="reference-list">
-      {sales?.map(s=>{const customer=one(s.customer);const warehouse=one(s.warehouse);return <Link className="reference-row" href={`/sales/${s.id}`} key={s.id}><div><strong>{s.sale_number}</strong><small>{customer?.short_name||customer?.legal_name}</small></div><span className="status">{statusLabel[s.status]??s.status}</span><span className="reference-meta">{warehouse?.code} · {new Intl.DateTimeFormat("ru-RU").format(new Date(s.planned_shipment_date))}</span></Link>;})}
+      {sales?.map(s=>{const customer=one(s.customer);const warehouse=one(s.warehouse);return <Link className="reference-row" href={`/sales/${s.id}`} key={s.id}><div><strong>{s.sale_number}</strong><small>{customer?.short_name||customer?.legal_name}{parents.has(s.id)?` · остаток заказа ${parents.get(s.id)??""}`:""}</small></div><span className="status">{statusLabel[s.status]??s.status}</span><span className="reference-meta">{warehouse?.code} · {new Intl.DateTimeFormat("ru-RU").format(new Date(s.planned_shipment_date))}</span></Link>;})}
       {!sales?.length&&!error&&<p className="empty-state">Клиентских заказов пока нет.</p>}
     </div></section>
   </section></main>;
