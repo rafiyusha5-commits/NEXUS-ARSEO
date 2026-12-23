@@ -6,13 +6,17 @@ import { CostCard, type Calculation } from "@/components/finance/cost-card";
 import { ExpenseCard, type ExpenseDetail } from "@/components/finance/expense-card";
 import { ExpenseGroups } from "@/components/finance/expense-groups";
 import { ExpenseShipmentFields } from "@/components/finance/expense-shipment-fields";
+import { RateForms } from "@/components/finance/rate-forms";
+import { RatesBar } from "@/components/finance/rates-bar";
+import { RatesPanel } from "@/components/finance/rates-panel";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
 import { requirePageUser } from "@/lib/auth/access";
-import { businessToday, calendarDaysBetween } from "@/lib/dates/business-day";
+import { businessToday } from "@/lib/dates/business-day";
 import { expenseDocumentLabel } from "@/lib/finance/expense-documents";
 import { EXPENSE_TYPE_LABELS, financeHref, mayTake, moneyText, type CostVersion, type ExpenseLine } from "@/lib/finance/expense-groups";
 import { EXPENSE_STATUS_LABELS, expensesWithdrawnAfter } from "@/lib/finance/expenses";
+import { byImportance, daysToLoad, rateOn, rateText, shiftDay, type Rate } from "@/lib/finance/rates";
 import { selectAll } from "@/lib/supabase/select-all";
 import { dayText } from "@/lib/ui/format";
 import { addRate, allocateExpense, approveCost, calculateCost, cancelExpense, confirmExpense, createExpense, loadOfficialRates, payExpense, reverseExpense } from "./actions";
@@ -23,7 +27,8 @@ type Code = { code: string };
 type Name = { short_name: string | null; legal_name: string };
 type ExpenseRow = { id: string; shipment_id: string | null; expense_type: string; amount: number | string; incurred_at: string; is_planned: boolean; status: string; created_at: string;
   cancelled_at: string | null; reversed_at: string | null; shipment: One<{ shipment_number: string }>; currency: One<Code>; payee: One<Name> };
-type ExpenseCardRow = ExpenseRow & { document_id: string | null; created_by: string | null; notes: string | null; cancellation_reason: string | null; reversal_reason: string | null;
+type RateRow = { rate: number | string; rate_date: string; source: string; source_name: string | null; base: One<Code>; quote: One<Code> };
+type ExpenseCardRow = ExpenseRow & { currency_id: string; document_id: string | null; rate: One<RateRow>; created_by: string | null; notes: string | null; cancellation_reason: string | null; reversal_reason: string | null;
   allocations: { allocated_amount: number | string; currency: One<Code> }[] | null;
   document: One<{ id: string; title: string; original_filename: string | null; mime_type: string | null; versions: { id: string; is_current: boolean }[] | null }> };
 type CostRow = { id: string; shipment_id: string; version_number: number; status: string; goods_total: number | string; expenses_total: number | string; landed_total: number | string; calculated_at: string;
@@ -35,6 +40,7 @@ type LinkRow = { entity_type: string; entity_id: string; transport: One<{ shipme
 
 const RIGHTS = ["finance.view", "finance.manage", "finance.draft", "finance.confirm", "finance.pay", "costing.view", "costing.view_assigned", "costing.calculate", "costing.approve", "prices.purchase.view"] as const;
 const EXPENSE = "id,shipment_id,expense_type,amount,incurred_at,is_planned,status,created_at,cancelled_at,reversed_at,shipment:shipments(shipment_number),currency:currencies!expenses_currency_id_fkey(code),payee:counterparties!expenses_payee_counterparty_id_fkey(short_name,legal_name)";
+const RATE = "rate,rate_date,source,source_name,base:currencies!exchange_rates_base_currency_id_fkey(code),quote:currencies!exchange_rates_quote_currency_id_fkey(code)";
 const uuid = (value: string | undefined) => value && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) ? value : null;
 const payeeName = (payee: One<Name>) => { const name = one(payee); return name ? name.short_name || name.legal_name : null; };
 function productName(value: unknown) { if (!value || typeof value !== "object") return "—"; const name = value as Record<string, unknown>; return String((name.name as Record<string, unknown> | undefined)?.ru ?? name.internal_sku ?? "—"); }
@@ -43,10 +49,11 @@ function productName(value: unknown) { if (!value || typeof value !== "object") 
 export const maxDuration = 60;
 
 // Expenses by shipment (owner decision 23.12.2026): the list, and what is open over it on the right by the address —
-// an expense (?expense=), the landed cost of a shipment (?cost=), «+ Расход», rates (?panel=). ?shipment= keeps one
+// an expense (?expense=), the landed cost of a shipment (?cost=), «+ Расход», rates (?panel=, with the currency and the
+// day they open on and the expense they were opened from, ?back=). ?shipment= keeps one
 // shipment, as the links from its card do. The list reads every expense, but only its few short columns; the products
 // of the calculations, counterparties and documents of shipments, read on every visit before, only when they are open.
-export default async function FinancePage({ searchParams }: { searchParams: Promise<{ error?: string; success?: string; shipment?: string; expense?: string; cost?: string; panel?: string }> }) {
+export default async function FinancePage({ searchParams }: { searchParams: Promise<{ error?: string; success?: string; shipment?: string; expense?: string; cost?: string; panel?: string; currency?: string; day?: string; back?: string }> }) {
   const { profile, roles, supabase, permissions } = await requirePageUser(RIGHTS);
   const notice = await searchParams;
   const rights = new Set<string>(RIGHTS.filter(code => permissions[code]));
@@ -55,14 +62,19 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const costs = permissions["prices.purchase.view"] && (["costing.view", "costing.view_assigned", "costing.calculate", "costing.approve"] as const).some(code => permissions[code]);
   const panel = expenseId || costId ? null : notice.panel === "new" && canCreate ? "new" : notice.panel === "rates" ? "rates" : notice.panel === "cost" && costs ? "cost" : null;
   const list = financeHref({ shipment: only });
+  const today = businessToday(), back = panel === "rates" ? uuid(notice.back) : null;
+  const day = notice.day && /^\d{4}-\d{2}-\d{2}$/.test(notice.day) && !Number.isNaN(Date.parse(notice.day)) && notice.day <= today ? notice.day : today;
+  // Rates are read by finance.view (the policy of the table). Over a year of them for the panel; the last ones for the row.
+  const seesRates = permissions["finance.view"], yearAgo = shiftDay(today, -400), since = shiftDay(day, -31) < yearAgo ? shiftDay(day, -31) : yearAgo;
 
   const [expenses, versions, { data: rates }, { data: currencies }, { data: detail }, { data: items }, { data: place }, { data: shipments }, { data: counterparties }, { data: documents }] = await Promise.all([
     selectAll((from, to) => { const query = supabase.from("expenses").select(EXPENSE); return (only ? query.eq("shipment_id", only) : query).order("incurred_at", { ascending: false }).order("id").range(from, to).returns<ExpenseRow[]>(); }),
     costs ? selectAll((from, to) => { const query = supabase.from("cost_calculations").select("id,shipment_id,version_number,status,goods_total,expenses_total,landed_total,calculated_at,planned_expenses_total,planned_expenses_without_rate,shipment:shipments(shipment_number),currency:currencies(code)");
       return (only ? query.eq("shipment_id", only) : query).order("calculated_at", { ascending: false }).order("id").range(from, to).returns<CostRow[]>(); }) : { data: null, error: null },
-    supabase.from("exchange_rates").select("*,base:currencies!exchange_rates_base_currency_id_fkey(code),quote:currencies!exchange_rates_quote_currency_id_fkey(code)").order("rate_date", { ascending: false }).limit(20),
+    !seesRates ? { data: null } : panel === "rates" ? selectAll((from, to) => supabase.from("exchange_rates").select(RATE).gte("rate_date", since).order("rate_date", { ascending: false }).order("id").range(from, to).returns<RateRow[]>())
+      : supabase.from("exchange_rates").select(RATE).order("rate_date", { ascending: false }).order("id").limit(60).returns<RateRow[]>(),
     supabase.from("currencies").select("id,code").eq("is_active", true).order("code"),
-    expenseId ? supabase.from("expenses").select(`${EXPENSE},document_id,created_by,notes,cancellation_reason,reversal_reason,allocations:expense_allocations(allocated_amount,currency:currencies!expense_allocations_currency_id_fkey(code)),document:documents!expenses_document_id_fkey(id,title,original_filename,mime_type,versions:document_versions!document_versions_document_id_fkey(id,is_current))`)
+    expenseId ? supabase.from("expenses").select(`${EXPENSE},currency_id,document_id,rate:exchange_rates!expenses_exchange_rate_id_fkey(${RATE}),created_by,notes,cancellation_reason,reversal_reason,allocations:expense_allocations(allocated_amount,currency:currencies!expense_allocations_currency_id_fkey(code)),document:documents!expenses_document_id_fkey(id,title,original_filename,mime_type,versions:document_versions!document_versions_document_id_fkey(id,is_current))`)
       .eq("id", expenseId).maybeSingle<ExpenseCardRow>() : { data: null },
     costId && costs ? selectAll((from, to) => supabase.from("cost_calculation_items").select("id,calculation_id,quantity,cost_quantity,cost_quantity_basis,goods_amount,allocated_expenses,unit_landed_cost,goods_rate,goods_rate_date,goods_rate_basis,product:products(internal_sku,name),calculation:cost_calculations!inner(shipment_id)")
       .eq("calculation.shipment_id", costId).order("id").range(from, to).returns<CostItemRow[]>()) : { data: null },
@@ -81,13 +93,24 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     total: Number(row.landed_total), currency: one(row.currency)?.code ?? "", calculatedAt: row.calculated_at })) : null;
   const numberOf = (id: string | null) => place?.find(shipment => shipment.id === id)?.shipment_number as string | undefined;
   const kzt = currencies?.find(currency => currency.code === "KZT")?.id ?? "";
-  const today = businessToday(), weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
-  const latestOfficial = (rates ?? []).find(rate => rate.source === "official")?.rate_date as string | undefined;
-  // Rates come every morning once the schedule is on; three days without one means the load has stopped.
-  const officialOld = !latestOfficial || calendarDaysBetween(latestOfficial, today) > 3;
-  const official = latestOfficial ? `последний официальный за ${dayText(latestOfficial)}` : "официальных пока нет";
+  const pair = (row: RateRow) => ({ base: one(row.base)?.code ?? "", quote: one(row.quote)?.code ?? "" });
+  const toTenge: Rate[] = (rates ?? []).filter(row => pair(row).quote === "KZT").map(row => ({ code: pair(row).base, day: row.rate_date, rate: Number(row.rate), bank: row.source === "bank" }));
+  // Entered by hand between two other currencies: rare, only listed.
+  const otherPairs = panel === "rates" ? (rates ?? []).filter(row => pair(row).quote !== "KZT") : [];
+  const foreign = (currencies ?? []).map(currency => currency.code as string).filter(code => code !== "KZT").sort(byImportance);
+  const shownRate = foreign.find(code => code === notice.currency) ?? foreign[0], loading = shownRate ? daysToLoad(toTenge, shownRate, day, today) : null;
 
   const card = detail && toDetail(detail);
+  if (card && detail && seesRates && card.currency !== "KZT" && !detail.cancelled_at && !detail.reversed_at) {
+    // Spread already — by the rate kept with the expense; not yet — by the one the database will take (private.finance_rate).
+    const kept = one(detail.rate);
+    if (kept) { if (pair(kept).quote === "KZT") card.rate = { rate: Number(kept.rate), day: kept.rate_date, bank: kept.source === "bank" }; }
+    else if (kzt && !card.allocated.length) {
+      const { data: nearest, error } = await supabase.from("exchange_rates").select(RATE).eq("base_currency_id", detail.currency_id).eq("quote_currency_id", kzt).lte("rate_date", card.date).order("rate_date", { ascending: false }).limit(2).returns<RateRow[]>();
+      const rate = error ? undefined : rateOn((nearest ?? []).map(row => ({ code: card.currency, day: row.rate_date, rate: Number(row.rate), bank: row.source === "bank" })), card.currency, card.date);
+      card.rate = rate;
+    }
+  }
   const offered = panel === "new" ? shipmentDocuments(documents ?? []) : [];
   const choices = (shipments ?? []).map(shipment => ({ id: shipment.id as string, label: shipment.shipment_number as string }));
   const calculations: Calculation[] = costId ? costRows.filter(row => row.shipment_id === costId).sort((a, b) => b.version_number - a.version_number).map(row => ({
@@ -98,19 +121,18 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       goods_rate: item.goods_rate, goods_rate_date: item.goods_rate_date, goods_rate_basis: item.goods_rate_basis })) })) : [];
   const messages = <>{notice.error && <div className="login-error admin-message">{notice.error}</div>}{notice.success && <div className="login-success admin-message" role="status">{notice.success}</div>}</>;
   const over = card || (costId && costs) || panel;
-  const atPanel = (name: "new" | "rates") => <><input type="hidden" name="at_panel" value={name}/>{only && <input type="hidden" name="at_shipment" value={only}/>}</>;
+  const atPanel = (name: "new" | "rates") => <><input type="hidden" name="at_panel" value={name}/>{only && <input type="hidden" name="at_shipment" value={only}/>}{back && <input type="hidden" name="at_back" value={back}/>}</>;
 
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="finance"/><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Финансы</p><h1>Расходы и себестоимость</h1></div><div className="topbar-actions todo-menus">
       {canCreate && <Link className="primary button-link" href={financeHref({ shipment: only, panel: "new" })} prefetch={false} scroll={false}>+ Расход</Link>}
-      <DocumentMenu label="⋯" name="Другие действия с расходами" className="ghost todo-more">
-        <Link href={financeHref({ shipment: only, panel: "rates" })} prefetch={false} scroll={false}>Курсы валют<small>{official}</small></Link>
-        {costs && permissions["costing.calculate"] && <Link href={financeHref({ shipment: only, panel: "cost" })} prefetch={false} scroll={false}>Рассчитать себестоимость<small>выбрать поставку</small></Link>}
-      </DocumentMenu></div></header>
+      {costs && permissions["costing.calculate"] && <DocumentMenu label="⋯" name="Другие действия с расходами" className="ghost todo-more">
+        <Link href={financeHref({ shipment: only, panel: "cost" })} prefetch={false} scroll={false}>Рассчитать себестоимость<small>выбрать поставку</small></Link>
+      </DocumentMenu>}</div></header>
     <WorkflowHelp section="finance"/>
     {!over && messages}
     {(expenses.error || versions.error) && <div className="setup-notice">Не удалось загрузить данные раздела. Обновите страницу. Если ошибка повторится, сообщите администратору название раздела.</div>}
-    {officialOld && permissions["finance.manage"] && <p className="journal-found cost-note"><span className="warning-text">Курсы Нацбанка: {official}.</span><Link className="text-button" href={financeHref({ shipment: only, panel: "rates" })} prefetch={false} scroll={false}>Загрузить курсы</Link></p>}
+    {seesRates && shownRate && <RatesBar rates={toTenge} codes={foreign} today={today} href={financeHref({ shipment: only, panel: "rates" })} manage={permissions["finance.manage"]}/>}
     {only && <p className="journal-found cost-note"><span>Показана только поставка {numberOf(only) ?? "—"}</span><Link className="text-button" href="/finance" prefetch={false}>Показать все поставки</Link></p>}
     {expenseId && !card && !expenses.error && <div className="setup-notice">Расход не найден или у вас нет доступа к нему.</div>}
     <ExpenseGroups key={only ?? "all"} lines={lines} versions={costVersions} only={only} opened={only ?? (card ? card.shipmentId ?? "" : costId)} shown={[expenseId, costId, panel].join("|")} confirm={confirmExpense} pay={payExpense}
@@ -119,7 +141,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
     {card && <DocumentDrawer title={`${EXPENSE_TYPE_LABELS[card.type] ?? card.type}, ${moneyText(card.amount, card.currency)}`} subtitle={[card.shipment, card.payee, (EXPENSE_STATUS_LABELS[card.status] ?? card.status).toLowerCase()].filter(Boolean).join(" · ")} closeHref={list}>
       {messages}
-      <ExpenseCard expense={card} only={only} currencies={currencies ?? []} target={kzt} permissions={rights} userId={profile.id}
+      <ExpenseCard expense={card} only={only} currencies={currencies ?? []} target={kzt} permissions={rights} userId={profile.id} ratesHref={financeHref({ shipment: only, panel: "rates", currency: card.currency, day: card.date, back: card.id })}
         actions={{ confirm: confirmExpense, allocate: allocateExpense, pay: payExpense, cancel: cancelExpense, reverse: reverseExpense }}/>
     </DocumentDrawer>}
 
@@ -143,21 +165,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <PendingSubmitButton pendingText="Создаём…" className="primary">Создать расход</PendingSubmitButton></form>
     </DocumentDrawer>}
 
-    {panel === "rates" && <DocumentDrawer title="Курсы валют" subtitle={`Курсы Нацбанка: ${official}`} closeHref={list}>
+    {panel === "rates" && seesRates && shownRate && loading && <DocumentDrawer title="Курсы валют" subtitle="К тенге, официальные курсы Нацбанка" closeHref={back ? financeHref({ shipment: only, expense: back }) : list}>
       {messages}
-      <section className="admin-section">
-        {permissions["finance.manage"] && <>
-          <p className="form-help">Уже внесённые курсы загрузка не меняет.</p>
-          <form action={loadOfficialRates} className="reference-form">{atPanel("rates")}<label>С даты<input name="from" type="date" required max={today} defaultValue={weekAgo}/></label><label>По дату<input name="to" type="date" required max={today} defaultValue={today}/></label><PendingSubmitButton pendingText="Загружаем…" className="primary">Загрузить курсы Нацбанка</PendingSubmitButton></form>
-          <details className="docs-collapse"><summary>Внести курс вручную</summary><p className="form-help">Например, курс банка по сделке. Курс — сколько валюты расчёта стоит одна единица исходной валюты. Для EUR → KZT укажите, сколько тенге стоит 1 EUR.</p>
-            <form action={addRate} className="reference-form">{atPanel("rates")}<label>Из валюты<select name="base_currency_id" required defaultValue=""><option value="" disabled>Выберите</option>{currencies?.map(currency => <option key={currency.id} value={currency.id}>{currency.code}</option>)}</select></label>
-              <label>В валюту<select name="quote_currency_id" required defaultValue={kzt}><option value="" disabled>Выберите</option>{currencies?.map(currency => <option key={currency.id} value={currency.id}>{currency.code}</option>)}</select></label>
-              <label>Курс<input name="rate" type="number" min="0.000001" step="0.000001" required/></label><label>Дата<input name="rate_date" type="date" required defaultValue={today}/></label>
-              <label>Источник<select name="source" defaultValue="official"><option value="official">Официальный</option><option value="bank">Банк</option></select></label><label>Название источника<input name="source_name" placeholder="НБК / банк"/></label>
-              <PendingSubmitButton pendingText="Сохраняем…" className="primary">Добавить курс</PendingSubmitButton></form></details></>}
-        <div className="reference-list">{rates?.map(rate => <div className="reference-row" key={rate.id}><strong>{one(rate.base as One<Code>)?.code} → {one(rate.quote as One<Code>)?.code}: {rate.rate}</strong><small>{dayText(rate.rate_date)} · {rate.source === "bank" ? "банк" : "официальный"}{rate.source_name ? ` · ${rate.source_name}` : ""}</small></div>)}</div>
-        {!rates?.length && <p className="form-help">Курсов пока нет.</p>}
-      </section>
+      <RatesPanel key={`${shownRate}-${day}`} rates={toTenge} codes={foreign} today={today} start={shownRate} day={day} since={since}>
+        {permissions["finance.manage"] && <RateForms place={atPanel("rates")} currencies={currencies ?? []} tenge={kzt} foreign={shownRate} today={today} period={loading} opened={loading.needed} known={(rates ?? []).length} load={loadOfficialRates} add={addRate}/>}
+        {otherPairs.length > 0 && <details className="docs-collapse"><summary>Курсы между другими валютами</summary><ul className="rate-pairs">{otherPairs.map(row => { const { base, quote } = pair(row); return <li key={`${base}-${quote}-${row.rate_date}-${row.source}`}><span>{base} → {quote}, {dayText(row.rate_date)}{row.source === "bank" ? `, ${row.source_name || "банк"}` : ""}</span><b>{rateText(Number(row.rate))}</b></li>; })}</ul></details>}
+      </RatesPanel>
     </DocumentDrawer>}
   </section></main>;
 }

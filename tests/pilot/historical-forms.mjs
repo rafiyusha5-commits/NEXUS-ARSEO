@@ -408,6 +408,13 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     await go(`/finance?cost=${shipment}`);await submit(buttonForm('Утвердить себестоимость'),'Утвердить себестоимость');
     const costs=q(`select jsonb_build_object('goods',goods_total,'expenses',expenses_total,'total',landed_total,'status',status) from public.cost_calculations where shipment_id='${shipment}' order by version_number desc limit 1;`);
     assert.deepEqual(costs,{goods:346,expenses:50,total:396,status:'approved'});evidence.cost=costs;step('expense and costing approved through forms');
+    // A bank's rate by hand (docs/national-bank-rates.md): it is in the days of the panel and in a sum on the date.
+    await go('/finance');await page.locator('.rate-bar').click();await page.locator('.doc-drawer').waitFor();
+    await page.getByText('Внести курс вручную',{exact:true}).click();f=buttonForm('Сохранить курс');
+    await fill(f,{base_currency_id:refs.eur,rate:505.4,source_name:'Synthetic bank'});await submit(f,'Сохранить курс');
+    assert.deepEqual(q(`select jsonb_agg(jsonb_build_object('rate',r.rate,'source',r.source,'name',r.source_name)) from public.exchange_rates r join public.currencies c on c.id=r.quote_currency_id and c.code='KZT' where r.base_currency_id='${refs.eur}' and r.source='bank';`),[{rate:505.4,source:'bank',name:'Synthetic bank'}]);
+    await page.locator('.rate-days').getByText('банк 505,40').waitFor();
+    assert.match((await page.locator('.rate-count [role=status]').innerText()).replace(/\s+/g,' '),/^5 054 000 ₸ По курсу банка 505,40\./);step('rate of a bank entered and used on the date');
     // The bank (docs/bank-screen.md): two synthetic payments; a decision opens the next one, a mark is taken back.
     assert.equal(q(`with i as (insert into public.bank_statement_imports(file_name,file_sha256,currency_id,imported_by) values('synthetic.txt',repeat('b',64),'${refs.eur}','${refs.user}') returning id),
       l as (insert into public.bank_statement_lines(import_id,line_key,doc_number,doc_date,amount,currency_id,payer_name,purpose)

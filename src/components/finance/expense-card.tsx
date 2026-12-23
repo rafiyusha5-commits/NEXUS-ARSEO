@@ -4,21 +4,24 @@ import { DocumentSheet } from "@/components/documents/document-sheet";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { EXPENSE_TYPE_LABELS, expenseStep, mayTake, moneyText } from "@/lib/finance/expense-groups";
 import { EXPENSE_STATUS_LABELS, expenseActions } from "@/lib/finance/expenses";
+import { rateText } from "@/lib/finance/rates";
 import { dayText } from "@/lib/ui/format";
 
 type Action = (data: FormData) => void | Promise<void>;
 export type ExpenseDetail = {
   id: string; shipmentId: string | null; shipment: string | null; type: string; payee: string | null; amount: number; currency: string; date: string; planned: boolean;
   status: string; createdBy: string | null; notes: string | null; reason: string | null; /** Already spread over the goods, by currency. */ allocated: string[];
+  /** For a sum in a foreign currency: the rate it was spread by, before that — the one Nexus will take; null — there is none for its date. */
+  rate?: { rate: number; day: string; bank: boolean } | null;
   /** `hidden` — there is a document, but the viewer has no access to it. */
   document: { id: string; title: string; file: { id: string; name: string; mimeType: string } | null } | "hidden" | null;
 };
 export type ExpenseCardActions = { confirm: Action; allocate: Action; pay: Action; cancel: Action; reverse: Action };
 
 /** An expense on the right: its document beside what was entered, the next step, and below — everything rare. */
-export function ExpenseCard({ expense, only, currencies, target, permissions, userId, actions }: {
+export function ExpenseCard({ expense, only, currencies, target, permissions, userId, actions, ratesHref }: {
   expense: ExpenseDetail; /** The list under the card shows one shipment only. */ only: string | null; currencies: readonly { id: string; code: string }[]; /** The usual currency of the landed cost. */ target: string;
-  permissions: ReadonlySet<string>; userId: string; actions: ExpenseCardActions;
+  permissions: ReadonlySet<string>; userId: string; actions: ExpenseCardActions; /** The rates on the day of the expense; closing them returns here. */ ratesHref?: string;
 }) {
   const step = expenseStep(expense), mine = step !== null && mayTake(step, permissions);
   const can = expenseActions({ status: expense.status, isPlanned: expense.planned, createdBy: expense.createdBy, userId, permissions });
@@ -47,6 +50,9 @@ export function ExpenseCard({ expense, only, currencies, target, permissions, us
     <div className="doc-side cost-card">
       <dl className="cost-values">{values.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {expense.document && expense.document !== "hidden" && <p><Link href={`/documents/${expense.document.id}`} prefetch={false}>Карточка документа</Link></p>}
+      {expense.rate && ratesHref && <Link className="rate-sum" href={ratesHref} prefetch={false} scroll={false}><span>{moneyText(expense.amount, expense.currency)} × {rateText(expense.rate.rate)}</span><b>= {moneyText(Math.round(expense.amount * expense.rate.rate * 100) / 100, "KZT")}</b>
+        <small>Курс {expense.rate.bank ? "банка" : "Нацбанка"} за {dayText(expense.rate.day)}{expense.rate.day === expense.date.slice(0, 10) ? ", день расхода" : ", ближайший не позже дня расхода"} <span aria-hidden="true">›</span></small></Link>}
+      {expense.rate === null && ratesHref && <p className="rate-none"><span className="warning-text">Курса на {dayText(expense.date)} в Nexus нет: пока его нет, расход не распределить.</span> <Link href={ratesHref} prefetch={false} scroll={false}>Курсы валют</Link></p>}
       {step === "confirm" && mine && <form action={actions.confirm}>{place}<PendingSubmitButton className="primary" pendingText="Сохраняем…">Подтвердить</PendingSubmitButton></form>}
       {step === "allocate" && mine && spreading(<PendingSubmitButton className="primary" pendingText="Распределяем…">Распределить</PendingSubmitButton>)}
       {step === "pay" && mine && <form action={actions.pay}>{place}<PendingSubmitButton className="primary" pendingText="Сохраняем…">Отметить оплату</PendingSubmitButton>

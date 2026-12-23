@@ -309,6 +309,8 @@ jobs:
         run: node scripts/test-price-list-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/price-list
       - name: 'Expenses by shipment: next steps, card beside its document, landed cost (synthetic, no external services)'
         run: node scripts/test-expense-list-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/expense-list
+      - name: 'Exchange rates: the row, the line, a sum on a date, entering, the sum of an expense (synthetic, no external services)'
+        run: node scripts/test-rates-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/rates
       - name: 'Search of orders, stock, customers, suppliers, receivables, payables (synthetic, no external services)'
         run: node scripts/test-list-search-ui.mjs "$RUNNER_TEMP/nexus-browser/node_modules/playwright" test-results/historical/list-search
       - name: 'Bank: payments with a card beside them, proposals, the next one after a decision (synthetic, no external services)'

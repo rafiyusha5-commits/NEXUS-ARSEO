@@ -35,7 +35,7 @@ function Page() {
   return <main className="app-shell"><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Финансы</p><h1>Расходы и себестоимость</h1></div><div className="topbar-actions todo-menus">
       {manage && <a className="primary button-link" href={financeHref({ shipment: only, panel: "new" })}>+ Расход</a>}
-      <DocumentMenu label="⋯" name="Другие действия с расходами" className="ghost todo-more"><a href="#rates">Курсы валют<small>последний официальный за 22.12.2026</small></a><a href="#cost">Рассчитать себестоимость<small>выбрать поставку</small></a></DocumentMenu></div></header>
+      <DocumentMenu label="⋯" name="Другие действия с расходами" className="ghost todo-more"><a href="#cost">Рассчитать себестоимость<small>выбрать поставку</small></a></DocumentMenu></div></header>
     <ExpenseGroups lines={lines} versions={manage ? versions : null} only={only} opened={only ?? (at ? at.shipmentId : cost)} shown={`${at?.id ?? ""}|${cost ?? ""}`} confirm={send("confirm")} pay={send("pay")}
       rights={{ confirm: mayTake("confirm", rights), allocate: mayTake("allocate", rights), pay: mayTake("pay", rights), calculate: mayTake("allocate", rights), approve: rights.has("costing.approve") }}/>
     {card && <DocumentDrawer title={`${EXPENSE_TYPE_LABELS[card.type]}, ${moneyText(card.amount, card.currency)}`} subtitle={`${card.shipment} · ${card.payee ?? "получатель не указан"}`} closeHref={financeHref({ shipment: only })}>
