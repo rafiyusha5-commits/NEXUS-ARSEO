@@ -24,6 +24,9 @@ import { convertQuantity, piecesPerUnit } from "@/lib/products/packaging";
 import { selectAll } from "@/lib/supabase/select-all";
 import { OrderLinePrice, describePriceList, type PriceSnapshot } from "@/components/sales/order-line-price";
 import { OrderLinePriceActions } from "@/components/sales/order-line-price-actions";
+import { OrderShortages, RemainderNotice, type LinkedOrder, type OrderShortage } from "@/components/sales/order-shortages";
+import { PartialShipmentForm } from "@/components/sales/partial-shipment-form";
+import { canLeave, quantityText, reasonLabels } from "@/lib/sales/order-shortage";
 import {
   addCustomerOrderItem,
   cancelCustomerOrder,
@@ -33,6 +36,7 @@ import {
   returnCustomerOrderToPreparation,
   reserveOrderItemFefo,
   reserveOrderItemOverride,
+  splitCustomerOrder,
 } from "../actions";
 
 function one<T>(value: T | T[] | null | undefined) {
@@ -100,6 +104,14 @@ export default async function SalePage({
     supabase.from("sale_item_price_changes").select("id,kind,previous_price,new_price,reason,changed_at,sale_item_id,actor:profiles(full_name)").eq("sale_id", id).order("changed_at"),
   ]);
 
+  // Partial shipment (202612230100): what did not leave with this order, the orders of the rest and the first order.
+  const hasShortages = "remainder_of_sale_id" in sale;
+  const [{ data: shortageRows }, { data: linkedRows }] = hasShortages ? await Promise.all([
+    supabase.from("sale_shortages").select("id,sale_item_id,uom,quantity_before,quantity_left,decision,reason,note,remainder_sale_id,created_at,product:products(internal_sku,name),author:profiles(full_name)").eq("sale_id", id).order("created_at").order("id"),
+    supabase.from("sales").select("id,sale_number,status,planned_shipment_date").or(sale.remainder_of_sale_id ? `id.eq.${sale.remainder_of_sale_id},remainder_of_sale_id.eq.${id}` : `remainder_of_sale_id.eq.${id}`).order("planned_shipment_date").order("id"),
+  ]) : [{ data: null }, { data: null }];
+  const shortages: (OrderShortage & { sale_item_id: string })[] = (shortageRows ?? []).map(row => ({ ...row, sku: one(row.product)?.internal_sku ?? "", product: localName(one(row.product)?.name), employee: one(row.author)?.full_name ?? null }));
+  const linkedOrders = (linkedRows ?? []) as LinkedOrder[];
   const customer = one(sale.customer);
   const warehouse = one(sale.warehouse);
   const currency = one(sale.currency);
@@ -107,6 +119,13 @@ export default async function SalePage({
   const canReturnToPreparation = canMutate && ["sales.view", "sales.manage", "sales.reserve"].every(code => (fulfillmentPermissions ?? []).includes(code)) && (!activeLetters.length || (fulfillmentPermissions ?? []).includes("guarantee_letters.manage"));
   const editable = canMutate && ["draft", "reserved"].includes(sale.status);
   const canEditPrice = editable && (fulfillmentPermissions ?? []).includes("sales.manage");
+  const canSplit = hasShortages && editable && !sale.historical_shipment_date && Boolean(items?.length) && ["sales.view", "sales.manage", "sales.reserve"].every(code => (fulfillmentPermissions ?? []).includes(code));
+  const partialLines = canSplit ? (items ?? []).map(item => {
+    const product = one(item.product);
+    return { itemId: item.id as string, sku: String(product?.internal_sku ?? ""), name: localName(product?.name), uom: item.uom as string, quantity: Number(item.quantity),
+      available: canLeave(item, balances ?? [], product?.packaging ?? [], sale.planned_shipment_date) };
+  }) : [];
+  const fallsShort = partialLines.some(line => line.available < line.quantity);
   const activeReservations = (items ?? []).flatMap((item) =>
     (item.reservations ?? [])
       .filter((reservation: { status: string }) => ["active", "fulfilled"].includes(reservation.status))
@@ -140,8 +159,10 @@ export default async function SalePage({
     ...(priceChanges ?? []).map(event => {
       const product = one((items ?? []).find(item => item.id === event.sale_item_id)?.product);
       const was = event.previous_price == null ? "без цены" : `${Number(event.previous_price).toLocaleString("ru-RU")} ${currency?.code ?? ""}`;
-      return { at: event.changed_at as string, title: `${event.kind === "manual" ? "Цена указана вручную" : "Цена пересчитана из прайса"}: ${product?.internal_sku ?? ""} — ${Number(event.new_price).toLocaleString("ru-RU")} ${currency?.code ?? ""}`, detail: `Было: ${was}.${event.reason ? ` Причина: ${event.reason}.` : ""} Сотрудник: ${one(event.actor)?.full_name ?? "—"}` };
+      const sku = product?.internal_sku ?? shortages.find(row => row.sale_item_id === event.sale_item_id)?.sku ?? "";
+      return { at: event.changed_at as string, title: `${event.kind === "manual" ? "Цена указана вручную" : "Цена пересчитана из прайса"}: ${sku} — ${Number(event.new_price).toLocaleString("ru-RU")} ${currency?.code ?? ""}`, detail: `Было: ${was}.${event.reason ? ` Причина: ${event.reason}.` : ""} Сотрудник: ${one(event.actor)?.full_name ?? "—"}` };
     }),
+    ...shortages.map(row => ({ at: row.created_at, title: `Отгружаем не всё: ${row.sku} — ${quantityText(row.quantity_left, row.uom)} из ${quantityText(row.quantity_before, row.uom)}`, detail: `${row.decision === "later" ? `Остаток довезём позже${linkedOrders.find(order => order.id === row.remainder_sale_id) ? `: заказ ${linkedOrders.find(order => order.id === row.remainder_sale_id)?.sale_number}` : ""}` : `Остаток закрыт: ${row.reason ? reasonLabels[row.reason] : "—"}`}.${row.note ? ` ${row.note}.` : ""} Сотрудник: ${row.employee ?? "—"}` })),
     ...(preparationReturns ?? []).map(event => ({ at: event.created_at as string, title: "Заказ возвращён к подготовке", detail: event.reason as string })),
     ...(dateChanges ?? []).map(event => ({ at: event.changed_at as string, title: `${event.change_kind === "admin_correction" ? "Дата исправлена администратором" : "Отгрузка перенесена"}: ${formatDate(event.previous_date)} → ${formatDate(event.new_date)}`, detail: `${event.reason}. Сотрудник: ${one(event.actor)?.full_name ?? event.changed_by ?? "—"}` })),
     ...(conversion ? [{ at: conversion.converted_at as string, title: `Черновик проведён задним числом: отгрузка ${formatDate(sale.historical_shipment_date)}`, detail: `${conversion.reference} · ${conversion.reason}. Дата заказа была ${formatDate(conversion.previous_sale_date)}. Сотрудник: ${one(conversion.actor)?.full_name ?? conversion.converted_by}` }] : []),
@@ -181,6 +202,8 @@ export default async function SalePage({
       { label: "Контроль ОСГ", value: lowShelf ? "нужно письмо" : "в норме", note: "по резервам", tone: lowShelf && open ? "warning" : undefined },
     ]}/>
     {sale.status === "cancelled" && <p className="fold-notice fold-notice-danger"><strong>Заказ отменён.</strong> {sale.cancellation_reason || "Причина не указана."}</p>}
+    <RemainderNotice parent={linkedOrders.find(order => order.id === sale.remainder_of_sale_id) ?? null} rests={linkedOrders.filter(order => order.id !== sale.remainder_of_sale_id)} cancelled={sale.status === "cancelled"}/>
+    {fallsShort && <p className="fold-notice fold-notice-warning"><strong>Товара на складе хватает не на весь заказ.</strong> <Link href={`/sales/${id}?tab=shipping&panel=partial`}>Отгрузить то, что есть</Link></p>}
     {canConvert && <p className="fold-notice fold-notice-warning"><strong>Плановая дата отгрузки {formatDate(sale.planned_shipment_date)} прошла.</strong> Если товар уже уехал, проведите заказ задним числом во вкладке «Отгрузка».</p>}
     {open && unpriced > 0 && <p className="fold-notice fold-notice-warning"><strong>Позиций без цены: {unpriced}.</strong> Подтвердить заказ нельзя, пока у каждой позиции нет цены — во вкладке «Товары».</p>}
     {open && lowShelf && <p className="fold-notice fold-notice-warning"><strong>ОСГ ниже требования клиента.</strong> Для отгрузки нужно гарантийное письмо — во вкладке «Документы».</p>}
@@ -208,12 +231,15 @@ export default async function SalePage({
       <>
         {editable && <section className="panel admin-section"><p className="eyebrow">Состав заказа</p><h2>Добавить товар</h2><form action={addCustomerOrderItem} className="reference-form"><input type="hidden" name="sale_id" value={id}/><label>Товар<select name="product_id" required defaultValue=""><option value="" disabled>Выберите товар</option>{products?.map((product) => <option key={product.id} value={product.id}>{product.internal_sku} · {localName(product.name)}{product.brand ? ` · ${product.brand}` : ""}</option>)}</select></label><label>Количество<input name="quantity" type="number" min="0.001" step="0.001" required/></label><label>Единица<select name="uom" defaultValue="piece">{Object.entries(units).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label><label>Цена вручную<input name="unit_price" type="number" min="0" step="0.0001" placeholder="Пусто — из прайса"/></label><label>Причина ручной цены<input name="price_reason" maxLength={1000} placeholder="Только если цена указана вручную"/></label><label>Мин. ОСГ, %<input name="required_shelf_life_pct" type="number" min="0" max="100" step="0.01" placeholder="Из карточки клиента"/></label><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Добавить</PendingSubmitButton></form><p className="form-help">Цена подставляется из прайса клиента на дату заказа в валюте заказа. Если цены нет, позиция добавится без цены с причиной. Ручная цена сохраняется только с причиной и попадает в историю заказа.</p></section>}
         <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Заказ покупателя</p><h2>Товары</h2></div><span className="page-count">{items?.length ?? 0}</span></div>{pricedItems < (items ?? []).length && <p className="login-error admin-message">Позиций без цены: {(items ?? []).length - pricedItems}. Подтвердить заказ нельзя, пока у каждой позиции нет цены: «Пересчитать из прайса» или «Указать вручную» в строке.</p>}<div className="reference-list">{(items ?? []).map((item) => {const product = one(item.product);const lineTotal = Number(item.quantity) * Number(item.unit_price ?? 0);return <article className="reference-row" key={item.id}><div><strong>{product?.internal_sku} · {localName(product?.name)}</strong><small>{product?.brand || "Без бренда"} · требование ОСГ {item.required_shelf_life_pct ?? "—"}%</small></div><div><strong>{Number(item.quantity).toLocaleString("ru-RU")} {units[item.uom] ?? item.uom}</strong><small>{item.unit_price == null ? "Цена не указана" : `${Number(item.unit_price).toLocaleString("ru-RU")} × ${Number(item.quantity).toLocaleString("ru-RU")} = ${lineTotal.toLocaleString("ru-RU")} ${currency?.code ?? ""}`}</small><OrderLinePrice line={item}/>{canEditPrice && <OrderLinePriceActions saleId={id} itemId={item.id} priceSource={item.price_source}/>}</div></article>;})}{!items?.length && <p className="empty-state">Добавьте товары в заказ.</p>}</div></section>
+        <OrderShortages shortages={shortages} orders={linkedOrders}/>
       </>
       <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Склад и FEFO</p><h2>Подготовка к отгрузке</h2></div><span className="page-count">{reservedItemCount} из {items?.length ?? 0} позиций</span></div><p className="form-help">Система резервирует партии с ближайшим сроком годности. Остаток, учтённый в других единицах, пересчитывается через упаковку товара (сколько штук в коробе, паллете); из упаковки берётся только количество, которое пересчитывается без остатка. Ручной выбор другой партии требует указать причину.</p>
         {sale.status === "confirmed" && <div className="order-blockers"><p className="eyebrow">Что мешает отгрузке</p>{blockersError ? <p className="form-help">Не удалось проверить заказ перед отгрузкой.</p> : (blockers ?? []).length ? <ul>{(blockers as { code: string; message: string }[]).map((blocker, index) => <li key={`${blocker.code}-${index}`}>{blocker.message}</li>)}</ul> : <p className="form-help">Препятствий нет: заказ можно отгружать.</p>}</div>}
         {sale.historical_shipment_date && <HistoricalActualReceipt saleId={id} status={sale.status} canRecord={canBackdate === true} preview={receiptPreview.data as ReceiptPreview | null} error={Boolean(receiptPreview.error || receiptHistory.error)} receipts={(receiptHistory.data ?? []) as ActualReceipt[]}/>}
         {canReschedule && <details className="order-reschedule"><summary>Перенести отгрузку · сейчас {formatDate(sale.planned_shipment_date)}</summary><form action={rescheduleCustomerOrder} className="inline-action"><input type="hidden" name="sale_id" value={id}/><label>Новая дата<input name="planned_shipment_date" type="date" required min={businessToday}/></label><label>Причина<input name="reason" required placeholder="Почему переносится отгрузка"/></label><PendingSubmitButton pendingText="Выполняем…" className="secondary" type="submit">Перенести</PendingSubmitButton></form>{sale.status === "confirmed" && <p className="form-help">Подтверждённый заказ переносится, только если на новую дату партии ещё годны и хватает остаточного срока или действующего гарантийного письма. Иначе верните заказ к подготовке.</p>}</details>}
-        {sale.status === "confirmed" && canReturnToPreparation && <form action={returnCustomerOrderToPreparation} className="inline-action"><input type="hidden" name="sale_id" value={id}/><p className="form-help">Если партия заблокирована, просрочена или ОСГ снизился, верните заказ к подготовке. Номер, товары и резервы сохранятся. Действующие гарантийные письма будут отменены с сохранением истории; после проверки потребуется новое подтверждение заказа.</p><input name="reason" required maxLength={500} aria-label="Причина возврата к подготовке" placeholder="Причина возврата к подготовке"/><PendingSubmitButton pendingText="Выполняем…" className="secondary" type="submit">Вернуть к подготовке</PendingSubmitButton></form>}
+        {sale.status === "confirmed" && canReturnToPreparation && <form action={returnCustomerOrderToPreparation} className="inline-action"><input type="hidden" name="sale_id" value={id}/><p className="form-help">Если партия заблокирована, просрочена или ОСГ снизился, верните заказ к подготовке. Номер, товары и резервы сохранятся. Действующие гарантийные письма будут отменены с сохранением истории; после проверки потребуется новое подтверждение заказа.{hasShortages && " Если товара не хватает, тоже верните заказ: затем появится «Отгрузить не весь заказ»."}</p><input name="reason" required maxLength={500} aria-label="Причина возврата к подготовке" placeholder="Причина возврата к подготовке"/><PendingSubmitButton pendingText="Выполняем…" className="secondary" type="submit">Вернуть к подготовке</PendingSubmitButton></form>}
+        {canSplit && <details className="order-reschedule" open={notices.panel === "partial" || (fallsShort && sale.planned_shipment_date <= businessToday)}><summary>Отгрузить не весь заказ{fallsShort ? " · товара хватает не на всё" : ""}</summary>
+          <PartialShipmentForm key={partialLines.map(line => `${line.itemId}:${line.quantity}:${line.available}`).join("|")} saleId={id} lines={partialLines} today={businessToday} action={splitCustomerOrder}/></details>}
         {sale.status === "confirmed" && canReplace && <ReservationReplacement saleId={id}/>}
         {sale.status === "confirmed" && canFulfill && <form action={fulfillCustomerOrder}><input type="hidden" name="sale_id" value={id}/><p className="form-help">Будут списаны все зарезервированные партии заказа.</p><PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Отгрузить заказ полностью</PendingSubmitButton></form>}
         {sale.status === "confirmed" && canMutate && !canFulfill && <p className="form-help">Отгрузку проводит сотрудник с правами «Клиентские заказы: отгрузка» и «Остатки: движение».</p>}

@@ -695,6 +695,7 @@ a:is([download], [href^="/documents/"][href*="/download"], [href^="/portal/docum
 .operation-tab-tools{display:flex;justify-content:flex-end;margin-bottom:-6px}
 .fold-notice{margin-top:14px;padding:12px 16px;border:1px solid;border-radius:12px;font-size:13px;line-height:1.5}
 .fold-notice-warning{border-color:var(--warning-line);background:var(--warning-soft);color:var(--warning)}
+.fold-notice-info{border-color:var(--line);background:var(--surface);color:var(--ink)}
 .fold-notice-danger{border-color:var(--danger-line);background:var(--danger-soft);color:var(--danger)}
 .keybar{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin:20px 0 0;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 6px 18px var(--shadow)}
 .keybar>div{display:grid;align-content:start;gap:3px;min-width:0;padding:12px 18px;border-left:1px solid var(--line)}
@@ -1165,3 +1166,14 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
   .expense-proposal{grid-template-columns:1fr 1fr}
   .expense-proposal-actions{flex-wrap:wrap}
 }
+/* «Отгрузить не весь заказ» (23.12.2026): a line per product — what leaves now and what happens to the rest. */
+.partial-shipment{display:grid;gap:12px;margin-top:10px}.partial-shipment>.form-help{margin:0}.partial-shipment>button{justify-self:start}
+.partial-lines{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.partial-line{display:grid;grid-template-columns:minmax(0,1.4fr) 170px minmax(200px,1fr);gap:14px;align-items:end;padding:12px 14px}.partial-line+.partial-line{border-top:1px solid var(--line)}
+.partial-line>div{align-self:center;min-width:0}.partial-line>div small{display:block;margin-top:4px;color:var(--muted);font-size:12px}
+.partial-shipment label{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:12px;font-weight:700}
+.partial-shipment :is(input,select){width:100%;min-height:40px;padding:0 11px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit}
+.partial-full{padding-bottom:11px;color:var(--muted);font-size:12px}
+.partial-rest{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:end}.partial-rest>label:only-child{grid-column:1/-1}
+@media(max-width:700px){.partial-line,.partial-rest{grid-template-columns:minmax(0,1fr)}.partial-shipment>button{width:100%}.partial-full{padding:0}}
+.shortage-brief{display:none}@media(max-width:700px){.shortage-brief{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}}
