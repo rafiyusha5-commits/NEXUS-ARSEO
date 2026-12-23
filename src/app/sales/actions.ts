@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { publicErrorMessage, ruleViolationMessage } from "@/lib/errors/public-message";
+import { parseShortageLines, splitResultText } from "@/lib/sales/order-shortage";
 
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function text(data:FormData,key:string){const value=data.get(key);return typeof value==="string"?value.trim():"";}
@@ -95,7 +96,7 @@ export async function setCustomerOrderItemPrice(data:FormData){
 export async function reserveOrderItemFefo(data:FormData){
   const {supabase}=await requireUser();const saleId=uuid(data,"sale_id")!;
   const {data:rows,error}=await supabase.rpc("reserve_customer_order_item_fefo",{p_sale_item_id:uuid(data,"sale_item_id")});
-  if(error)redirect(orderUrl(saleId,publicErrorMessage(error,"Не удалось создать резерв по FEFO."),"error","shipping"));revalidatePath(`/sales/${saleId}`);revalidatePath("/inventory");
+  if(error)redirect(orderUrl(saleId,ruleViolationMessage(error,"Не удалось создать резерв по FEFO."),"error","shipping"));revalidatePath(`/sales/${saleId}`);revalidatePath("/inventory");
   redirect(orderUrl(saleId,`Резерв создан по FEFO. Партий: ${Array.isArray(rows)?rows.length:0}`,"success","shipping"));
 }
 
@@ -168,6 +169,24 @@ export async function returnCustomerOrderToPreparation(data: FormData) {
   revalidatePath(`/sales/${saleId}`);
   revalidatePath("/sales");
   redirect(orderUrl(saleId, "Заказ возвращён к подготовке. Проверьте резервы и ОСГ, затем подтвердите заказ заново.", "success", "shipping"));
+}
+
+// Partial shipment (202612230100): the order keeps what leaves now; the rest goes to a linked order or is closed.
+export async function splitCustomerOrder(data: FormData) {
+  const { supabase } = await requireUser();
+  const saleId = uuid(data, "sale_id")!;
+  const lines = parseShortageLines(text(data, "lines"));
+  if (!lines) redirect(orderUrl(saleId, "Укажите, по каким товарам уходит не всё количество.", "error", "shipping&panel=partial"));
+  const date = text(data, "remainder_date");
+  const { data: result, error } = await supabase.rpc("split_customer_order_shortage", {
+    p_sale_id: saleId, p_lines: lines, p_remainder_date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null, p_note: text(data, "note") || null,
+  });
+  if (error) redirect(orderUrl(saleId, ruleViolationMessage(error, "Не удалось разделить заказ."), "error", "shipping&panel=partial"));
+  revalidatePath(`/sales/${saleId}`);
+  revalidatePath("/sales");
+  revalidatePath("/sales/shortages");
+  revalidatePath("/inventory");
+  redirect(orderUrl(saleId, splitResultText(result), "success", "shipping"));
 }
 
 export async function rescheduleCustomerOrder(data: FormData) {

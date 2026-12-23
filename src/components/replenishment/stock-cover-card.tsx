@@ -5,7 +5,7 @@ import { coverText, day, perDay, pieces, project, stateLabels, stateTone, window
 // The card of one product in «Хватит ли товара» (202612110100): the projection for every warehouse and what it is made
 // of — batches, lines on the way, open orders, sales by week.
 const batchStatuses: Record<string, string> = { available: "Доступна", quarantine: "Карантин", blocked: "Заблокирована", depleted: "Израсходована" };
-const saleStatuses: Record<string, string> = { reserved: "Зарезервирован", confirmed: "Подтверждён" };
+const saleStatuses: Record<string, string> = { draft: "Остаток заказа, ждёт товара", reserved: "Зарезервирован", confirmed: "Подтверждён" };
 
 export function StockCoverCard({ cover, horizon, back, historyForm }: { cover: ProductCover; horizon: number; back: string; historyForm?: ReactNode }) {
   const { product } = cover;
