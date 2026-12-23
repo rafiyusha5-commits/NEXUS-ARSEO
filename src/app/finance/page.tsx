@@ -1,81 +1,186 @@
+import Link from "next/link";
+import { AppSidebar } from "@/components/app-sidebar";
+import { DocumentDrawer } from "@/components/documents/document-drawer";
+import { DocumentMenu } from "@/components/documents/document-menu";
+import { CostCard, type Calculation } from "@/components/finance/cost-card";
+import { ExpenseCard, type ExpenseDetail } from "@/components/finance/expense-card";
+import { ExpenseGroups } from "@/components/finance/expense-groups";
+import { ExpenseShipmentFields } from "@/components/finance/expense-shipment-fields";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
-import { loadDocumentActions } from "@/lib/documents/load-actions";
-import { DocumentActions } from "@/components/documents/document-actions";
-import { selectAll } from "@/lib/supabase/select-all";
-import {AppSidebar} from "@/components/app-sidebar";
-import {requirePageUser} from "@/lib/auth/access";
-import {businessToday,calendarDaysBetween} from "@/lib/dates/business-day";
-import {EXPENSE_STATUS_LABELS,describePlanComparison,expenseActions,expensesWithdrawnAfter,planComparison} from "@/lib/finance/expenses";
-import {addRate,allocateExpense,approveCost,calculateCost,cancelExpense,confirmExpense,createExpense,loadOfficialRates,payExpense,reverseExpense} from "./actions";
-import {describeGoodsRate,isPreliminaryCalculation} from "@/lib/finance/expenses";
-import { ListPager } from "@/components/list-pager";
-import { pageWindow } from "@/lib/pagination";
-import { ExpenseShipmentFields } from "@/components/finance/expense-shipment-fields";
+import { requirePageUser } from "@/lib/auth/access";
+import { businessToday, calendarDaysBetween } from "@/lib/dates/business-day";
 import { expenseDocumentLabel } from "@/lib/finance/expense-documents";
+import { EXPENSE_TYPE_LABELS, financeHref, mayTake, moneyText, type CostVersion, type ExpenseLine } from "@/lib/finance/expense-groups";
+import { EXPENSE_STATUS_LABELS, expensesWithdrawnAfter } from "@/lib/finance/expenses";
+import { selectAll } from "@/lib/supabase/select-all";
+import { dayText } from "@/lib/ui/format";
+import { addRate, allocateExpense, approveCost, calculateCost, cancelExpense, confirmExpense, createExpense, loadOfficialRates, payExpense, reverseExpense } from "./actions";
 
-function one<T>(v:T|T[]|null|undefined){return Array.isArray(v)?v[0]:v??undefined;}
-const typeLabel:Record<string,string>={goods_cost:"Стоимость товара",transport:"Перевозка",logistics:"Логистика",broker_fee:"Брокер",customs_duty:"Пошлина",tax:"НДС",stickering:"Стикеровка",marking:"Маркировка",bank_fee:"Банк",promo:"Промо",return:"Возврат",other:"Прочее"};
-const statusLabel:Record<string,string>={...EXPENSE_STATUS_LABELS,approved:"Утверждён",superseded:"Заменён"};
-type Expense={id:string;document_id:string|null;shipment_id:string|null;expense_type:string;amount:number|string;incurred_at:string;is_planned:boolean;status:string;notes:string|null;created_by:string|null;cancelled_at:string|null;cancellation_reason:string|null;reversed_at:string|null;reversal_reason:string|null;shipment:{shipment_number:string}|{shipment_number:string}[]|null;currency:{code:string}|{code:string}[]|null;payee:{short_name:string|null;legal_name:string}|{short_name:string|null;legal_name:string}[]|null;allocations:{allocated_amount:number|string}[]|null};
-type CostItem={cost_quantity?:number|string|null;cost_quantity_basis?:string|null;id:string;quantity:number|string;goods_amount:number|string;allocated_expenses:number|string;landed_amount:number|string;unit_landed_cost:number|string;goods_rate:number|string|null;goods_rate_date:string|null;goods_rate_basis:string|null;product:{internal_sku:string;name:unknown}|{internal_sku:string;name:unknown}[]|null};
-function productName(v:unknown){if(!v||typeof v!=="object")return "—";const r=v as Record<string,unknown>;return String((r.name as Record<string,unknown>|undefined)?.ru??r.internal_sku??"—");}
+type One<T> = T | T[] | null;
+const one = <T,>(value: One<T> | undefined) => (Array.isArray(value) ? value[0] : value ?? undefined);
+type Code = { code: string };
+type Name = { short_name: string | null; legal_name: string };
+type ExpenseRow = { id: string; shipment_id: string | null; expense_type: string; amount: number | string; incurred_at: string; is_planned: boolean; status: string; created_at: string;
+  cancelled_at: string | null; reversed_at: string | null; shipment: One<{ shipment_number: string }>; currency: One<Code>; payee: One<Name> };
+type ExpenseCardRow = ExpenseRow & { document_id: string | null; created_by: string | null; notes: string | null; cancellation_reason: string | null; reversal_reason: string | null;
+  allocations: { allocated_amount: number | string; currency: One<Code> }[] | null;
+  document: One<{ id: string; title: string; original_filename: string | null; mime_type: string | null; versions: { id: string; is_current: boolean }[] | null }> };
+type CostRow = { id: string; shipment_id: string; version_number: number; status: string; goods_total: number | string; expenses_total: number | string; landed_total: number | string; calculated_at: string;
+  planned_expenses_total: number | string | null; planned_expenses_without_rate: number | null; shipment: One<{ shipment_number: string }>; currency: One<Code> };
+type CostItemRow = { id: string; calculation_id: string; quantity: number | string; cost_quantity: number | string | null; cost_quantity_basis: string | null; goods_amount: number | string; allocated_expenses: number | string;
+  unit_landed_cost: number | string; goods_rate: number | string | null; goods_rate_date: string | null; goods_rate_basis: string | null; product: One<{ internal_sku: string; name: unknown }> };
+type LinkRow = { entity_type: string; entity_id: string; transport: One<{ shipment_id: string }>;
+  document: One<{ id: string; title: string; document_number: string | null; document_date: string | null; archived_at: string | null; type: One<{ name_ru: string }> }> };
+
+const RIGHTS = ["finance.view", "finance.manage", "finance.draft", "finance.confirm", "finance.pay", "costing.view", "costing.view_assigned", "costing.calculate", "costing.approve", "prices.purchase.view"] as const;
+const EXPENSE = "id,shipment_id,expense_type,amount,incurred_at,is_planned,status,created_at,cancelled_at,reversed_at,shipment:shipments(shipment_number),currency:currencies!expenses_currency_id_fkey(code),payee:counterparties!expenses_payee_counterparty_id_fkey(short_name,legal_name)";
+const uuid = (value: string | undefined) => value && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) ? value : null;
+const payeeName = (payee: One<Name>) => { const name = one(payee); return name ? name.short_name || name.legal_name : null; };
+function productName(value: unknown) { if (!value || typeof value !== "object") return "—"; const name = value as Record<string, unknown>; return String((name.name as Record<string, unknown> | undefined)?.ru ?? name.internal_sku ?? "—"); }
 
 // The button downloads up to 31 days from the National Bank within 40 seconds (src/lib/finance/national-bank-rates.ts).
-export const maxDuration=60;
-export default async function FinancePage({searchParams}:{searchParams:Promise<{error?:string;success?:string;shipment?:string;page?:string}>}){
- const {profile,roles,supabase}=await requirePageUser();const notice=await searchParams;
- // The register shows one page of expenses (src/lib/pagination.ts: the former whole-table read was also cut after 1000
- // rows); the check «expenses withdrawn after a calculation» still sees every expense, through a narrow read.
- const current=pageWindow(notice.page);
- const expensesQuery=supabase.from("expenses").select("*,shipment:shipments(shipment_number),currency:currencies!expenses_currency_id_fkey(code),payee:counterparties!expenses_payee_counterparty_id_fkey(short_name,legal_name),allocations:expense_allocations(allocated_amount)",{count:"exact"}).order("incurred_at",{ascending:false}).order("id",{ascending:false});
- const withdrawnQuery=(from:number,to:number)=>{const query=supabase.from("expenses").select("id,shipment_id,cancelled_at,reversed_at").or("cancelled_at.not.is.null,reversed_at.not.is.null").order("id").range(from,to);return notice.shipment?query.eq("shipment_id",notice.shipment):query;};
- const calculationsQuery=supabase.from("cost_calculations").select("*,shipment:shipments(shipment_number),currency:currencies(code),items:cost_calculation_items(*,product:products(internal_sku,name))").order("calculated_at",{ascending:false});
- if(notice.shipment){expensesQuery.eq("shipment_id",notice.shipment);calculationsQuery.eq("shipment_id",notice.shipment);}
- const [{data:permissions},{data:expenses,error,count:expenseCount},{data:withdrawnExpenses},{data:rates},{data:calculations},{data:shipments},{data:currencies},{data:counterparties},{data:documents}]=await Promise.all([
-  supabase.rpc("my_permissions",{p_codes:["finance.view","finance.manage","finance.draft","finance.confirm","finance.pay","costing.view","costing.view_assigned","costing.calculate","costing.approve","prices.purchase.view"]}),
-  expensesQuery.range(current.from,current.to),
-  selectAll(withdrawnQuery),
-  supabase.from("exchange_rates").select("*,base:currencies!exchange_rates_base_currency_id_fkey(code),quote:currencies!exchange_rates_quote_currency_id_fkey(code)").order("rate_date",{ascending:false}).limit(20),
-  calculationsQuery,
-  supabase.from("shipments").select("id,shipment_number,status").neq("status","cancelled").order("created_at",{ascending:false}),
-  supabase.from("currencies").select("id,code").eq("is_active",true).order("code"),
-  selectAll((from,to)=>supabase.from("counterparties").select("id,short_name,legal_name,roles").eq("status","active").order("legal_name").order("id").range(from,to)),
-  // Documents of shipments and their vehicles: the form offers only those of the chosen shipment (owner 20.12.2026).
-  supabase.from("document_links").select("entity_type,entity_id,transport:shipment_transports(shipment_id),document:documents(id,title,document_number,document_date,archived_at,type:document_types(name_ru))").is("removed_at",null).in("entity_type",["shipment","shipment_transport"]).order("created_at",{ascending:false}).limit(3000),
- ]);
- const today=businessToday();const weekAgo=new Date(Date.parse(`${today}T00:00:00Z`)-6*86400000).toISOString().slice(0,10);
- const latestOfficial=(rates??[]).find(r=>r.source==="official")?.rate_date as string|undefined;
- // Rates come every morning once the schedule is on; three days without one means the load has stopped.
- const officialOld=!latestOfficial||calendarDaysBetween(latestOfficial,today)>3;
- const actions=new Set((permissions??[]) as string[]);const kzt=currencies?.find(c=>c.code==="KZT")?.id??"";
- const documentActions = await loadDocumentActions(supabase, (expenses ?? []).map(e => e.document_id));
- type LinkRow={entity_type:string;entity_id:string;transport:{shipment_id:string}|{shipment_id:string}[]|null;document:{id:string;title:string;document_number:string|null;document_date:string|null;archived_at:string|null;type:{name_ru:string}|{name_ru:string}[]|null}|null};
- const byDocument=new Map<string,{id:string;label:string;shipmentIds:string[]}>();
- for(const link of (documents??[]) as unknown as LinkRow[]){const d=one(link.document);if(!d||d.archived_at)continue;
-  const shipmentId=link.entity_type==="shipment"?link.entity_id:one(link.transport)?.shipment_id;if(!shipmentId)continue;
-  const entry=byDocument.get(d.id)??{id:d.id,label:expenseDocumentLabel({typeName:one(d.type)?.name_ru??"Документ",number:d.document_number,title:d.title,date:d.document_date}),shipmentIds:[]};
-  if(!entry.shipmentIds.includes(shipmentId))entry.shipmentIds.push(shipmentId);byDocument.set(d.id,entry);}
- const shipmentDocuments=[...byDocument.values()];
- return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="finance"/><section className="workspace admin-workspace">
-  <header className="topbar"><div><p className="eyebrow">Финансы</p><h1>Расходы и себестоимость</h1></div><span className="page-count">{expenseCount??expenses?.length??0} расходов</span></header>
+export const maxDuration = 60;
+
+// Expenses by shipment (owner decision 23.12.2026): the list, and what is open over it on the right by the address —
+// an expense (?expense=), the landed cost of a shipment (?cost=), «+ Расход», rates (?panel=). ?shipment= keeps one
+// shipment, as the links from its card do. The list reads every expense, but only its few short columns; the products
+// of the calculations, counterparties and documents of shipments, read on every visit before, only when they are open.
+export default async function FinancePage({ searchParams }: { searchParams: Promise<{ error?: string; success?: string; shipment?: string; expense?: string; cost?: string; panel?: string }> }) {
+  const { profile, roles, supabase, permissions } = await requirePageUser(RIGHTS);
+  const notice = await searchParams;
+  const rights = new Set<string>(RIGHTS.filter(code => permissions[code]));
+  const only = uuid(notice.shipment), expenseId = uuid(notice.expense), costId = expenseId ? null : uuid(notice.cost);
+  const canCreate = permissions["finance.manage"] || permissions["finance.draft"];
+  const costs = permissions["prices.purchase.view"] && (["costing.view", "costing.view_assigned", "costing.calculate", "costing.approve"] as const).some(code => permissions[code]);
+  const panel = expenseId || costId ? null : notice.panel === "new" && canCreate ? "new" : notice.panel === "rates" ? "rates" : notice.panel === "cost" && costs ? "cost" : null;
+  const list = financeHref({ shipment: only });
+
+  const [expenses, versions, { data: rates }, { data: currencies }, { data: detail }, { data: items }, { data: place }, { data: shipments }, { data: counterparties }, { data: documents }] = await Promise.all([
+    selectAll((from, to) => { const query = supabase.from("expenses").select(EXPENSE); return (only ? query.eq("shipment_id", only) : query).order("incurred_at", { ascending: false }).order("id").range(from, to).returns<ExpenseRow[]>(); }),
+    costs ? selectAll((from, to) => { const query = supabase.from("cost_calculations").select("id,shipment_id,version_number,status,goods_total,expenses_total,landed_total,calculated_at,planned_expenses_total,planned_expenses_without_rate,shipment:shipments(shipment_number),currency:currencies(code)");
+      return (only ? query.eq("shipment_id", only) : query).order("calculated_at", { ascending: false }).order("id").range(from, to).returns<CostRow[]>(); }) : { data: null, error: null },
+    supabase.from("exchange_rates").select("*,base:currencies!exchange_rates_base_currency_id_fkey(code),quote:currencies!exchange_rates_quote_currency_id_fkey(code)").order("rate_date", { ascending: false }).limit(20),
+    supabase.from("currencies").select("id,code").eq("is_active", true).order("code"),
+    expenseId ? supabase.from("expenses").select(`${EXPENSE},document_id,created_by,notes,cancellation_reason,reversal_reason,allocations:expense_allocations(allocated_amount,currency:currencies!expense_allocations_currency_id_fkey(code)),document:documents!expenses_document_id_fkey(id,title,original_filename,mime_type,versions:document_versions!document_versions_document_id_fkey(id,is_current))`)
+      .eq("id", expenseId).maybeSingle<ExpenseCardRow>() : { data: null },
+    costId && costs ? selectAll((from, to) => supabase.from("cost_calculation_items").select("id,calculation_id,quantity,cost_quantity,cost_quantity_basis,goods_amount,allocated_expenses,unit_landed_cost,goods_rate,goods_rate_date,goods_rate_basis,product:products(internal_sku,name),calculation:cost_calculations!inner(shipment_id)")
+      .eq("calculation.shipment_id", costId).order("id").range(from, to).returns<CostItemRow[]>()) : { data: null },
+    only || costId ? supabase.from("shipments").select("id,shipment_number").in("id", [only, costId].filter(id => id !== null)) : { data: null },
+    panel === "new" || panel === "cost" ? selectAll((from, to) => supabase.from("shipments").select("id,shipment_number").neq("status", "cancelled").order("created_at", { ascending: false }).order("id").range(from, to)) : { data: null },
+    panel === "new" ? selectAll((from, to) => supabase.from("counterparties").select("id,short_name,legal_name").eq("status", "active").order("legal_name").order("id").range(from, to)) : { data: null },
+    // Documents of shipments and their vehicles: the form offers only those of the chosen shipment (owner 20.12.2026).
+    panel === "new" ? supabase.from("document_links").select("entity_type,entity_id,transport:shipment_transports(shipment_id),document:documents(id,title,document_number,document_date,archived_at,type:document_types(name_ru))").is("removed_at", null).in("entity_type", ["shipment", "shipment_transport"])
+      .order("created_at", { ascending: false }).limit(3000).returns<LinkRow[]>() : { data: null },
+  ]);
+
+  const lines: ExpenseLine[] = (expenses.data ?? []).map(row => ({ id: row.id, shipmentId: row.shipment_id, shipment: one(row.shipment)?.shipment_number ?? "—", type: row.expense_type, payee: payeeName(row.payee), amount: Number(row.amount),
+    currency: one(row.currency)?.code ?? "", date: row.incurred_at, planned: row.is_planned, status: row.status, createdAt: row.created_at, cancelledAt: row.cancelled_at, reversedAt: row.reversed_at }));
+  const costRows = versions.data ?? [];
+  const costVersions: CostVersion[] | null = costs ? costRows.map(row => ({ id: row.id, shipmentId: row.shipment_id, shipment: one(row.shipment)?.shipment_number ?? "—", version: row.version_number, status: row.status,
+    total: Number(row.landed_total), currency: one(row.currency)?.code ?? "", calculatedAt: row.calculated_at })) : null;
+  const numberOf = (id: string | null) => place?.find(shipment => shipment.id === id)?.shipment_number as string | undefined;
+  const kzt = currencies?.find(currency => currency.code === "KZT")?.id ?? "";
+  const today = businessToday(), weekAgo = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
+  const latestOfficial = (rates ?? []).find(rate => rate.source === "official")?.rate_date as string | undefined;
+  // Rates come every morning once the schedule is on; three days without one means the load has stopped.
+  const officialOld = !latestOfficial || calendarDaysBetween(latestOfficial, today) > 3;
+  const official = latestOfficial ? `последний официальный за ${dayText(latestOfficial)}` : "официальных пока нет";
+
+  const card = detail && toDetail(detail);
+  const offered = panel === "new" ? shipmentDocuments(documents ?? []) : [];
+  const choices = (shipments ?? []).map(shipment => ({ id: shipment.id as string, label: shipment.shipment_number as string }));
+  const calculations: Calculation[] = costId ? costRows.filter(row => row.shipment_id === costId).sort((a, b) => b.version_number - a.version_number).map(row => ({
+    id: row.id, version: row.version_number, status: row.status, currency: one(row.currency)?.code ?? "", calculatedAt: row.calculated_at, goods: Number(row.goods_total), expenses: Number(row.expenses_total), total: Number(row.landed_total),
+    planned: row.planned_expenses_total, plannedWithoutRate: row.planned_expenses_without_rate, withdrawn: expensesWithdrawnAfter(row, expenses.data ?? []),
+    items: (items ?? []).filter(item => item.calculation_id === row.id).map(item => ({ id: item.id, sku: one(item.product)?.internal_sku ?? "—", name: productName(one(item.product)), quantity: Number(item.quantity),
+      costQuantity: item.cost_quantity === null ? null : Number(item.cost_quantity), costQuantityBasis: item.cost_quantity_basis, goods: Number(item.goods_amount), expenses: Number(item.allocated_expenses), unit: Number(item.unit_landed_cost),
+      goods_rate: item.goods_rate, goods_rate_date: item.goods_rate_date, goods_rate_basis: item.goods_rate_basis })) })) : [];
+  const messages = <>{notice.error && <div className="login-error admin-message">{notice.error}</div>}{notice.success && <div className="login-success admin-message" role="status">{notice.success}</div>}</>;
+  const over = card || (costId && costs) || panel;
+  const atPanel = (name: "new" | "rates") => <><input type="hidden" name="at_panel" value={name}/>{only && <input type="hidden" name="at_shipment" value={only}/>}</>;
+
+  return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="finance"/><section className="workspace admin-workspace">
+    <header className="topbar"><div><p className="eyebrow">Финансы</p><h1>Расходы и себестоимость</h1></div><div className="topbar-actions todo-menus">
+      {canCreate && <Link className="primary button-link" href={financeHref({ shipment: only, panel: "new" })} prefetch={false} scroll={false}>+ Расход</Link>}
+      <DocumentMenu label="⋯" name="Другие действия с расходами" className="ghost todo-more">
+        <Link href={financeHref({ shipment: only, panel: "rates" })} prefetch={false} scroll={false}>Курсы валют<small>{official}</small></Link>
+        {costs && permissions["costing.calculate"] && <Link href={financeHref({ shipment: only, panel: "cost" })} prefetch={false} scroll={false}>Рассчитать себестоимость<small>выбрать поставку</small></Link>}
+      </DocumentMenu></div></header>
     <WorkflowHelp section="finance"/>
-  {notice.error&&<div className="login-error admin-message">{notice.error}</div>}{notice.success&&<div className="login-success admin-message">{notice.success}</div>}
-  {error&&<div className="setup-notice">Не удалось загрузить данные раздела. Обновите страницу. Если ошибка повторится, сообщите администратору название раздела.</div>}
-  <section className="panel admin-section"><p className="eyebrow">Курсы валют</p><h2>Курсы Нацбанка</h2>
-   <p className={officialOld?"form-help warning-text":"form-help"}>{latestOfficial?`Последний официальный курс в Nexus — за ${latestOfficial.split("-").reverse().join(".")}.`:"Официальных курсов в Nexus пока нет."} Уже внесённые курсы загрузка не меняет.</p>
-   <form action={loadOfficialRates} className="reference-form"><label>С даты<input name="from" type="date" required max={today} defaultValue={weekAgo}/></label><label>По дату<input name="to" type="date" required max={today} defaultValue={today}/></label><PendingSubmitButton pendingText="Загружаем…" className="primary" disabled={!actions.has("finance.manage")}>Загрузить курсы Нацбанка</PendingSubmitButton></form>
-   <details className="docs-collapse"><summary>Внести курс вручную</summary><p className="form-help">Например, курс банка по сделке. Курс — сколько валюты расчёта стоит одна единица исходной валюты. Для EUR → KZT укажите, сколько тенге стоит 1 EUR.</p>
-   <form action={addRate} className="reference-form"><label>Из валюты<select name="base_currency_id" required defaultValue=""><option value="" disabled>Выберите</option>{currencies?.map(c=><option key={c.id} value={c.id}>{c.code}</option>)}</select></label><label>В валюту<select name="quote_currency_id" required defaultValue={kzt}><option value="" disabled>Выберите</option>{currencies?.map(c=><option key={c.id} value={c.id}>{c.code}</option>)}</select></label><label>Курс<input name="rate" type="number" min="0.000001" step="0.000001" required/></label><label>Дата<input name="rate_date" type="date" required defaultValue={businessToday()}/></label><label>Источник<select name="source" defaultValue="official"><option value="official">Официальный</option><option value="bank">Банк</option></select></label><label>Название источника<input name="source_name" placeholder="НБК / банк"/></label><PendingSubmitButton pendingText="Выполняем…" className="primary" disabled={!actions.has("finance.manage")}>Добавить курс</PendingSubmitButton></form></details>
-   <div className="reference-list">{rates?.map(r=><div className="reference-row" key={r.id}><strong>{one(r.base)?.code} → {one(r.quote)?.code}: {r.rate}</strong><small>{r.rate_date} · {r.source==="bank"?"банк":"официальный"}{r.source_name?` · ${r.source_name}`:""}</small></div>)}</div>
-  </section>
-  <section className="panel admin-section"><p className="eyebrow">Первичный документ</p><h2>Новый расход по поставке</h2><form action={createExpense} className="reference-form">
-   <ExpenseShipmentFields defaultShipment={notice.shipment??""} shipments={(shipments??[]).map(s=>({id:s.id,label:s.shipment_number}))} documents={shipmentDocuments}/><label>Вид расхода<select name="expense_type" defaultValue="transport">{Object.entries(typeLabel).filter(([k])=>k!=="goods_cost"||actions.has("prices.purchase.view")).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label><label>Получатель<select name="payee_counterparty_id" defaultValue=""><option value="">Не указан</option>{counterparties?.map(c=><option key={c.id} value={c.id}>{c.short_name||c.legal_name}</option>)}</select></label><label>Сумма<input name="amount" type="number" min="0.01" step="0.01" required/></label><label>Валюта<select name="currency_id" required defaultValue={kzt}><option value="" disabled>Выберите</option>{currencies?.map(c=><option key={c.id} value={c.id}>{c.code}</option>)}</select></label><label>Дата расхода<input name="incurred_at" type="date" required defaultValue={businessToday()}/></label><label>Тип суммы<select name="is_planned" defaultValue="false"><option value="false">Фактическая</option><option value="true">Плановая</option></select></label><label className="wide-field">Примечание<input name="notes"/></label><PendingSubmitButton pendingText="Выполняем…" className="primary" disabled={!(actions.has("finance.manage")||actions.has("finance.draft"))}>Создать расход</PendingSubmitButton>
-   </form>
-  </section>
-  <section className="panel admin-section"><p className="eyebrow">Контроль расходов</p><h2>Реестр и распределение</h2><p className="form-help">В себестоимость входят только фактические расходы. Плановые показываются рядом с расчётом для сравнения. Ошибочный расход до оплаты отменяется с причиной, оплаченный — сторнируется.</p><div className="reference-list">{(expenses as Expense[]|null)?.map(e=>{const s=one(e.shipment);const c=one(e.currency);const p=one(e.payee);const allocated=(e.allocations??[]).reduce((a,x)=>a+Number(x.allocated_amount),0);const can=expenseActions({status:e.status,isPlanned:e.is_planned,createdBy:e.created_by,userId:profile.id,permissions:actions});return <article className="reference-row reference-row-stack" key={e.id}><div>{e.document_id && <DocumentActions document={documentActions[e.document_id]}/>}<strong>{typeLabel[e.expense_type]??e.expense_type} · {Number(e.amount).toLocaleString("ru-RU")} {c?.code}</strong><small>{s?.shipment_number} · {p?.short_name||p?.legal_name||"получатель не указан"} · {e.incurred_at} · {statusLabel[e.status]??e.status}{e.is_planned?" · план, для сравнения":" · факт"}{allocated&&!["cancelled","reversed"].includes(e.status)?` · распределено ${allocated.toLocaleString("ru-RU")}`:""}</small>{e.status==="cancelled"&&e.cancellation_reason&&<small>Причина отмены: {e.cancellation_reason}</small>}{e.status==="reversed"&&e.reversal_reason&&<small>Причина сторнирования: {e.reversal_reason}</small>}</div><div className="inline-form">{can.confirm&&<form action={confirmExpense}><input type="hidden" name="p_expense_id" value={e.id}/><PendingSubmitButton pendingText="Выполняем…" className="primary compact">Подтвердить</PendingSubmitButton></form>}{!e.is_planned && (can.allocate || (e.status==="draft" && actions.has("finance.confirm"))) && actions.has("costing.calculate") && <a className="secondary compact" href={`/finance/expenses/${e.id}/allocation`}>Точные суммы и история</a>}{can.allocate&&<form action={allocateExpense} className="inline-form"><input type="hidden" name="p_expense_id" value={e.id}/><select name="method" defaultValue="by_quantity"><option value="by_quantity">По количеству</option><option value="by_weight">По весу</option><option value="by_volume">По объёму</option><option value="by_value">По стоимости</option></select><select name="target_currency_id" defaultValue={kzt}>{currencies?.map(x=><option key={x.id} value={x.id}>{x.code}</option>)}</select><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">{e.status==="confirmed"?"Распределить":"Пересчитать"}</PendingSubmitButton></form>}{can.pay&&<form action={payExpense}><input type="hidden" name="p_expense_id" value={e.id}/><PendingSubmitButton pendingText="Выполняем…" className="primary compact">Оплачен</PendingSubmitButton></form>}</div>{(can.cancel||can.reverse)&&<div>{can.cancel&&<details className="task-manage"><summary>Отменить расход</summary><form action={cancelExpense} className="doc-subform"><input type="hidden" name="p_expense_id" value={e.id}/><label>Причина отмены<input name="reason" required maxLength={500}/></label><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Отменить расход</PendingSubmitButton></form></details>}{can.reverse&&<details className="task-manage"><summary>Сторнировать оплаченный расход</summary><form action={reverseExpense} className="doc-subform"><input type="hidden" name="p_expense_id" value={e.id}/><label>Причина сторнирования<input name="reason" required maxLength={500}/></label><PendingSubmitButton pendingText="Выполняем…" className="secondary compact">Сторнировать</PendingSubmitButton></form></details>}</div>}</article>})}{!expenses?.length&&!error&&!expenseCount&&<p className="empty-state">Расходов пока нет.</p>}</div><ListPager pathname="/finance" params={notice} current={current} total={expenseCount??0} shown={expenses?.length??0}/></section>
-  {actions.has("prices.purchase.view")&&<section className="panel admin-section"><p className="eyebrow">Landed cost</p><h2>Расчёт фактической себестоимости</h2><p className="form-help">Позиции, по которым ничего не пришло, в расчёт не входят. Утвердить можно только версию, после которой не менялись расходы и количества поставки.</p><form action={calculateCost} className="reference-form"><ExpenseShipmentFields defaultShipment={notice.shipment??""} shipments={(shipments??[]).map(s=>({id:s.id,label:s.shipment_number}))} documents={shipmentDocuments}/><label>Валюта результата<select name="target_currency_id" required defaultValue={kzt}>{currencies?.map(c=><option key={c.id} value={c.id}>{c.code}</option>)}</select></label><PendingSubmitButton pendingText="Выполняем…" className="primary" disabled={!actions.has("costing.calculate")}>Рассчитать новую версию</PendingSubmitButton></form>
-   <div className="reference-list">{calculations?.map(c=>{const s=one(c.shipment);const cur=one(c.currency);const plan=planComparison(c);const withdrawn=expensesWithdrawnAfter(c,withdrawnExpenses??[]);return <article className="reference-row reference-row-stack" key={c.id}><div><strong>{s?.shipment_number} · версия {c.version_number} · {statusLabel[c.status]??c.status}</strong><small>Товар: {Number(c.goods_total).toLocaleString("ru-RU")} · расходы: {Number(c.expenses_total).toLocaleString("ru-RU")} · итого: {Number(c.landed_total).toLocaleString("ru-RU")} {cur?.code}</small>{plan&&<small>{describePlanComparison(plan,cur?.code??"")}</small>}{withdrawn>0&&<small className="warning-text">После расчёта отменено или сторнировано расходов: {withdrawn}. Рассчитайте новую версию.</small>}{isPreliminaryCalculation(c.items as CostItem[]|null)&&<small className="warning-text">Предварительный расчёт: часть товара ещё не загружена, её закупка пересчитана по курсу на дату расчёта.</small>}</div><div className="version-list">{(c.items as CostItem[]|null)?.map(i=>{const p=one(i.product);const rate=describeGoodsRate(i);return <div className="version-card" key={i.id}><span>{p?.internal_sku} · {productName(p)}</span><small>{i.quantity} ед. по приёмке/карточке · расчёт на {i.cost_quantity ?? i.quantity} ед.{i.cost_quantity_basis==="shipped"?" по отгрузке поставщика":i.cost_quantity_basis==="confirmed"?" по подтверждённой закупке":i.cost_quantity_basis==="ordered"?" по заказу":""} · закупка {Number(i.goods_amount).toLocaleString("ru-RU")}{rate?` (${rate})`:""} · расходы {Number(i.allocated_expenses).toLocaleString("ru-RU")} · себестоимость единицы {Number(i.unit_landed_cost).toLocaleString("ru-RU")} {cur?.code}</small></div>})}</div>{c.status==="draft"&&<form action={approveCost}><input type="hidden" name="p_calculation_id" value={c.id}/><PendingSubmitButton pendingText="Выполняем…" className="primary compact" disabled={!actions.has("costing.approve")}>Утвердить себестоимость</PendingSubmitButton></form>}</article>})}</div>
-  </section>}
- </section></main>;
+    {!over && messages}
+    {(expenses.error || versions.error) && <div className="setup-notice">Не удалось загрузить данные раздела. Обновите страницу. Если ошибка повторится, сообщите администратору название раздела.</div>}
+    {officialOld && permissions["finance.manage"] && <p className="journal-found cost-note"><span className="warning-text">Курсы Нацбанка: {official}.</span><Link className="text-button" href={financeHref({ shipment: only, panel: "rates" })} prefetch={false} scroll={false}>Загрузить курсы</Link></p>}
+    {only && <p className="journal-found cost-note"><span>Показана только поставка {numberOf(only) ?? "—"}</span><Link className="text-button" href="/finance" prefetch={false}>Показать все поставки</Link></p>}
+    {expenseId && !card && !expenses.error && <div className="setup-notice">Расход не найден или у вас нет доступа к нему.</div>}
+    <ExpenseGroups key={only ?? "all"} lines={lines} versions={costVersions} only={only} opened={only ?? (card ? card.shipmentId ?? "" : costId)} shown={[expenseId, costId, panel].join("|")} confirm={confirmExpense} pay={payExpense}
+      rights={{ confirm: mayTake("confirm", rights), allocate: mayTake("allocate", rights), pay: mayTake("pay", rights), calculate: mayTake("allocate", rights), approve: rights.has("costing.approve") }}/>
+    {!expenses.error && !lines.length && !costRows.length && <p className="todo-done">{only ? "У этой поставки расходов пока нет." : "Расходов пока нет."}{canCreate && " Добавьте первый кнопкой «+ Расход»."}</p>}
+
+    {card && <DocumentDrawer title={`${EXPENSE_TYPE_LABELS[card.type] ?? card.type}, ${moneyText(card.amount, card.currency)}`} subtitle={[card.shipment, card.payee, (EXPENSE_STATUS_LABELS[card.status] ?? card.status).toLowerCase()].filter(Boolean).join(" · ")} closeHref={list}>
+      {messages}
+      <ExpenseCard expense={card} only={only} currencies={currencies ?? []} target={kzt} permissions={rights} userId={profile.id}
+        actions={{ confirm: confirmExpense, allocate: allocateExpense, pay: payExpense, cancel: cancelExpense, reverse: reverseExpense }}/>
+    </DocumentDrawer>}
+
+    {((costId && costs) || panel === "cost") && <DocumentDrawer title="Себестоимость" subtitle={costId ? `Поставка ${numberOf(costId) ?? "—"}` : "Поставка, по которой нужен расчёт"} closeHref={list}>
+      {messages}
+      <CostCard shipmentId={costId} shipments={choices} only={only} currencies={currencies ?? []} target={kzt} versions={calculations} calculate={calculateCost} approve={approveCost}
+        may={{ calculate: mayTake("allocate", rights), approve: rights.has("costing.approve") }}/>
+    </DocumentDrawer>}
+
+    {panel === "new" && <DocumentDrawer title="Новый расход" subtitle="Расход сразу подтверждён, черновиков нет" closeHref={list}>
+      {messages}
+      <form action={createExpense} className="doc-form cost-new">{atPanel("new")}
+        <ExpenseShipmentFields defaultShipment={only ?? ""} shipments={choices} documents={offered}/>
+        <label>Вид расхода<select name="expense_type" defaultValue="transport">{Object.entries(EXPENSE_TYPE_LABELS).filter(([code]) => code !== "goods_cost" || permissions["prices.purchase.view"]).map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></label>
+        <label>Получатель<select name="payee_counterparty_id" defaultValue=""><option value="">Не указан</option>{counterparties?.map(payee => <option key={payee.id} value={payee.id}>{payee.short_name || payee.legal_name}</option>)}</select></label>
+        <label>Сумма<input name="amount" type="number" min="0.01" step="0.01" required/></label>
+        <label>Валюта<select name="currency_id" required defaultValue={kzt}><option value="" disabled>Выберите</option>{currencies?.map(currency => <option key={currency.id} value={currency.id}>{currency.code}</option>)}</select></label>
+        <label>Дата расхода<input name="incurred_at" type="date" required defaultValue={today}/></label>
+        <label>Тип суммы<select name="is_planned" defaultValue="false"><option value="false">Фактическая</option><option value="true">Плановая</option></select></label>
+        <label className="doc-form-full">Примечание<input name="notes"/></label>
+        <PendingSubmitButton pendingText="Создаём…" className="primary">Создать расход</PendingSubmitButton></form>
+    </DocumentDrawer>}
+
+    {panel === "rates" && <DocumentDrawer title="Курсы валют" subtitle={`Курсы Нацбанка: ${official}`} closeHref={list}>
+      {messages}
+      <section className="admin-section">
+        {permissions["finance.manage"] && <>
+          <p className="form-help">Уже внесённые курсы загрузка не меняет.</p>
+          <form action={loadOfficialRates} className="reference-form">{atPanel("rates")}<label>С даты<input name="from" type="date" required max={today} defaultValue={weekAgo}/></label><label>По дату<input name="to" type="date" required max={today} defaultValue={today}/></label><PendingSubmitButton pendingText="Загружаем…" className="primary">Загрузить курсы Нацбанка</PendingSubmitButton></form>
+          <details className="docs-collapse"><summary>Внести курс вручную</summary><p className="form-help">Например, курс банка по сделке. Курс — сколько валюты расчёта стоит одна единица исходной валюты. Для EUR → KZT укажите, сколько тенге стоит 1 EUR.</p>
+            <form action={addRate} className="reference-form">{atPanel("rates")}<label>Из валюты<select name="base_currency_id" required defaultValue=""><option value="" disabled>Выберите</option>{currencies?.map(currency => <option key={currency.id} value={currency.id}>{currency.code}</option>)}</select></label>
+              <label>В валюту<select name="quote_currency_id" required defaultValue={kzt}><option value="" disabled>Выберите</option>{currencies?.map(currency => <option key={currency.id} value={currency.id}>{currency.code}</option>)}</select></label>
+              <label>Курс<input name="rate" type="number" min="0.000001" step="0.000001" required/></label><label>Дата<input name="rate_date" type="date" required defaultValue={today}/></label>
+              <label>Источник<select name="source" defaultValue="official"><option value="official">Официальный</option><option value="bank">Банк</option></select></label><label>Название источника<input name="source_name" placeholder="НБК / банк"/></label>
+              <PendingSubmitButton pendingText="Сохраняем…" className="primary">Добавить курс</PendingSubmitButton></form></details></>}
+        <div className="reference-list">{rates?.map(rate => <div className="reference-row" key={rate.id}><strong>{one(rate.base as One<Code>)?.code} → {one(rate.quote as One<Code>)?.code}: {rate.rate}</strong><small>{dayText(rate.rate_date)} · {rate.source === "bank" ? "банк" : "официальный"}{rate.source_name ? ` · ${rate.source_name}` : ""}</small></div>)}</div>
+        {!rates?.length && <p className="form-help">Курсов пока нет.</p>}
+      </section>
+    </DocumentDrawer>}
+  </section></main>;
+}
+
+function toDetail(row: ExpenseCardRow): ExpenseDetail {
+  const document = one(row.document), version = document?.versions?.find(item => item.is_current);
+  const sums = new Map<string, number>();
+  if (!row.cancelled_at && !row.reversed_at) for (const part of row.allocations ?? []) { const code = one(part.currency)?.code ?? ""; sums.set(code, (sums.get(code) ?? 0) + Math.round(Number(part.allocated_amount) * 100)); }
+  return { id: row.id, shipmentId: row.shipment_id, shipment: one(row.shipment)?.shipment_number ?? null, type: row.expense_type, payee: payeeName(row.payee), amount: Number(row.amount), currency: one(row.currency)?.code ?? "", date: row.incurred_at,
+    planned: row.is_planned, status: row.status, createdBy: row.created_by, notes: row.notes, reason: row.status === "reversed" ? row.reversal_reason : row.cancellation_reason, allocated: [...sums].map(([code, cents]) => moneyText(cents / 100, code)),
+    document: document ? { id: document.id, title: document.title, file: version ? { id: version.id, name: document.original_filename ?? "файл", mimeType: document.mime_type ?? "" } : null } : row.document_id ? "hidden" : null };
+}
+
+function shipmentDocuments(links: readonly LinkRow[]) {
+  const byDocument = new Map<string, { id: string; label: string; shipmentIds: string[] }>();
+  for (const link of links) {
+    const document = one(link.document);
+    if (!document || document.archived_at) continue;
+    const shipmentId = link.entity_type === "shipment" ? link.entity_id : one(link.transport)?.shipment_id;
+    if (!shipmentId) continue;
+    const entry = byDocument.get(document.id) ?? { id: document.id, label: expenseDocumentLabel({ typeName: one(document.type)?.name_ru ?? "Документ", number: document.document_number, title: document.title, date: document.document_date }), shipmentIds: [] };
+    if (!entry.shipmentIds.includes(shipmentId)) entry.shipmentIds.push(shipmentId);
+    byDocument.set(document.id, entry);
+  }
+  return [...byDocument.values()];
 }

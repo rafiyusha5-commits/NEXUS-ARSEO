@@ -1173,6 +1173,50 @@ div.price-line>span{display:block}
 .price-date input{min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:15px}
 .todo-pop .price-date button{border:1px solid var(--line-strong);text-align:center}
 @media(max-width:640px){.price-line .doc-form{grid-template-columns:minmax(0,1fr)}}
+/* Expenses by shipment (owner decision 23.12.2026, expense-groups.tsx): a line per expense with one button — its next step. */
+.workspace>:is(.cost-list,.cost-note){margin-top:20px}
+.cost-note+.cost-note,.cost-note+.cost-list{margin-top:10px}
+.cost-list .todo-fold small{display:block;color:var(--muted);font-size:14px;font-weight:400}
+.cost-list .todo-fold{min-height:62px;padding-block:8px}
+:is(.price-brand,.cost-list>.todo-list)>.todo-fold{border-radius:0}
+.cost-list .todo-fold>span:last-child{flex:none;max-width:45%;text-align:right}
+.cost-list div.todo-fold{cursor:default;background:none}
+.cost-list .cost-ok,.cost-list .todo-fold>.cost-ok:last-child{color:var(--success)}
+.cost-group{container-type:inline-size}
+.cost-group ul{margin:0;padding:0;list-style:none}
+.cost-row{display:grid;grid-template-columns:minmax(0,1fr) 96px minmax(110px,auto) 172px;align-items:center;gap:4px 18px;min-height:60px;padding:8px 18px;border-top:1px solid var(--line-soft);cursor:pointer}
+.cost-row:hover{background:var(--surface-2)}
+.cost-what{min-width:0;overflow-wrap:anywhere}
+.cost-name{color:var(--ink);font-size:16px;font-weight:600;text-decoration:none}
+.cost-what small{display:block;color:var(--muted);font-size:14px}
+.cost-day{color:var(--muted);font-size:14px}
+.cost-sum{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.cost-step{display:flex;justify-content:flex-end}
+.cost-step form{margin:0}
+.cost-list .todo-action{color:var(--ink);font-family:inherit;text-decoration:none;cursor:pointer}
+.cost-list .todo-action:hover{border-color:var(--ink)}
+.cost-state{color:var(--muted);font-size:14px}
+.cost-off :is(.cost-name,.cost-sum){color:var(--muted);font-weight:400;text-decoration:line-through}
+.cost-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 18px;min-height:60px;padding:9px 18px;border-top:1px solid var(--line-soft);background:var(--surface-2);font-size:14px}
+@container(max-width:640px){.cost-row{grid-template-columns:minmax(0,1fr) auto;align-items:start;padding-block:11px}.cost-sum{grid-column:2;grid-row:1}.cost-day{align-self:center}.cost-step{grid-column:2;grid-row:2}}
+.cost-values{display:grid;margin:0}
+.cost-values>div{display:grid;grid-template-columns:minmax(110px,.7fr) minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line-soft)}
+.cost-values>div:first-child{border-top:0;padding-top:0}
+.cost-values dt{color:var(--muted);font-size:14px}
+.cost-values dd{margin:0;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.cost-card form>.form-help{margin-top:8px}
+.cost-card .cost-exact{padding:11px 0;border-top:1px solid var(--line-soft);font-size:14px}
+.cost-version{border-top:1px solid var(--line)}
+.cost-version>summary{display:flex;align-items:center;min-height:58px;padding:8px 0;list-style:none;cursor:pointer}
+.cost-version>summary::-webkit-details-marker{display:none}
+.cost-version>summary::before{content:"▸";flex:none;width:20px;color:var(--muted);font-size:12px}
+.cost-version[open]>summary::before{content:"▾"}
+.cost-version :is(summary,li) b{display:block;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.cost-version small{display:block;color:var(--muted);font-size:13px}
+.cost-version ul{margin:6px 0 14px;padding:0;list-style:none}
+.cost-version li{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid var(--line-soft)}
+.cost-unit{flex:none;text-align:right}
+.cost-new{margin-top:4px}
 .document-page .doc-sheet{top:24px}
 .document-page~.fold{margin-top:12px}
 .doc-places{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px;font-weight:600}

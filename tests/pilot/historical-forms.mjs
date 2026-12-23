@@ -62,6 +62,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
   const buttonForm=label=>page.locator('form').filter({has:page.getByRole('button',{name:label,exact:true})});
   const date=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,10);
   let shipment;
+  const expenseOf=id=>q(`select to_jsonb(id) from public.expenses where shipment_id='${id}' order by created_at desc limit 1;`);
   const items=()=>q(`select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'sku',p.internal_sku,'transport',i.shipment_transport_id,'qty',i.ordered_quantity) order by i.id),'[]') from public.shipment_items i join public.products p on p.id=i.product_id where shipment_id='${shipment}';`);
   const snapshot=()=>q(`select jsonb_build_object(
     'stock',(select coalesce(jsonb_object_agg(uom,n),'{}') from(select bal.uom,sum(bal.quantity_on_hand) n from public.inventory_balances bal join public.inventory_batches b on b.id=bal.batch_id join public.products p on p.id=b.product_id where p.internal_sku in('990001','990002') group by bal.uom)s),
@@ -384,14 +385,14 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     checkpoint('returned',{stock:{piece:77,box:1},reserved:0,movements:8,receipts:2});
     assert.deepEqual(provenance(),receivedBatches);
     // Created confirmed (owner 20.12.2026: no drafts).
-    await go(`/finance?shipment=${shipment}`);f=buttonForm('Создать расход');
+    await go(`/finance?shipment=${shipment}&panel=new`);f=buttonForm('Создать расход');
     await fill(f,{shipment_id:shipment,expense_type:'transport',amount:50,currency_id:refs.eur,notes:'Synthetic actual freight'});
     await submit(f,'Создать расход');
-    await go(`/finance?shipment=${shipment}`);f=buttonForm('Распределить');
+    await go(`/finance?shipment=${shipment}&expense=${expenseOf(shipment)}`);f=buttonForm('Распределить');
     await fill(f,{method:'by_quantity',target_currency_id:refs.eur});await submit(f,'Распределить');
-    await go(`/finance?shipment=${shipment}`);f=buttonForm('Рассчитать новую версию');
-    await fill(f,{shipment_id:shipment,target_currency_id:refs.eur});await submit(f,'Рассчитать новую версию');
-    await go(`/finance?shipment=${shipment}`);await submit(buttonForm('Утвердить себестоимость'),'Утвердить себестоимость');
+    await go(`/finance?cost=${shipment}`);f=buttonForm('Рассчитать новую версию');
+    await fill(f,{target_currency_id:refs.eur});await submit(f,'Рассчитать новую версию');
+    await go(`/finance?cost=${shipment}`);await submit(buttonForm('Утвердить себестоимость'),'Утвердить себестоимость');
     const costs=q(`select jsonb_build_object('goods',goods_total,'expenses',expenses_total,'total',landed_total,'status',status) from public.cost_calculations where shipment_id='${shipment}' order by version_number desc limit 1;`);
     assert.deepEqual(costs,{goods:346,expenses:50,total:396,status:'approved'});evidence.cost=costs;step('expense and costing approved through forms');
     const unfinished=()=>q(`select coalesce(jsonb_agg(jsonb_build_object('id',r.id,'code',s.code) order by s.sequence_order,r.id),'[]') from public.shipment_stage_runs r join public.shipment_stages s on s.id=r.stage_id where r.shipment_id='${shipment}' and r.status not in('completed','skipped','not_applicable');`);
@@ -466,14 +467,14 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
       manufacture_date:date(-30),expiry_date:date(370),discrepancy_reason:'Synthetic shortfall of two units',performed_by_name:'Synthetic Receiver'});
     await submit(f,'Завершить приёмку');
     // Created confirmed (owner 20.12.2026: no drafts).
-    await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Создать расход');
+    await go(`/finance?shipment=${paidShipment}&panel=new`);f=buttonForm('Создать расход');
     await fill(f,{shipment_id:paidShipment,expense_type:'goods_cost',amount:1000,currency_id:refs.eur,notes:'Synthetic paid 100 at 10'});
     await submit(f,'Создать расход');
-    await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Распределить');
+    await go(`/finance?shipment=${paidShipment}&expense=${expenseOf(paidShipment)}`);f=buttonForm('Распределить');
     await fill(f,{method:'by_quantity',target_currency_id:refs.eur});await submit(f,'Распределить');
-    await go(`/finance?shipment=${paidShipment}`);await submit(buttonForm('Оплачен'),'Оплачен');
-    await go(`/finance?shipment=${paidShipment}`);f=buttonForm('Рассчитать новую версию');
-    await fill(f,{shipment_id:paidShipment,target_currency_id:refs.eur});await submit(f,'Рассчитать новую версию');
+    await go(`/finance?shipment=${paidShipment}`);await submit(buttonForm('Отметить оплату'),'Отметить оплату');
+    await go(`/finance?cost=${paidShipment}`);f=buttonForm('Рассчитать новую версию');
+    await fill(f,{target_currency_id:refs.eur});await submit(f,'Рассчитать новую версию');
     const paidCost=q(`select jsonb_build_object('goods',i.goods_amount,'received',i.quantity,'basis',i.cost_quantity,'unitCost',i.unit_landed_cost)
       from public.cost_calculation_items i join public.cost_calculations c on c.id=i.calculation_id where c.shipment_id='${paidShipment}';`);
     assert.deepEqual(paidCost,{goods:1000,received:98,basis:100,unitCost:10});
