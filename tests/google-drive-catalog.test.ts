@@ -10,7 +10,7 @@ import { FakeLedger,ScriptedProvider,toolCall,finalAnswer,TEST_LIMITS,TEST_PRICI
 import {runAgent} from "../src/lib/agent/runner.ts";
 import {createRequire} from "node:module";
 const require=createRequire(import.meta.url);
-const id="1axwibtZqGf4lBDrYojBsBw64mJibfrIt";
+const id="Synthetic_drive_file_id_000000001";
 const file={id,name:"ДС Belgian.pdf",mimeType:"application/pdf",path:"Belgian / ДС Belgian.pdf",ancestors:[DRIVE_ROOT],modifiedTime:"2026-10-11T00:00:00Z",size:"100"};
 function harness(status="extracting") {
  const saves:{operation:string;payload:Record<string,unknown>}[]=[];

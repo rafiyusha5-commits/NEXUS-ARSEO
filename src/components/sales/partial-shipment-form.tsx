@@ -27,7 +27,9 @@ export function PartialShipmentForm({ saleId, lines, today, action }: {
   const nothing = state.every(row => row.valid && row.value === 0);
   const invalid = state.some(row => !row.valid);
   const needsNote = short.some(row => row.choice === "other");
-  return <form action={action} className="partial-shipment">
+  // React resets a form after its action: after a refusal of the database the selects would show «довезём позже» while the
+  // decision that is sent stays as chosen. What was entered stays as it is.
+  return <form action={action} className="partial-shipment" onReset={event => event.preventDefault()}>
     <input type="hidden" name="sale_id" value={saleId}/>
     <input type="hidden" name="lines" value={JSON.stringify(short.map(row => ({ item_id: row.line.itemId, quantity: row.line.quantity, left: row.value, choice: row.choice })))}/>
     <p className="form-help">Укажите, сколько уходит сейчас. Это останется в заказе, а остаток станет отдельным заказом с теми же ценами или закроется с причиной.</p>
