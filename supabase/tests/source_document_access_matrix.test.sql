@@ -140,10 +140,10 @@ end $$;
 
 -- ===== 7. conflicting documents: the conflict is stored and review stays with the employee =====
 do $$ begin
- perform pg_temp.expect('logist stores a conflicting proposal',pg_temp.attempt((select id from u where name='logist'),pg_temp.upsert_sql(3,'needs_review','{"vehicle_plate":"754BA04"}','[{"field":"vehicle_plate","values":["754ba04","755ba04"],"documents":["a","b"]}]')),'ok');
+ perform pg_temp.expect('logist stores a conflicting proposal',pg_temp.attempt((select id from u where name='logist'),pg_temp.upsert_sql(3,'needs_review','{"vehicle_plate":"111BA99"}','[{"field":"vehicle_plate","values":["111ba99","755ba04"],"documents":["a","b"]}]')),'ok');
  assert (select jsonb_array_length(conflicts)=1 and status='needs_review' from public.shipment_source_extractions where document_id='e9200000-0000-4000-8000-000000000003'),'the conflict is kept with the proposal';
- perform pg_temp.expect('the employee corrects the value while confirming',pg_temp.attempt((select id from u where name='senior'),format($f$select public.review_shipment_source_extraction((select id from public.shipment_source_extractions where document_id='e9200000-0000-4000-8000-000000000003'),'{"vehicle_plate":"755BA04"}'::jsonb,false)$f$)),'ok');
- assert (select confirmed_data->>'vehicle_plate' from public.shipment_source_extractions where document_id='e9200000-0000-4000-8000-000000000003')='755BA04','the confirmed value is the one the employee typed, not the proposal';
+ perform pg_temp.expect('the employee corrects the value while confirming',pg_temp.attempt((select id from u where name='senior'),format($f$select public.review_shipment_source_extraction((select id from public.shipment_source_extractions where document_id='e9200000-0000-4000-8000-000000000003'),'{"vehicle_plate":"112BA99"}'::jsonb,false)$f$)),'ok');
+ assert (select confirmed_data->>'vehicle_plate' from public.shipment_source_extractions where document_id='e9200000-0000-4000-8000-000000000003')='112BA99','the confirmed value is the one the employee typed, not the proposal';
 end $$;
 
 -- ===== 8. an external client has no way in: not by RPC, not by the table =====

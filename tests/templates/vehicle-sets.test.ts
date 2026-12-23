@@ -255,11 +255,11 @@ describe("numbers are typed by the user for each vehicle", () => {
 
 describe("make and plate are kept apart", () => {
   it("separates a make and a plate that a document wrote together", () => {
-    assert.deepEqual(separateVehicle("", "SCANIA 754BA04"), { plate: "754BA04", make: "SCANIA" });
-    assert.deepEqual(separateVehicle("754 BA 04 SCANIA", ""), { plate: "754BA04", make: "SCANIA" });
-    assert.deepEqual(separateVehicle("66DLA04", "Прицеп 66DLA04 SCHMITZ S.KO 24/1"), { plate: "66DLA04", make: "SCHMITZ S.KO 24/1" });
+    assert.deepEqual(separateVehicle("", "SCANIA 111BA99"), { plate: "111BA99", make: "SCANIA" });
+    assert.deepEqual(separateVehicle("111 BA 99 SCANIA", ""), { plate: "111BA99", make: "SCANIA" });
+    assert.deepEqual(separateVehicle("66DLB99", "Прицеп 66DLB99 SCHMITZ S.KO 24/1"), { plate: "66DLB99", make: "SCHMITZ S.KO 24/1" });
     assert.deepEqual(separateVehicle("A123BC77", "VOLVO FH16"), { plate: "A123BC77", make: "VOLVO FH16" });
-    assert.deepEqual(separateVehicle("754BA04", "SCANIA"), { plate: "754BA04", make: "SCANIA" }, "already separate: unchanged");
+    assert.deepEqual(separateVehicle("111BA99", "SCANIA"), { plate: "111BA99", make: "SCANIA" }, "already separate: unchanged");
   });
 
   it("leaves values that do not look like a plate exactly as typed", () => {
@@ -272,21 +272,21 @@ describe("make and plate are kept apart", () => {
     const blank = { ...vehicles[0], vehicle_plate: null, vehicle_make: null, trailer_plate: null, trailer_make: null };
     const { data: assembled } = assembleGenerationData({
       shipment, items: allItems.map(row => ({ ...row, shipment_transport_id: null })), transports: [blank], transportId: "tA", products, identifiers, packaging: allPackaging, priceByItem: new Map(), includePrices: false,
-      sources: [{ confirmed_data: { vehicle_make: "SCANIA 754BA04", trailer_make: "Прицеп 66DLA04 SCHMITZ S.KO 24/1", loading_address: "Склад-1", unloading_address: "Склад-2", shipping_date: "2030-01-15" }, shipment_transport_id: null }],
+      sources: [{ confirmed_data: { vehicle_make: "SCANIA 111BA99", trailer_make: "Прицеп 66DLB99 SCHMITZ S.KO 24/1", loading_address: "Склад-1", unloading_address: "Склад-2", shipping_date: "2030-01-15" }, shipment_transport_id: null }],
     });
     const [workbook] = buildExportDocuments(fixtureBytes(), { ...assembled, ...NUMBERS.tA }, ["workbook"], { includePrices: false });
     const book = XlsxWorkbook.load(workbook.bytes);
     const input = book.sheet("данные");
-    assert.deepEqual([input.raw("C7"), input.raw("C8"), input.raw("C9"), input.raw("C10")], ["754BA04", "SCANIA", "66DLA04", "SCHMITZ S.KO 24/1"]);
+    assert.deepEqual([input.raw("C7"), input.raw("C8"), input.raw("C9"), input.raw("C10")], ["111BA99", "SCANIA", "66DLB99", "SCHMITZ S.KO 24/1"]);
     const packing = book.sheet("упаков.лист");
     assert.equal(packing.raw("B5"), "Гос.номер прицепа");
-    assert.equal(packing.raw("C5"), "66DLA04", "the trailer plate stands under «Гос.номер прицепа»");
+    assert.equal(packing.raw("C5"), "66DLB99", "the trailer plate stands under «Гос.номер прицепа»");
     assert.equal(packing.raw("B6"), "Марка прицепа");
     assert.equal(packing.raw("C6"), "SCHMITZ S.KO 24/1", "the trailer make stands under «Марка прицепа»");
-    assert.equal(packing.raw("C3"), "754BA04");
+    assert.equal(packing.raw("C3"), "111BA99");
     assert.equal(packing.raw("C4"), "SCANIA");
-    assert.equal(book.sheet("CMR").raw("A51"), "Автомобиль SCANIA 754BA04, Прицеп 66DLA04 SCHMITZ S.KO 24/1");
-    assert.equal(book.sheet("ТТН").raw("N19"), "66DLA04");
+    assert.equal(book.sheet("CMR").raw("A51"), "Автомобиль SCANIA 111BA99, Прицеп 66DLB99 SCHMITZ S.KO 24/1");
+    assert.equal(book.sheet("ТТН").raw("N19"), "66DLB99");
     assert.equal(book.sheet("ТТН").raw("P19"), "SCHMITZ S.KO 24/1");
   });
 });
