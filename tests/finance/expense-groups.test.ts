@@ -70,5 +70,6 @@ describe("expenses by shipment", () => {
     assert.equal(financeHref({}), "/finance");
     assert.equal(financeHref({ shipment: "s1", expense: null, panel: "new" }), "/finance?shipment=s1&panel=new");
     assert.equal(financeHref({ cost: "s1", panel: null }), "/finance?cost=s1");
+    assert.equal(financeHref({ panel: "rates", currency: "EUR", day: "2026-12-19", back: "e1" }), "/finance?panel=rates&currency=EUR&day=2026-12-19&back=e1");
   });
 });

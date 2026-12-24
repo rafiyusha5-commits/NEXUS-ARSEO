@@ -100,8 +100,9 @@ export function expenseGroups(lines: readonly ExpenseLine[], versions: readonly 
   }).sort((a, b) => Number(!a.key) - Number(!b.key));
 }
 
-/** The address of the screen: one shipment only, and what is open over the list on the right. */
-export function financeHref(at: { shipment?: string | null; expense?: string | null; cost?: string | null; panel?: "new" | "rates" | "cost" | null }): string {
+/** The address of the screen: one shipment only, and what is open over the list on the right. The rates open on a
+ *  currency and a day; `back` is the expense they were opened from, and closing them returns to it. */
+export function financeHref(at: { shipment?: string | null; expense?: string | null; cost?: string | null; panel?: "new" | "rates" | "cost" | null; currency?: string | null; day?: string | null; back?: string | null }): string {
   const query = new URLSearchParams(Object.entries(at).flatMap(([key, value]) => value ? [[key, value]] : [])).toString();
   return `/finance${query ? `?${query}` : ""}`;
 }

@@ -16,7 +16,7 @@ function num(d:FormData,k:string){const n=Number(val(d,k));if(!Number.isFinite(n
 // known values get into the address.
 type Place=Parameters<typeof financeHref>[0];
 function place(d:FormData):Place{const id=(k:string)=>{const v=val(d,k);return UUID.test(v)?v:null;};const panel=val(d,"at_panel");
- return{shipment:id("at_shipment"),expense:id("at_expense"),cost:id("at_cost"),panel:panel==="new"||panel==="rates"||panel==="cost"?panel:null};}
+ return{shipment:id("at_shipment"),expense:id("at_expense"),cost:id("at_cost"),panel:panel==="new"||panel==="rates"||panel==="cost"?panel:null,back:panel==="rates"?id("at_back"):null};}
 function go(message:string,at:Place,error=false){const href=financeHref(at);redirect(`${href}${href.includes("?")?"&":"?"}${error?"error":"success"}=${encodeURIComponent(message)}`);}
 // go() redirects by throwing, and every action calls it inside its try block: let that through, otherwise each
 // success would be reported as a failure. Business rules of the costing RPCs ("Укажите причину отмены") are shown as written.

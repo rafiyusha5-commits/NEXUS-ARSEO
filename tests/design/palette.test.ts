@@ -50,7 +50,7 @@ const text: Array<[string, string[]]> = [
   ["accent", ["surface", "paper"]], ["on-brand-red", ["brand-red"]], ["on-brand-red-soft", ["brand-red"]], ["paper", ["ink"]],
 ];
 // Lines and marks that are not text (focus ring, the green of a selected tab): 3:1.
-const marks: Array<[string, string]> = [["focus", "surface"], ["focus", "paper"], ["primary", "surface"], ["primary", "paper"]];
+const marks: Array<[string, string]> = [["focus", "surface"], ["focus", "paper"], ["primary", "surface"], ["primary", "paper"], ["chart-1", "surface"]];
 
 describe("palette", () => {
   it("prints in the light palette whatever the theme of the screen", () => {

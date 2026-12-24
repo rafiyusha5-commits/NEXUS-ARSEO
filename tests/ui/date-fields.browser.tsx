@@ -26,7 +26,7 @@ const kinds: Kind[] = [
       lines={[{ itemId: "i1", sku: "ТЕСТ-001", name: "Конфеты шоколадные, 500 г", uom: "box", quantity: 100, available: 80 }]}/> },
   { name: "Справочная форма", sources: ["src/components/inventory/expiry-regrade-panel.tsx", "src/components/sales/customer-price-conditions.tsx",
     "src/components/sales/historical-sale-form.tsx", "src/components/finance/opening-balance-import.tsx", "src/components/finance/shipment-expenses-panel.tsx", "src/app/sales/page.tsx", "src/app/finance/cash/page.tsx",
-    "src/app/finance/page.tsx", "src/app/finance/receivables/[id]/page.tsx", "src/app/finance/payables/[payee]/page.tsx", "src/components/replenishment/plan-card.tsx", "src/components/replenishment/plan-line-form.tsx",
+    "src/app/finance/page.tsx", "src/components/finance/rate-forms.tsx", "src/components/finance/rates-panel.tsx", "src/app/finance/receivables/[id]/page.tsx", "src/app/finance/payables/[payee]/page.tsx", "src/components/replenishment/plan-card.tsx", "src/components/replenishment/plan-line-form.tsx",
     "src/app/counterparties/[id]/page.tsx", "src/app/inventory/movements/page.tsx", "src/app/forecasts/page.tsx", "src/app/commercial-programs/page.tsx",
     "src/app/portal/documents/page.tsx", "src/app/trade-spend/page.tsx"],
     body: <ExpiryRegradePanel batchId="b1" expiry="2027-11-30" data={{ can_regrade: true, regrades: [] }} regradeAction={noop} cancelAction={noop}

@@ -58,6 +58,8 @@
   --info:#1f5fbf; --info-soft:#e8f0fd; --info-line:#a9c4ee;
   /* An inverted block (the dark alert panel, warehouse codes) and the focus ring */
   --inverse:#15181b; --on-inverse:#ffffff; --inverse-muted:#c9ced3; --inverse-line:#30363c;
+  /* Lines and bars of charts: 3:1 on a surface, told apart with colour blindness (checked for both themes) */
+  --chart-1:#009b77;
   --focus:#0755b0; --focus-ring:rgba(20,20,20,.1); --shadow:rgba(16,24,40,.06);
   /* The dimmed page behind a panel opened over it (the shipment card over the list) */
   --scrim:rgba(21,24,27,.42);
@@ -82,6 +84,7 @@
     --warning:#f2c04f; --warning-soft:#3a2f13; --warning-line:#6b5420;
     --danger:#ff8178; --danger-soft:#3d1d1c; --danger-line:#6e302c; --danger-solid:#c93a3a; --on-danger:#ffffff;
     --info:#86b4ff; --info-soft:#1a2a45; --info-line:#2f4a78;
+    --chart-1:#1fa583;
     --inverse:#2a3036; --on-inverse:#f1f3f5; --inverse-muted:#b6bec6; --inverse-line:#3d454d;
     --focus:#86b4ff; --focus-ring:rgba(255,255,255,.18); --shadow:rgba(0,0,0,.35);
     --scrim:rgba(0,0,0,.6);
@@ -100,6 +103,7 @@
     --warning:#f2c04f; --warning-soft:#3a2f13; --warning-line:#6b5420;
     --danger:#ff8178; --danger-soft:#3d1d1c; --danger-line:#6e302c; --danger-solid:#c93a3a; --on-danger:#ffffff;
     --info:#86b4ff; --info-soft:#1a2a45; --info-line:#2f4a78;
+    --chart-1:#1fa583;
     --inverse:#2a3036; --on-inverse:#f1f3f5; --inverse-muted:#b6bec6; --inverse-line:#3d454d;
     --focus:#86b4ff; --focus-ring:rgba(255,255,255,.18); --shadow:rgba(0,0,0,.35);
     --scrim:rgba(0,0,0,.6);
@@ -1224,6 +1228,64 @@ div.price-line>span{display:block}
 .cost-version li{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid var(--line-soft)}
 .cost-unit{flex:none;text-align:right}
 .cost-new{margin-top:4px}
+/* Exchange rates (owner decision 23.12.2026, rates-bar.tsx, rates-panel.tsx): the row over the expenses, and on the right
+   the currencies, a line with its axis, a sum on a date, the days. A change has no colour: a rise is neither good nor bad. */
+.rate-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 30px;min-height:58px;margin-top:20px;padding:10px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font-size:15px;text-decoration:none}
+.rate-bar:hover,.rate-tile:hover{border-color:var(--line-strong);background:var(--surface-2)}
+:is(.rate-bar,.rate-tile,.rate-sum,.rate-chart,.rate-seg button):focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.rate-one{display:inline-flex;align-items:baseline;gap:9px;white-space:nowrap}
+.rate-one i{color:var(--muted);font-style:normal}
+.rate-one b{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.rate-change{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rate-change>span[aria-hidden]{font-size:11px}
+.rate-day{color:var(--muted);font-size:14px}
+.rate-go{margin-left:auto;font-size:14px;font-weight:600}
+.rates{display:grid;gap:22px}
+.rate-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.rate-tile{position:relative;display:grid;gap:3px;min-width:0;padding:15px 18px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink);font-family:inherit;text-align:left;cursor:pointer}
+.rate-tile>span{color:var(--muted);font-size:14px;font-weight:400}
+.rate-spark{position:absolute;right:16px;bottom:17px;width:120px;height:34px;overflow:visible}
+.rate-tile b{font-size:30px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.rate-tile[aria-pressed=true]{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.rates h3{margin:0;font-size:16px;font-weight:600}
+.rate-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.rate-seg{display:inline-flex;gap:3px;padding:3px;border-radius:11px;background:var(--neutral-soft)}
+.rate-seg button{min-height:38px;padding:0 13px;border:0;border-radius:9px;background:none;color:var(--muted);font:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+.rate-seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px var(--shadow)}
+.rate-chart{position:relative;min-width:0;border-radius:8px;touch-action:pan-y;cursor:crosshair}
+.rate-chart svg{display:block;max-width:100%}
+.rate-chart text{fill:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.rate-grid{stroke:var(--line);stroke-width:1}
+.rate-line{fill:none;stroke:var(--chart-1);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.rate-area{fill:var(--chart-1);opacity:.1}
+.rate-cross{stroke:var(--muted);stroke-width:1}
+.rate-dot{fill:var(--chart-1);stroke:var(--surface);stroke-width:2}
+.rate-tip{position:absolute;top:6px;display:grid;padding:7px 11px;border-radius:10px;background:var(--inverse);color:var(--on-inverse);font-size:13px;white-space:nowrap;pointer-events:none}
+.rate-tip b{font-size:16px}
+.doc-side .rate-says{font-size:15px}
+.rate-count{display:grid;gap:12px;padding:16px;border-radius:14px;background:var(--neutral-soft)}
+.rate-count>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1.25fr);gap:10px}
+.rate-count label{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:13px;font-weight:400}
+.rate-count :is(input,select){width:100%;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;font-weight:400}
+.rate-count p{color:var(--muted);font-size:14px}
+.rate-count p b{display:block;color:var(--ink);font-size:26px;font-weight:700;line-height:1.25;font-variant-numeric:tabular-nums}
+.rate-days{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+.rate-days :is(th,td){padding:9px 0 9px 14px;border-top:1px solid var(--line-soft);font-weight:400;text-align:right;vertical-align:top}
+.rate-days th:first-child{padding-left:0;text-align:left}
+.rate-days thead th{padding-block:0 7px;border:0;color:var(--muted);font-size:13px}
+.rate-days small{color:var(--muted);font-size:13px;font-weight:400}
+.rate-days td small{display:block;color:var(--info)}
+.rate-days .rate-today :is(th,td){font-weight:700}
+.rates .docs-collapse>.form-help{margin-bottom:12px}
+.rates .text-button{justify-self:start;min-height:40px;padding:0;border:0;font-size:14px;cursor:pointer}
+.rate-pairs{margin:0 0 12px;padding:0;list-style:none}
+.rate-pairs li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line-soft);font-size:14px}
+.rate-sum{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:2px 10px;padding:13px 16px;border-radius:12px;background:var(--neutral-soft);color:var(--ink);font-size:15px;font-variant-numeric:tabular-nums;text-decoration:none}
+.rate-sum b{font-size:19px}
+.rate-sum small{grid-column:1/-1;color:var(--muted);font-size:14px}
+.rate-sum:hover small{color:var(--ink)}
+.doc-side .rate-none{font-size:14px}
+@media(max-width:640px){.rate-bar{gap:7px 20px}.rate-one b{font-size:18px}.rate-go{margin-left:0}.rate-tile{padding:13px 14px}.rate-tile b{font-size:24px}.rate-spark{position:static;width:100%;height:30px;margin-top:4px}.rate-count>div{grid-template-columns:repeat(2,minmax(0,1fr))}.rate-count label:last-child{grid-column:1/-1}}
 /* Purchase plans (owner decision 23.12.2026, plan-card.tsx): the way of a plan, its products as four columns side by side,
    the next step held at the bottom of the panel. The list itself is that of the expenses. */
 .plan-row{grid-template-columns:minmax(0,1fr) 96px minmax(110px,auto) 208px}
