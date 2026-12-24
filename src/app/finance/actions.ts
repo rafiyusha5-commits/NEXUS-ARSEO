@@ -5,7 +5,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { PublicError, ruleViolationMessage } from "@/lib/errors/public-message";
 import { businessToday } from "@/lib/dates/business-day";
-import { financeHref } from "@/lib/finance/expense-groups";
+import { financeHref, parseJob } from "@/lib/finance/expense-groups";
 import { describeNationalBankLoad, loadNationalBankDays, nationalBankPeriod, type LoadResult } from "@/lib/finance/national-bank-rates";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -18,6 +18,11 @@ type Place=Parameters<typeof financeHref>[0];
 function place(d:FormData):Place{const id=(k:string)=>{const v=val(d,k);return UUID.test(v)?v:null;};const panel=val(d,"at_panel");
  return{shipment:id("at_shipment"),expense:id("at_expense"),cost:id("at_cost"),panel:panel==="new"||panel==="rates"||panel==="cost"?panel:null,back:panel==="rates"?id("at_back"):null};}
 function go(message:string,at:Place,error=false){const href=financeHref(at);redirect(`${href}${href.includes("?")?"&":"?"}${error?"error":"success"}=${encodeURIComponent(message)}`);}
+// A done thing opens the next one of the list (at_next, src/lib/finance/expense-groups.ts), a refusal leaves the same card.
+function done(text:string,d:FormData){const at=place(d),next=parseJob(val(d,"at_next"));
+ if(!next||(next!=="list"&&next.id===(next.kind==="cost"?at.cost:at.expense)))go(text,at);
+ else if(next==="list")go(text,{shipment:at.shipment});
+ else go(`${text}. ${next.kind==="cost"?"Дальше — себестоимость":"Открыт следующий расход"}`,{shipment:at.shipment,[next.kind]:next.id});}
 // go() redirects by throwing, and every action calls it inside its try block: let that through, otherwise each
 // success would be reported as a failure. Business rules of the costing RPCs ("Укажите причину отмены") are shown as written.
 function message(e:unknown){unstable_rethrow(e);return ruleViolationMessage(e);}
@@ -36,12 +41,12 @@ export async function loadOfficialRates(d:FormData){try{const{supabase}=await re
 // The card of the new expense opens: its next step, spreading over the goods, is there.
 // Created confirmed, with a document of the shipment only (owner 20.12.2026: «черновики не нужны»; create_confirmed_expense).
 export async function createExpense(d:FormData){try{const{supabase}=await requireUser();const{data,error}=await supabase.rpc("create_confirmed_expense",{p_shipment_id:uid(d,"shipment_id"),p_expense_type:val(d,"expense_type"),p_payee_counterparty_id:uid(d,"payee_counterparty_id",false),p_amount:num(d,"amount"),p_currency_id:uid(d,"currency_id"),p_incurred_at:val(d,"incurred_at"),p_is_planned:val(d,"is_planned")==="true",p_document_id:uid(d,"document_id",false),p_notes:val(d,"notes")||null});if(error)throw error;revalidatePath("/finance");go("Расход создан и подтверждён",{...place(d),panel:null,expense:data as string});}catch(e){go(message(e),place(d),true);}}
-async function simpleRpc(d:FormData,name:string,arg:string,success:string){try{const{supabase}=await requireUser();const{error}=await supabase.rpc(name,{[arg]:uid(d,arg)});if(error)throw error;revalidatePath("/finance");go(success,place(d));}catch(e){go(message(e),place(d),true);}}
+async function simpleRpc(d:FormData,name:string,arg:string,success:string){try{const{supabase}=await requireUser();const{error}=await supabase.rpc(name,{[arg]:uid(d,arg)});if(error)throw error;revalidatePath("/finance");done(success,d);}catch(e){go(message(e),place(d),true);}}
 export async function confirmExpense(d:FormData){return simpleRpc(d,"confirm_expense","p_expense_id","Расход подтверждён");}
-export async function payExpense(d:FormData){return simpleRpc(d,"mark_expense_paid","p_expense_id","Оплата подтверждена");}
+export async function payExpense(d:FormData){return simpleRpc(d,"mark_expense_paid","p_expense_id","Оплата отмечена");}
 async function reasonRpc(d:FormData,name:string,success:string){try{const{supabase}=await requireUser();const reason=val(d,"reason");if(!reason)throw new PublicError("Укажите причину");if(reason.length>500)throw new PublicError("Причина длиннее 500 символов");const{error}=await supabase.rpc(name,{p_expense_id:uid(d,"p_expense_id"),p_reason:reason});if(error)throw error;revalidatePath("/finance");go(success,place(d));}catch(e){go(message(e),place(d),true);}}
 export async function cancelExpense(d:FormData){return reasonRpc(d,"cancel_expense","Расход отменён");}
 export async function reverseExpense(d:FormData){return reasonRpc(d,"reverse_expense","Расход сторнирован");}
-export async function allocateExpense(d:FormData){try{const{supabase}=await requireUser();const{error}=await supabase.rpc("allocate_expense",{p_expense_id:uid(d,"p_expense_id"),p_method:val(d,"method"),p_target_currency_id:uid(d,"target_currency_id")});if(error)throw error;revalidatePath("/finance");go("Расход распределён",place(d));}catch(e){go(message(e),place(d),true);}}
+export async function allocateExpense(d:FormData){try{const{supabase}=await requireUser();const{error}=await supabase.rpc("allocate_expense",{p_expense_id:uid(d,"p_expense_id"),p_method:val(d,"method"),p_target_currency_id:uid(d,"target_currency_id")});if(error)throw error;revalidatePath("/finance");done("Расход распределён",d);}catch(e){go(message(e),place(d),true);}}
 export async function calculateCost(d:FormData){try{const{supabase}=await requireUser();const{error}=await supabase.rpc("calculate_shipment_cost",{p_shipment_id:uid(d,"shipment_id"),p_target_currency_id:uid(d,"target_currency_id")});if(error)throw error;revalidatePath("/finance");go("Себестоимость рассчитана. Проверьте расчёт и утвердите",{...place(d),panel:null,cost:uid(d,"shipment_id")});}catch(e){go(message(e),place(d),true);}}
 export async function approveCost(d:FormData){return simpleRpc(d,"approve_shipment_cost","p_calculation_id","Себестоимость утверждена и записана в партии");}

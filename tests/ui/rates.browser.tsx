@@ -18,7 +18,7 @@ const rates: Rate[] = state === "none" ? [] : Array.from({ length: 70 - last }, 
   return [{ code: "EUR", day, rate: Math.round((500 + 9 * Math.sin(back / 6) + back / 20) * 100) / 100, bank: false }, { code: "RUB", day, rate: Math.round((5.5 + 0.12 * Math.cos(back / 7)) * 100) / 100, bank: false }]; });
 if (rates.length && !last) rates.push({ code: "EUR", day: "2026-12-17", rate: 505.4, bank: true });
 const currencies = [{ id: id(91), code: "EUR" }, { id: id(90), code: "KZT" }, { id: id(92), code: "RUB" }], codes = ["EUR", "RUB"];
-const expense = (n: number, date: string): ExpenseDetail => ({ id: id(n), shipmentId: id(51), shipment: "SH-2026-0111", type: "transport", payee: "ТОО «Пример-Транс»", amount: 5200, currency: "EUR", date, planned: false, status: "confirmed", createdBy: null, notes: null, reason: null, allocated: [], document: null });
+const expense = (n: number, date: string): ExpenseDetail => ({ id: id(n), shipmentId: id(51), shipment: "SH-2026-0111", type: "transport", payee: "ТОО «Пример-Транс»", amount: 5200, currency: "EUR", date, planned: false, status: "confirmed", createdBy: null, notes: null, reason: null, allocated: [], method: null, document: null });
 const expenses = [expense(1, "2026-12-19"), expense(2, "2026-12-17"), expense(3, "2026-09-01")];
 
 function Page() {
