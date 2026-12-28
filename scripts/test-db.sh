@@ -385,6 +385,9 @@ echo "re-applying document migrations (idempotency check)"
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612220200_national_bank_rates.sql" >/dev/null
 # Partial shipment (202612230100) grants its RPCs and patches the planning functions and the rhythm re-created above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612230100_partial_shipment.sql" >/dev/null
+# One receipt per shipment line (202612280100) replaces receive_inventory_batch of 202609272300 and
+# shipment_item_is_received of 202609277700 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612280100_batch_registered_once.sql" >/dev/null
 
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
