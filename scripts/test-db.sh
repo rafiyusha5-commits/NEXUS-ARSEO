@@ -30,7 +30,19 @@ trap cleanup EXIT
 
 # UTF8 like Supabase: with a POSIX locale initdb would pick SQL_ASCII and length() would count bytes.
 "${RUN[@]}" "$PGBIN/initdb" -D "$WORKDIR/data" -A trust -U postgres --encoding=UTF8 --locale=C.UTF-8 >/dev/null
-"${RUN[@]}" "$PGBIN/pg_ctl" -D "$WORKDIR/data" -l "$WORKDIR/server.log" \
+# NEXUS_TEST_CLOCK=19:20 starts the server with its clock at that time (UTC) of today: at 19:20 it is past midnight in
+# Almaty, and a test or a function that mixes the two days fails at once, not on the evening someone happens to run it.
+CLOCK=()
+if [[ -n "${NEXUS_TEST_CLOCK:-}" ]]; then
+  FAKETIME_LIB="$(ls /usr/lib/*/faketime/libfaketime.so.1 2>/dev/null | head -1 || true)"
+  if [[ -z "$FAKETIME_LIB" ]]; then
+    echo "NEXUS_TEST_CLOCK needs the package faketime" >&2
+    exit 2
+  fi
+  CLOCK=(env "LD_PRELOAD=$FAKETIME_LIB" "FAKETIME=@$(date -u +%F) $NEXUS_TEST_CLOCK:00" FAKETIME_DONT_FAKE_MONOTONIC=1 TZ=UTC)
+  echo "clock of the test server: $(date -u +%F) $NEXUS_TEST_CLOCK UTC"
+fi
+"${RUN[@]}" "${CLOCK[@]}" "$PGBIN/pg_ctl" -D "$WORKDIR/data" -l "$WORKDIR/server.log" \
   -o "-k $WORKDIR -p $PORT -c listen_addresses=''" -w start >/dev/null
 
 # The business day of the application is Kazakhstan's (202609278300): tests live in it too, so that their own
@@ -386,9 +398,32 @@ echo "re-applying document migrations (idempotency check)"
 # Partial shipment (202612230100) grants its RPCs and patches the planning functions and the rhythm re-created above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612230100_partial_shipment.sql" >/dev/null
 
+# The requests of the application against this schema (docs/regression-guards.md). Needs the packages of the project:
+# without them, as in the Docker runner, the check is left out; CI must run it.
+if [[ -f "$ROOT/node_modules/typescript/package.json" && -d "$ROOT/src" ]]; then
+  echo "requests of the application against the schema"
+  "${PSQL[@]}" -tA -f "$ROOT/scripts/db-contract-catalog.sql" > "$WORKDIR/contract.json"
+  node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$ROOT/scripts/check-db-contract.mts" "$WORKDIR/contract.json"
+elif [[ -n "${CI:-}" ]]; then
+  echo "The check of the application's requests needs the project's packages: run pnpm install first" >&2
+  exit 1
+fi
+
+# Every test also carries supabase/tests/guards/disclosure.sql: it runs just before the test's final rollback, on the data
+# the test created, and calls the public functions the test mentions.
+guarded() {
+  local functions
+  functions="$({ grep -ohE 'public\.[a-z_0-9]+ ?\(' "$1" || true; } | sed -E 's/^public\.//; s/ ?\($//' | sort -u | paste -sd, -)"
+  awk -v dir="$ROOT/supabase/tests/" -v functions="$functions" -v name="$(basename "$1" .test.sql)" '
+    { if (sub(/^\\ir +/, "")) $0 = "\\i " dir $0; line[NR] = $0; if ($0 ~ /^rollback *;/) last = NR }
+    END { for (i = 1; i <= NR; i++) {
+      if (i == last) { print "\\set guard_test " name; print "\\set guard_functions \047" functions "\047"; print "\\i " dir "guards/disclosure.sql" }
+      print line[i] } }' "$1"
+}
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
   echo "test: $(basename "$test_file")"
-  "${PSQL[@]}" -v repo_root="$ROOT" -o /dev/null -f "$test_file"
+  guarded "$test_file" > "$WORKDIR/$(basename "$test_file")"
+  "${PSQL[@]}" -v repo_root="$ROOT" -o /dev/null -f "$WORKDIR/$(basename "$test_file")"
 done
 
 echo "test: confirmed-order reservation replacement under concurrency"
