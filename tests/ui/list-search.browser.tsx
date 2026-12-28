@@ -14,6 +14,9 @@ const customers = ["Пример-Маркет", "Ёлочка Трейд", "Об
   tax_id: `00000000000${i + 1}`, roles: ["customer"], status: i === 2 ? "on_hold" : "active", min_remaining_shelf_life_pct: i === 0 ? 60 : null }));
 const factories = ["Example Sweets Oy", "Örnek Gıda", "Sample Nuts GmbH"].map((legal_name, i) => ({ id: uuid("f1", i), short_name: null, legal_name, country: ["FI", "TR", "DE"][i], tax_id: `EX${i}00`,
   roles: ["manufacturer"], status: "active" }));
+// Two lines of one shipment: one came without a truck, the other is in a truck and is received with it.
+const shipmentItems = [[1, null], [2, uuid("a2", 1)]].map(([n, truck]) => ({ id: uuid("a3", Number(n)), uom: "piece", ordered_quantity: 100, shipment_transport_id: truck,
+  product: { internal_sku: `EX-90${n}`, name: { ru: "Печенье" } }, shipment: { shipment_number: "IMP-2026-0001", destination_warehouse_id: uuid("a1", 1), status: "received" } }));
 const warehouses = [{ id: uuid("a1", 1), code: "ALA", name: { ru: "Алматы" }, is_virtual: false, status: "active" }, { id: uuid("a1", 2), code: "AKT", name: { ru: "Актобе" }, is_virtual: false, status: "active" }];
 const ORDERS = 1205;
 // The newest first: the order № 1 is behind the first thousand rows of the answer.
@@ -29,7 +32,7 @@ const debt = (i: number, rows: ReturnType<typeof aging>[]) => ({ customer_id: cu
 const payable = (i: number, payee: string | null, more: object) => ({ payee_id: payee && uuid("e1", i), payee, currency: "KZT", accrued: "900000", paid: "100000", rest: "800000", open_expenses: 2, no_due_date: 0, nearest_due: "2026-12-30", overdue_amount: "0", overdue_days: null, ...more });
 
 window.fixture = {
-  tables: { sales, counterparties: [...customers, ...factories], warehouses, inventory_fifo_status: balances, product_suppliers: [{ supplier_id: factories[0].id, product_id: "p", status: "active" }] },
+  tables: { sales, counterparties: [...customers, ...factories], warehouses, inventory_fifo_status: balances, shipment_items: shipmentItems, product_suppliers: [{ supplier_id: factories[0].id, product_id: "p", status: "active" }] },
   functions: {
     customer_receivables: [debt(0, [aging("KZT", 900000, 250000), aging("EUR", 1200, 0)]), debt(1, [aging("KZT", 400000, 0)]), debt(2, [aging("KZT", -50000, 0)])],
     payables_summary: [payable(1, "Пример-Транс", { overdue_days: 9, overdue_amount: "300000" }), payable(2, "Пример-Брокер", { no_due_date: 1 }), payable(3, null, {})],

@@ -103,6 +103,8 @@ try {
     await page.locator('.list-search').scrollIntoViewIfNeeded(); await shot('stock-expired');
     await page.getByText('Принять, списать или заблокировать партию').click();
     assert.equal(await page.getByRole('button', { name: 'Принять партию' }).isVisible(), true);
+    // Goods of a truck are received in the shipment: only the line without a truck can be registered by hand.
+    assert.deepEqual(await page.locator('select[name=shipment_item_id] option:not([disabled])').allInnerTexts(), ['IMP-2026-0001 · EX-901 · Печенье']);
     await fits('operations'); await shot('stock-operations');
     // An operation that failed leaves its form open.
     await open('/inventory?error=Количество');
