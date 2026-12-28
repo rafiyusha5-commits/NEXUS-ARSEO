@@ -48,6 +48,7 @@ function crc32(bytes: Uint8Array) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+/* eslint-disable nexus/business-date -- the time of a file inside the archive is the time of the machine */
 function dosDateTime(date = new Date()) {
   const year = Math.max(1980, date.getFullYear());
   return {
@@ -55,6 +56,7 @@ function dosDateTime(date = new Date()) {
     date: ((year - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate(),
   };
 }
+/* eslint-enable nexus/business-date */
 
 function u16(value: number) { const b = Buffer.allocUnsafe(2); b.writeUInt16LE(value & 0xffff); return b; }
 function u32(value: number) { const b = Buffer.allocUnsafe(4); b.writeUInt32LE(value >>> 0); return b; }

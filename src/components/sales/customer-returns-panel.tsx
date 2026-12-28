@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const units: Record<string, string> = { piece: "шт.", box: "кор.", layer: "слой", pallet: "пал.", truck: "фура" };
 const number = (value: unknown) => Number(value ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 3 });
-const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 const one = <T,>(value: T | T[] | null | undefined) => Array.isArray(value) ? value[0] : value ?? undefined;
 
 type ReturnOption = { sale_item_id: string; batch_id: string; batch_number: string; expiry_date: string; internal_sku: string; product_name: string; uom: string; shipped: number; returned: number; available: number };

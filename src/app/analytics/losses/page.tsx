@@ -10,7 +10,7 @@ import {
 } from "@/lib/analytics/losses";
 import { classifyLossReason } from "./actions";
 
-const day = (value: string) => new Intl.DateTimeFormat("ru-RU").format(new Date(`${value}T00:00:00`));
+const day = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(`${value}T00:00:00`));
 type Params = { view?: string; group?: string; risk?: string; from?: string; to?: string; error?: string; success?: string };
 
 // Losses of goods (write-offs, shortages, returned goods written off) and stock at risk by shelf life, in tenge.

@@ -63,7 +63,7 @@ export default async function ShipmentsPage({searchParams}:{searchParams:Promise
         <div><strong>{shipment.shipment_number}</strong><small>{shipment.project_code||"Без кода проекта"}{shipment.previous_number?` · раньше ${shipment.previous_number}`:""}</small></div>
         <div><strong>{supplier?.short_name||supplier?.legal_name||"Внутренняя перевозка"}</strong><small>{localizedName(route?.name)} → {localizedName(warehouse?.name)}</small></div>
         <div><span className={`status shipment-${shipment.status}`}>{statusLabels[shipment.status]??shipment.status}</span><small>{responsible?.full_name||"—"}</small></div>
-        <div className="shipment-date"><strong>{shipment.planned_arrival_date?new Intl.DateTimeFormat("ru-RU").format(new Date(shipment.planned_arrival_date)):"Дата не задана"}</strong><small>плановое прибытие</small></div>
+        <div className="shipment-date"><strong>{shipment.planned_arrival_date?new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(shipment.planned_arrival_date)):"Дата не задана"}</strong><small>плановое прибытие</small></div>
       </Link>;})}{!shipments?.length&&!error&&<div className="empty-state">Поставок пока нет. Создайте первую поставку RVI выше.</div>}</div>
     </section>
   </section></main>;

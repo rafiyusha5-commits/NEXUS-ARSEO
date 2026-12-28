@@ -3,7 +3,7 @@ import { acceptLogistProposalAction, rejectLogistProposalAction } from "@/app/lo
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { ACCEPT_EFFECT, KIND_LABEL, type LogistProposal } from "@/lib/logist/proposals";
 
-const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
 // Pending proposals with «Принять» and «Отклонить». Who may decide is checked by the database for every kind.
 export function LogistProposalList({ proposals, back, showShipment = false }: { proposals: LogistProposal[]; back: string; showShipment?: boolean }) {

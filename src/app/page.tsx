@@ -17,7 +17,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
   const { view } = await searchParams;
   const { profile, roles, supabase, permissions: can } = await requirePageUser(["shipments.view","tasks.view","calendar.view","dashboard.executive.view"] as const);
   if (can["dashboard.executive.view"] && view !== "overview") redirect("/dashboard");
-  const now=new Date();const from=new Date(now);from.setDate(from.getDate()-7);const to=new Date(now);to.setDate(to.getDate()+31);
+  const now=new Date();const from=new Date(now.getTime()-7*86400000);const to=new Date(now.getTime()+31*86400000);
   const empty=Promise.resolve({data:[],error:null,count:0});
   const [shipmentResult,taskResult,overdueTaskResult,eventResult]=await Promise.all([
     can["shipments.view"]?supabase.from("shipments").select("id,shipment_number,project_code,status,planned_arrival_date,supplier:counterparties!shipments_supplier_id_fkey(short_name,legal_name),route:routes(name)",{count:"exact"}).not("status","in",'(closed,cancelled)').order("updated_at",{ascending:false}).limit(8):empty,

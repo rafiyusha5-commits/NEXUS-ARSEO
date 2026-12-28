@@ -56,13 +56,13 @@ export function parseCashParams(raw: Record<string, string | string[] | undefine
 }
 
 export function cashDay(value: string | null | undefined) {
-  return value ? new Intl.DateTimeFormat("ru-RU").format(new Date(`${value}T00:00:00`)) : "—";
+  return value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(`${value}T00:00:00`)) : "—";
 }
 
 export function periodLabel(period: Pick<CashPeriod, "start" | "end">, step: CashStep) {
   if (step === "day") {
     const date = new Date(`${period.start}T00:00:00`);
-    return `${new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit" }).format(date)}, ${new Intl.DateTimeFormat("ru-RU", { weekday: "short" }).format(date)}`;
+    return `${new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit" }).format(date)}, ${new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", weekday: "short" }).format(date)}`;
   }
   return `${cashDay(period.start)} — ${cashDay(period.end)}`;
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { SupplierOrderTable, type PlanForm } from "@/components/replenishment/supplier-order-table";
+import { businessToday } from "@/lib/dates/business-day";
 import { day, windowText } from "@/lib/replenishment/stock-cover";
 import type { OrderLine, OrderSettings, SupplierOrderReport } from "@/lib/replenishment/supplier-order";
 
@@ -17,7 +18,7 @@ export function SupplierOrderView({ report, settings, lines, settingsForm, histo
         дальше на склады — {settings.distributionDays} дн. Заказ на {settings.coverDays} дн. продаж; страховой запас — коэффициент {settings.serviceZ.toLocaleString("ru-RU")}
         {settings.minShelfPct > 0 ? `; партии с ОСГ ниже ${settings.minShelfPct.toLocaleString("ru-RU")} % не считаются` : ""}.</p>
       <p className={report.settings ? "form-help" : "setup-notice"}>{report.settings
-        ? `Настройки сохранил(а) ${report.settings_by ?? "сотрудник"}${report.settings_at ? ` ${day(report.settings_at.slice(0, 10))}` : ""}: «${report.settings_reason}».`
+        ? `Настройки сохранил(а) ${report.settings_by ?? "сотрудник"}${report.settings_at ? ` ${day(businessToday(new Date(report.settings_at)))}` : ""}: «${report.settings_reason}».`
         : "Настройки поставщика ещё не сохранены: ниже — предложения как в Автозаказе. Проверьте сроки и сохраните, тогда появятся рекомендации."}</p>
       <p className={report.confirmed ? "form-help" : "setup-notice"}>{windowText(report)}.{" "}
         {report.confirmed ? `Продажи в Nexus полные с ${day(report.complete_from)}.` : "Не указано, с какой даты в Nexus все продажи: без этого рекомендаций нет, иначе заказ будет занижен."}</p>

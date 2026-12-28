@@ -2,6 +2,7 @@ import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
 import { AppSidebar } from "@/components/app-sidebar";
 import { requireAccessManager } from "@/lib/auth/access";
+import { selectAll } from "@/lib/supabase/select-all";
 import { setRoleEnabled, setRolePermission } from "./actions";
 
 type RoleRow = { id: string; code: string; name: string; description: string | null; is_enabled: boolean };
@@ -18,7 +19,7 @@ export default async function RolesPage({
   const [{ data: roles }, { data: permissions }, { data: grants }] = await Promise.all([
     supabase.from("app_roles").select("id, code, name, description, is_enabled").order("name"),
     supabase.from("permissions").select("id, code, name, module").order("module").order("code"),
-    supabase.from("role_permissions").select("role_id, permission_id, granted"),
+    selectAll((from, to) => supabase.from("role_permissions").select("role_id, permission_id, granted").order("role_id").order("permission_id").range(from, to)),
   ]);
   const grantKeys = new Set(
     ((grants ?? []) as GrantRow[])

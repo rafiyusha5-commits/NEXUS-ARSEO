@@ -7,7 +7,7 @@ import { requirePageUser } from "@/lib/auth/access";
 import { KIND_LABEL, STATUS_LABEL, groupByShipment, parseProposals } from "@/lib/logist/proposals";
 import { runLogistAction } from "./actions";
 
-const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
 // Agent «Логист»: logistics actions prepared from the state of active shipments. Nothing happens until an
 // employee accepts a proposal; accepting runs the same function as the employee's own button, with their rights.

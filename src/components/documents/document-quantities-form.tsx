@@ -57,6 +57,6 @@ export function DocumentQuantitiesForm({ shipmentId, extractionId, sourceKind, t
       <label className="check-label"><input type="checkbox" name="checked" required/> Я сверил количества с оригиналом документа</label>
       <PendingSubmitButton className="primary compact" pendingText="Записываем…">Записать количества</PendingSubmitButton>
     </div>
-    {written.length > 0 && <p className="form-help">Ранее по этому документу записано значений: {written.length}; последнее — {new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(written[0].confirmed_at))}.</p>}
+    {written.length > 0 && <p className="form-help">Ранее по этому документу записано значений: {written.length}; последнее — {new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(written[0].confirmed_at))}.</p>}
   </form>;
 }

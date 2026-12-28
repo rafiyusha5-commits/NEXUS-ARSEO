@@ -16,10 +16,10 @@ const batchStatuses:Record<string,string>={quarantine:"карантин",blocked
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
 function localName(value:unknown){if(!value||typeof value!=="object")return "—";const row=value as Record<string,unknown>;return String(row.ru??row.en??"—");}
 function number(value:unknown){const parsed=Number(value);return Number.isFinite(parsed)?parsed.toLocaleString("ru-RU",{maximumFractionDigits:3}):"—";}
-function date(value:string|null|undefined){return value?new Intl.DateTimeFormat("ru-RU").format(new Date(value)):"—";}
+function date(value:string|null|undefined){return value?new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)):"—";}
 // A write-off line and a decreasing adjustment carry a reason (202611280100).
 function needsReason(operation:string,direction:string|null){return operation==="write_off"||(operation==="adjustment"&&direction==="decrease");}
-function dateTime(value:string|null|undefined){return value?new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(new Date(value)):"—";}
+function dateTime(value:string|null|undefined){return value?new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle:"medium",timeStyle:"short"}).format(new Date(value)):"—";}
 
 export default async function InventoryOperationPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{tab?:string;panel?:string;error?:string;success?:string}>}){
  const{id}=await params;const notices=await searchParams;const{profile,roles,supabase}=await requirePageUser();
