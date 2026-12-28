@@ -1,0 +1,647 @@
+{
+  "scripts/test-assistant-dock-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 4
+    }
+  },
+  "scripts/test-assistant-read-aloud-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 5
+    }
+  },
+  "scripts/test-assistant-voice-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 11
+    }
+  },
+  "scripts/test-bank-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 3
+    }
+  },
+  "scripts/test-document-list-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 3
+    }
+  },
+  "scripts/test-folds-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 1
+    }
+  },
+  "scripts/test-mobile-operations-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 1
+    }
+  },
+  "scripts/test-partial-shipment-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 1
+    }
+  },
+  "scripts/test-purchase-plans-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 1
+    }
+  },
+  "scripts/test-shipment-side-panel-ui.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 2
+    }
+  },
+  "src/app/admin/client-access/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/admin/users/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/app/analytics/losses/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/calendar/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/commercial-programs/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 5
+    },
+    "nexus/whole-list": {
+      "count": 3
+    }
+  },
+  "src/app/counterparties/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/app/counterparties/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/documents/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/app/finance/cash/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/app/finance/expenses/[id]/allocation/form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/finance/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/finance/payables/[payee]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 6
+    }
+  },
+  "src/app/finance/receivables/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/app/forecasts/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/forgot-password/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/integrations/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/app/inventory/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/inventory/counts/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 7
+    }
+  },
+  "src/app/inventory/counts/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/app/inventory/movements/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/app/inventory/movements/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/inventory/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/listing-cards/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/app/listing-cards/page.tsx": {
+    "nexus/public-error": {
+      "count": 1
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/login/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/notifications/page.tsx": {
+    "nexus/checked-write": {
+      "count": 1
+    }
+  },
+  "src/app/portal/documents/[id]/download/route.ts": {
+    "nexus/checked-write": {
+      "count": 1
+    }
+  },
+  "src/app/portal/documents/[id]/page.tsx": {
+    "nexus/checked-write": {
+      "count": 1
+    }
+  },
+  "src/app/portal/documents/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/portal/profile/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/products/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/app/products/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/purchase-plans/page.tsx": {
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/routes/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/sales/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 5
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/sales/page.tsx": {
+    "nexus/checked-write": {
+      "count": 1
+    },
+    "nexus/form-keeps-input": {
+      "count": 1
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/sales/prices/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/app/shipments/[id]/receiving/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/shipments/[id]/reconcile/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/shipments/[id]/shipment-view.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 9
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/shipments/[id]/split/[documentId]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/shipments/[id]/workbook/page.tsx": {
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/shipments/[id]/workbook/phase2.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/shipments/from-drive/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/app/shipments/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/shipments/source-document-actions.ts": {
+    "nexus/checked-write": {
+      "count": 1
+    }
+  },
+  "src/app/stickers/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 7
+    },
+    "nexus/whole-list": {
+      "count": 5
+    }
+  },
+  "src/app/suppliers/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/tasks/page.tsx": {
+    "nexus/checked-write": {
+      "count": 1
+    },
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/app/templates/[id]/generate/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/templates/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/app/templates/page.tsx": {
+    "nexus/public-error": {
+      "count": 1
+    }
+  },
+  "src/app/trade-spend/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 9
+    }
+  },
+  "src/app/trade-spend/trade-acts-panel.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/update-password/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/warehouses/[id]/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/app/warehouses/page.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/components/documents/customs-match-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/documents/customs-review-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/documents/customs-revision-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/documents/document-quantities-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/documents/document-requisites.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/components/documents/export-package-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/documents/shipment-drive-folder-view.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/components/documents/source-transport-context.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/components/finance/cost-card.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/finance/expense-card.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/components/finance/rate-forms.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/finance/shipment-expenses-panel.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/components/inventory/batch-cost-recalculation.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/inventory/expiry-regrade-panel.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 2
+    }
+  },
+  "src/components/listing-card-create-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/listing-card-edit-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/logist/logist-proposal-list.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/mobile-count.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/components/mobile-move.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/mobile-pick.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/mobile-receive-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/period-filter.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/related/sale-document-upload.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/replenishment-workspace.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 4
+    }
+  },
+  "src/components/replenishment/history-start-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/replenishment/supplier-order-settings-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/replenishment/supplier-order-table.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/admin-order-date-correction.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/batch-margins.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/customer-price-conditions.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/components/sales/customer-returns-panel.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/components/sales/draft-to-historical-sale.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/historical-actual-receipt.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/historical-sale-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/order-line-price-actions.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/price-card.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/sale-credit-panel.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/sales/sale-documents-tab.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/scan-result.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/shipments/expected-batches-view.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 3
+    }
+  },
+  "src/components/shipments/pallet-weight-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/shipments/shipment-actual-dates-panel.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/shipments/shipment-transports-panel.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/components/template-create-form.tsx": {
+    "nexus/form-keeps-input": {
+      "count": 1
+    }
+  },
+  "src/lib/document-extraction/shipment-service.ts": {
+    "nexus/public-error": {
+      "count": 1
+    },
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/lib/documents/shipment-list.ts": {
+    "nexus/whole-list": {
+      "count": 3
+    }
+  },
+  "src/lib/documents/supabase-gateway.ts": {
+    "nexus/checked-write": {
+      "count": 1
+    },
+    "nexus/public-error": {
+      "count": 3
+    }
+  },
+  "src/lib/monitoring/client.ts": {
+    "nexus/checked-write": {
+      "count": 1
+    }
+  },
+  "src/lib/shipment-report.ts": {
+    "nexus/whole-list": {
+      "count": 1
+    }
+  },
+  "src/lib/templates/generation-service.ts": {
+    "nexus/public-error": {
+      "count": 1
+    }
+  },
+  "src/lib/templates/supabase-gateway.ts": {
+    "nexus/checked-write": {
+      "count": 1
+    },
+    "nexus/public-error": {
+      "count": 2
+    }
+  },
+  "tests/pilot/freight-forms.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 1
+    }
+  },
+  "tests/pilot/monitoring-forms.mjs": {
+    "nexus/no-fixed-wait": {
+      "count": 1
+    }
+  }
+}
