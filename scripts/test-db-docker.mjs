@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { readdirSync } from 'node:fs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const name = `nexus-fulfillment-${randomUUID()}`;
-function docker(args) {
-  const r = spawnSync('docker', args, { encoding: 'utf8', timeout: 240000, maxBuffer: 32 * 1024 * 1024 });
+function docker(args, timeout = 240000) {
+  const r = spawnSync('docker', args, { encoding: 'utf8', timeout, maxBuffer: 32 * 1024 * 1024 });
   if (r.error || r.status !== 0) throw new Error(`${r.error?.message ?? ''}\n${r.stdout?.slice(-5000)}\n${r.stderr?.slice(-5000)}`);
   return r.stdout;
 }
@@ -29,7 +29,8 @@ try {
   docker(['cp', resolve(root, 'docs/reference-import.example.json'), `${name}:/pilot/docs/reference-import.example.json`]);
   docker(['exec', name, 'sed', '-i', 's/\r$//', '/pilot/scripts/test-db.sh']);
   console.log(`PostgreSQL ${version}, network=none`);
-  console.log(docker(['exec', name, 'bash', '/pilot/scripts/test-db.sh']));
+  // The whole suite, with the same limit as in test-shipment-pilot.mjs.
+  console.log(docker(['exec', '-e', 'NEXUS_TEST_GUARDS=off', name, 'bash', '/pilot/scripts/test-db.sh'], 600000));
 } finally {
   if (created) docker(['rm', '--force', name]);
 }

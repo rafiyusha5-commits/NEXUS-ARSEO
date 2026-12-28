@@ -411,7 +411,13 @@ fi
 
 # Every test also carries supabase/tests/guards/disclosure.sql: it runs just before the test's final rollback, on the data
 # the test created, and calls the public functions the test mentions.
+# The disclosure guard and the random walk make the run half as long again, and they give the same answer wherever they run:
+# the Docker runners, which repeat this suite twice, set NEXUS_TEST_GUARDS=off. The job `database` runs them.
 guarded() {
+  if [[ "${NEXUS_TEST_GUARDS:-on}" == "off" ]]; then
+    sed "s|^\\\\ir *|\\\\i $ROOT/supabase/tests/|" "$1"
+    return
+  fi
   local functions
   functions="$({ grep -ohE 'public\.[a-z_0-9]+ ?\(' "$1" || true; } | sed -E 's/^public\.//; s/ ?\($//' | sort -u | paste -sd, -)"
   awk -v dir="$ROOT/supabase/tests/" -v functions="$functions" -v name="$(basename "$1" .test.sql)" '
@@ -421,6 +427,9 @@ guarded() {
       print line[i] } }' "$1"
 }
 for test_file in "$ROOT"/supabase/tests/*.test.sql; do
+  if [[ "${NEXUS_TEST_GUARDS:-on}" == "off" && "$test_file" == */operations_walk.test.sql ]]; then
+    continue
+  fi
   echo "test: $(basename "$test_file")"
   guarded "$test_file" > "$WORKDIR/$(basename "$test_file")"
   "${PSQL[@]}" -v repo_root="$ROOT" -o /dev/null -f "$WORKDIR/$(basename "$test_file")"

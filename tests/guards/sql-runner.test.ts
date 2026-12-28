@@ -25,6 +25,11 @@ describe("files of the SQL tests", () => {
     for (const [, name] of runner.matchAll(/"\$ROOT\/([^"$*]+\.[a-z]+)"/g)) if (!existsSync(join(root, name)) || !inDocker(name)) wrong.push(`scripts/test-db.sh: ${name}`);
     assert.deepEqual(wrong, []);
   });
+  it("run with all their guards in the job of the database", () => {
+    const job = /^  database:$([\s\S]*?)^  [a-z-]+:$/m.exec(read(".github/workflows/checks.yml"))![1];
+    assert.match(job, /run: pnpm run test:db/);
+    assert.doesNotMatch(job, /NEXUS_TEST_GUARDS/);
+  });
   it("roll their data back, so that the guards see it and the next test does not", () => {
     const keeps = list("supabase/tests", /\.test\.sql$/).filter(path => !/^rollback *;/m.test(read(path)));
     assert.deepEqual(keeps.map(path => path.split("/").pop()), KEEPS, "закончите тест rollback; — перед ним работает проверка утечек (guards/disclosure.sql)");
