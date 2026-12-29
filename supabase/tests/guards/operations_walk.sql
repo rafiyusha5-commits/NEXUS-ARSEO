@@ -98,6 +98,7 @@ insert into walk_ops(weight,sql) values
  (5,$q$select public.change_shipment_transport_status(pg_temp.one('truck','exists(select 1 from public.shipment_items i where i.shipment_transport_id=x.id)'),pg_temp.any_of('in_transit','arrived','arrived','arrived'))$q$),
  (1,$q$select public.change_shipment_transport_status(pg_temp.one('truck'),'cancelled')$q$),
  (8,$q$select public.receive_shipment_transport(t,null,pg_temp.receipt(t),'Walker') from (select pg_temp.one('truck','x.status=''arrived'' and exists(select 1 from public.shipment_items i where i.shipment_transport_id=x.id)') t offset 0) x$q$),
+ (3,$q$select public.receive_inventory_batch(i.id,'0a200000-0000-4000-8000-000000000001',null,'H-'||pg_temp.any_of('1','2'),null,current_date+300,case when random()<0.7 then i.ordered_quantity else 1 end,null) from public.shipment_items i where i.id=(select pg_temp.one('item','x.shipment_transport_id is null or random()<0.3'))$q$),
  (4,$q$select public.create_customer_order('0a100000-0000-4000-8000-000000000002',null,pg_temp.one('warehouse','x.code=''WLK1'''),current_date+pg_temp.any_of('0','5')::int,null,null)$q$),
  (7,$q$select public.add_customer_order_item(pg_temp.one('order','x.status=''draft'''),pg_temp.one('product'),pg_temp.any_of('1','2','5','14')::numeric,pg_temp.any_of('piece','box'),500,50,'Случайная проверка')$q$),
  (14,$q$select public.reserve_customer_order_item_fefo(pg_temp.one('line','s.status in (''draft'',''reserved'') and not exists(select 1 from public.inventory_reservations r where r.sale_item_id=x.id and r.status=''active'')'))$q$),

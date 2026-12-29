@@ -17,10 +17,15 @@ create or replace function guards.broken_rules() returns text[] language sql sta
     union all
     select 'принятое по строке поставки не равно приходам: '||i.id from public.shipment_items i
       where coalesce(i.received_quantity,0) is distinct from coalesce((select sum(m.quantity) from public.inventory_movements m
-        where m.shipment_item_id=i.id and m.movement_type='receipt' and not coalesce(m.is_reversal,false) and m.uom=i.uom),0)
+        where m.shipment_item_id=i.id and m.movement_type='receipt' and m.shipment_transport_id is not null and not coalesce(m.is_reversal,false) and m.uom=i.uom),0)
+    union all
+    -- with its truck or by hand («Зарегистрировать партию»), never both: the goods came once
+    select 'товар строки поставки принят и с машиной, и вручную: '||i.id from public.shipment_items i
+      where exists(select 1 from public.inventory_movements m where m.shipment_item_id=i.id and m.movement_type='receipt' and not coalesce(m.is_reversal,false) and m.shipment_transport_id is not null)
+        and exists(select 1 from public.inventory_movements m where m.shipment_item_id=i.id and m.movement_type='receipt' and not coalesce(m.is_reversal,false) and m.shipment_transport_id is null)
     union all
     select 'принятая строка числится на другой машине, чем её приход: '||i.id from public.inventory_movements m join public.shipment_items i on i.id=m.shipment_item_id
-      where m.movement_type='receipt' and i.shipment_transport_id is distinct from m.shipment_transport_id
+      where m.movement_type='receipt' and m.shipment_transport_id is not null and i.shipment_transport_id is distinct from m.shipment_transport_id
     union all
     select 'весь груз машины принят, а её статус '||t.status||': '||t.id from public.shipment_transports t
       where t.status not in ('unloaded','cancelled') and exists(select 1 from public.shipment_items i where i.shipment_transport_id=t.id)
