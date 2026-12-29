@@ -9,7 +9,7 @@ import { dismissTradeAct, postTradeAct, readTradeActs } from "./actions";
 type Customer = { id: string; short_name: string | null; legal_name: string };
 type Program = { id: string; name: string; version: number; starts_on: string; ends_on: string };
 
-const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(`${value}T00:00:00`)) : "—";
+const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(`${value}T00:00:00`)) : "—";
 
 export function TradeActsPanel({ acts, customers, programs, canManage, hidden }: {
   acts: TradeAct[]; customers: Customer[]; programs: Program[]; canManage: boolean; hidden: ReactNode;

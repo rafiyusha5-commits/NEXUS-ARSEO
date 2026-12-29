@@ -6,7 +6,7 @@ import { requirePageUser } from "@/lib/auth/access";
 import { money, payableTotals, payeeHref, type PayableRow } from "@/lib/finance/payables";
 import { searchText } from "@/lib/ui/list-search";
 
-const day = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "—";
+const day = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "—";
 
 // Whom we owe: actual expenses from "confirmed" on, by payee and currency (never added across currencies).
 export default async function PayablesPage({ searchParams }: { searchParams: Promise<{ error?: string; success?: string; open?: string }> }) {

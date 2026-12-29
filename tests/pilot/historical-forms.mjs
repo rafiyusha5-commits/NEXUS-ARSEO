@@ -424,7 +424,7 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     // The bank (docs/bank-screen.md): two synthetic payments; a decision opens the next one, a mark is taken back.
     assert.equal(q(`with i as (insert into public.bank_statement_imports(file_name,file_sha256,currency_id,imported_by) values('synthetic.txt',repeat('b',64),'${refs.eur}','${refs.user}') returning id),
       l as (insert into public.bank_statement_lines(import_id,line_key,doc_number,doc_date,amount,currency_id,payer_name,purpose)
-        select i.id,'browser-bank-'||n,n::text,current_date-n,100+n,'${refs.eur}','Synthetic payer '||n,'Synthetic payment '||n from i,generate_series(1,2) n returning 1) select to_jsonb(count(*)) from l;`),2);
+        select i.id,'browser-bank-'||n,n::text,private.business_today()-n,100+n,'${refs.eur}','Synthetic payer '||n,'Synthetic payment '||n from i,generate_series(1,2) n returning 1) select to_jsonb(count(*)) from l;`),2);
     const payment=page.locator('.bank-card'),bankLines=()=>q(`select jsonb_object_agg(doc_number,status) from public.bank_statement_lines where line_key like 'browser-bank-%';`);
     const buyer=q(`select to_jsonb(coalesce(nullif(short_name,''),legal_name)) from public.counterparties where id='${refs.customer}';`);
     await go('/finance/bank');await payment.getByText('Synthetic payment 1',{exact:true}).waitFor();

@@ -11,7 +11,7 @@ export type CustomerPriceConditionsData = {
   fixed: Array<Entry & { product: string; sku: string; price: string | null; currency: string }>;
 };
 
-const day = (value: string) => new Intl.DateTimeFormat("ru-RU").format(new Date(value));
+const day = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value));
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Almaty" });
 
 /** Latest entry per key on today's date: what applies now. Entries are sorted newest first by the database. */

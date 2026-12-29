@@ -25,7 +25,7 @@ export const NO_PRICE_REASONS: Record<string, string> = {
 };
 
 const number = (value: string | number | null | undefined) => value == null ? "" : Number(value).toLocaleString("ru-RU", { maximumFractionDigits: 6 });
-const day = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "";
+const day = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "";
 
 export function describePriceList(snapshot: PriceSnapshot | null | undefined) {
   if (!snapshot) return "";

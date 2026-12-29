@@ -44,7 +44,7 @@ try {
     docker(['exec', name, 'sed', '-i', 's/\r$//', '/pilot/scripts/test-db.sh']);
     // The whole SQL suite includes real lock waits across many concurrency scenarios.
     // Give this one command a bounded ten minutes; keep individual Docker calls at three.
-    console.log(docker(['exec', name, 'bash', '/pilot/scripts/test-db.sh'], undefined, 600000));
+    console.log(docker(['exec', '-e', 'NEXUS_TEST_GUARDS=off', name, 'bash', '/pilot/scripts/test-db.sh'], undefined, 600000));
     console.log(`PASS complete test:db script on PostgreSQL ${version}`);
   }
   psql("set timezone='UTC';" + readFileSync(resolve(root, 'supabase/tests/supabase_stub.sql'), 'utf8'));

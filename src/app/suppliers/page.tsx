@@ -15,7 +15,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
   const params = await searchParams;
   const [{data:suppliers,error},{data:links}] = await Promise.all([
     selectAll((from,to)=>supabase.from("counterparties").select("id,legal_name,short_name,country,tax_id,status").contains("roles",["manufacturer"]).order("legal_name").order("id").range(from,to)),
-    supabase.from("product_suppliers").select("supplier_id,product_id,status").eq("status","active"),
+    selectAll((from,to)=>supabase.from("product_suppliers").select("supplier_id,product_id,status").eq("status","active").order("supplier_id").order("product_id").range(from,to)),
   ]);
   const counts=new Map<string,number>(); for(const link of links??[]) counts.set(link.supplier_id,(counts.get(link.supplier_id)??0)+1);
   return <main className="app-shell"><AppSidebar profile={profile} roles={roles} active="suppliers"/><section className="workspace admin-workspace">

@@ -5,7 +5,7 @@ import { money, type CreditCheck } from "@/lib/finance/receivables";
 import { loadPermissions } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 
-const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 const day = (value: string) => value.slice(0, 10).split("-").reverse().join(".");
 const one = <T,>(value: T | T[] | null | undefined) => Array.isArray(value) ? value[0] : value ?? undefined;
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { businessToday } from "@/lib/dates/business-day";
 import { calculate, type Settings } from "@/lib/replenishment/calculate";
 import { cityName, type Workspace } from "@/lib/replenishment/workspace";
 import { ReplenishmentShare } from "./replenishment-share";
@@ -17,7 +18,7 @@ export function ReplenishmentWorkspace({ workspace: w, runId, requestId, actions
     {message && <p className="setup-notice" role="status">{message}</p>}
     <section className="admin-panel">
       <h2>Выберите настройки поставщика</h2>
-      <form method="get" className="replenishment-actions"><label>Сохранённые настройки<select name="profile" defaultValue={p?.id ?? ""} required><option value="">Выберите</option>{w.profiles.map(x => <option key={x.id} value={x.id}>{x.name} · {x.created_at.slice(0, 10)}</option>)}</select></label><button>Открыть</button></form>
+      <form method="get" className="replenishment-actions"><label>Сохранённые настройки<select name="profile" defaultValue={p?.id ?? ""} required><option value="">Выберите</option>{w.profiles.map(x => <option key={x.id} value={x.id}>{x.name} · {businessToday(new Date(x.created_at))}</option>)}</select></label><button>Открыть</button></form>
       <details open={!p}><summary>{p ? "Новая версия настроек и стартовый спрос" : "Настроить первый расчёт"}</summary>
         <form action={actions.createProfile} className="replenishment-form">
           {p && <input type="hidden" name="profile" value={p.id}/>}

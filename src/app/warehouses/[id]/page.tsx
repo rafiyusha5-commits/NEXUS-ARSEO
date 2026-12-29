@@ -13,8 +13,8 @@ import { pageWindow } from "@/lib/pagination";
 
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
 function localName(value:unknown){if(!value||typeof value!=="object")return "—";const row=value as Record<string,unknown>;return String(row.ru??row.en??"—");}
-function date(value:string|null|undefined){return value?new Intl.DateTimeFormat("ru-RU").format(new Date(value)):"—";}
-function dateTime(value:string){return new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(new Date(value));}
+function date(value:string|null|undefined){return value?new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)):"—";}
+function dateTime(value:string){return new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle:"medium",timeStyle:"short"}).format(new Date(value));}
 function number(value:unknown){const parsed=Number(value);return Number.isFinite(parsed)?new Intl.NumberFormat("ru-RU",{maximumFractionDigits:3}).format(parsed):"—";}
 
 const zoneNames:Record<string,string>={receiving:"Приёмка",storage:"Хранение",picking:"Комплектация",quarantine:"Карантин",stickering:"Стикеровка",shipping:"Отгрузка"};

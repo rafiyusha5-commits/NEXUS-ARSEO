@@ -104,7 +104,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   // Design step 2: the key figures stay at the top on every tab; secondary blocks fold with a summary; the notices of a
   // held, closed or cancelled shipment are above the tabs and never fold. Open blocks: the choice of this device.
   const folds=await foldState();
-  const dayText=(value:string|null|undefined)=>value?new Intl.DateTimeFormat("ru-RU").format(new Date(value)):"—";
+  const dayText=(value:string|null|undefined)=>value?new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)):"—";
   const completedStages=runs?.filter(run=>run.status==="completed").length??0;const blockedStages=runs?.filter(run=>run.status==="blocked").length??0;
   const receivedItems=visibleItems.filter(item=>item.received_quantity!=null).length;
   const onRoad=(transports??[]).filter(transport=>["in_transit","at_customs"].includes(transport.status)).length;
@@ -235,8 +235,8 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
     </>
     <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Хронология</p><h2>История поставки</h2></div><span className="page-count">{stageHistory?.length??0}</span></div>
       <div className="operation-history-list">
-        <article className="operation-history-row"><time>{new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(new Date(shipment.created_at))}</time><div><strong>Поставка создана</strong><small>{shipment.shipment_number}</small></div></article>
-        {stageHistory?.map(event=>{const run=one(event.run);const historyStage=one(run?.stage);const historyTransport=one(run?.transport);const changedBy=one(event.user);return <article className="operation-history-row" key={event.id}><time>{new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(new Date(event.created_at))}</time><div><strong>{name(historyStage?.name)}: {stageStatus[event.from_status]??event.from_status} → {stageStatus[event.to_status]??event.to_status}</strong><small>{historyTransport?`Автомобиль №${historyTransport.sequence_no} · `:""}{event.performed_by_name||changedBy?.full_name||"Сотрудник"}{event.reason?` · ${event.reason}`:""}</small></div></article>})}
+        <article className="operation-history-row"><time>{new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle:"medium",timeStyle:"short"}).format(new Date(shipment.created_at))}</time><div><strong>Поставка создана</strong><small>{shipment.shipment_number}</small></div></article>
+        {stageHistory?.map(event=>{const run=one(event.run);const historyStage=one(run?.stage);const historyTransport=one(run?.transport);const changedBy=one(event.user);return <article className="operation-history-row" key={event.id}><time>{new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle:"medium",timeStyle:"short"}).format(new Date(event.created_at))}</time><div><strong>{name(historyStage?.name)}: {stageStatus[event.from_status]??event.from_status} → {stageStatus[event.to_status]??event.to_status}</strong><small>{historyTransport?`Автомобиль №${historyTransport.sequence_no} · `:""}{event.performed_by_name||changedBy?.full_name||"Сотрудник"}{event.reason?` · ${event.reason}`:""}</small></div></article>})}
         {!stageHistory?.length&&<div className="empty-state">Изменений этапов пока не было.</div>}
       </div>
     </section>

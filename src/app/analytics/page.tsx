@@ -7,7 +7,7 @@ import { parseOperationalSummary } from "@/lib/analytics/summary";
 const shipmentLabels: Record<string,string>={planning:"Планирование",in_production:"Производство",preparing_transport:"Подготовка транспорта",in_transit:"В пути",customs:"Таможня",receiving:"Приёмка",sales:"Продажи",closed:"Закрыта",on_hold:"Приостановлена",cancelled:"Отменена"};
 const saleLabels:Record<string,string>={draft:"Черновик",reserved:"Зарезервирован",confirmed:"Подтверждён",shipped:"Отгружен",cancelled:"Отменён"};
 const number=(value:number)=>new Intl.NumberFormat("ru-RU").format(value);
-const date=(value:string|null|undefined)=>value?new Intl.DateTimeFormat("ru-RU").format(new Date(`${value}T00:00:00`)):"—";
+const date=(value:string|null|undefined)=>value?new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(`${value}T00:00:00`)):"—";
 function productName(value:unknown){if(!value||typeof value!=="object")return"Товар";const name=value as Record<string,unknown>;return String(name.ru??name.en??name.kz??"Товар");}
 
 export default async function AnalyticsPage(){

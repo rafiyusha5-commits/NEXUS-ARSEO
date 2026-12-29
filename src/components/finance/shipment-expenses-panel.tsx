@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/access";
+import { businessToday } from "@/lib/dates/business-day";
 import { loadPermissions } from "@/lib/permissions";
 import { EXPENSE_STATUS_LABELS } from "@/lib/finance/expenses";
 import { expenseDocumentLabel, expenseProposals, type ExpenseDocument } from "@/lib/finance/expense-documents";
@@ -63,7 +64,7 @@ export async function ShipmentExpensesPanel({ shipmentId }: { shipmentId: string
   const payees = (counterparties ?? []) as { id: string; short_name: string | null; legal_name: string }[];
   const currencyOptions = (currencies ?? []) as { id: string; code: string }[];
   const defaultCurrency = (shipment?.currency_id as string | null) ?? "";
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessToday();
   const typeSelect = (value: string, form?: string) => <select name="expense_type" defaultValue={value} form={form} aria-label="Вид расхода">{types.map(([code, label]) => <option value={code} key={code}>{label}</option>)}</select>;
   const payeeSelect = (value: string | null, form?: string) => <select name="payee_counterparty_id" defaultValue={value ?? ""} form={form} aria-label="Получатель">
     <option value="">Получатель не указан</option>{payees.map(payee => <option value={payee.id} key={payee.id}>{payee.short_name || payee.legal_name}</option>)}</select>;
