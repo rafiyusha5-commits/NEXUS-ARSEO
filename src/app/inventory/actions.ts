@@ -24,7 +24,7 @@ export async function receiveBatch(data:FormData){
     p_quantity:quantity,
     p_notes:text(data,"notes")||null,
   });
-  if(error)redirect(`/inventory?error=${encodeURIComponent(publicErrorMessage(error,"Не удалось выдать товар."))}`);
+  if(error)redirect(`/inventory?error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось зарегистрировать партию."))}`);
   revalidatePath("/inventory");revalidatePath("/warehouses");
   redirect(`/inventory?success=${encodeURIComponent("Партия принята и добавлена в остатки")}`);
 }

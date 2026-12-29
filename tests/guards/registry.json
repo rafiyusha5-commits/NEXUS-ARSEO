@@ -200,5 +200,7 @@
   {"commit": "aa0c9a9", "date": "2026-12-22", "kind": "flaky", "level": "new", "by": ["eslint nexus/no-fixed-wait"]},
   {"commit": "30c9fb0", "date": "2026-12-23", "kind": "forms", "level": "new", "by": ["eslint nexus/form-keeps-input"]},
   {"commit": "7ef63f4", "date": "2026-12-23", "kind": "forms", "level": "new", "by": ["eslint nexus/form-keeps-input"]},
-  {"commit": "9fa1f45", "date": "2026-12-23", "kind": "dategallery", "level": "new", "by": ["tests/guards/screens.test.ts"]}
+  {"commit": "9fa1f45", "date": "2026-12-23", "kind": "dategallery", "level": "new", "by": ["tests/guards/screens.test.ts"]},
+  {"commit": "d263706", "date": "2026-12-28", "kind": "business", "level": "new", "by": ["supabase/tests/operations_walk.test.sql"]},
+  {"commit": "d1adde4", "date": "2026-12-28", "kind": "dates", "level": "own", "by": ["tests/pilot/business-day.test.ts"]}
 ]

@@ -9,6 +9,7 @@ import {resolve, join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {runHistoricalForms} from '../tests/pilot/historical-forms.mjs';
+import {waitForWholeBusinessDay} from '../tests/pilot/business-day.mjs';
 import {makeExternalFixtures} from '../tests/pilot/external-fixtures.mjs';
 import {runRecoveryDrill, assertLocalDocker} from '../tests/recovery/drill.mjs';
 import {startFaultHttp} from '../tests/pilot/fault-http.mjs';
@@ -139,6 +140,8 @@ try{
   await startApp();
   const req=createRequire(join(root,'package.json'));
   const {chromium}=req(process.env.NEXUS_TEST_PLAYWRIGHT||'playwright');
+  // The scenarios below take about six minutes.
+  await waitForWholeBusinessDay(8);
   const evidence=await runHistoricalForms({chromium,base:'http://127.0.0.1:3100',email,password,restrictedEmail,refs,sql,output,fixtures});
   const requests=readFileSync(join(output,'external-requests.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
   assert.ok(requests.some(r=>r.kind==='drive'&&r.media),'Drive bytes must really pass through the application');

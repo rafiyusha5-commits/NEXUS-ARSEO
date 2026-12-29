@@ -14,6 +14,33 @@
 
 `receive_inventory_batch` проверяет право `inventory.receive`, позицию поставки, склад назначения, зону, даты и количество. В одной транзакции функция создаёт или находит партию, увеличивает остаток и записывает движение `receipt`.
 
+Форма «Зарегистрировать партию» — для товара, который пришёл без автомобиля в Nexus. Один и тот же товар нельзя оприходовать дважды (миграция `202612280100_batch_registered_once.sql`):
+
+- позицию, принятую с автомобилем, вручную не зарегистрировать;
+- позицию в автомобиле, который ещё не принят, принимают в поставке: «Прибыл» → «Принять товар». Исключение — отменённый автомобиль;
+- позицию без автомобиля можно разложить на несколько партий, но после регистрации всего количества следующая попытка отклоняется. Излишек оформляют инвентаризацией;
+- зарегистрированную вручную позицию нельзя перенести в автомобиль, удалить или изменить её количество, а автомобиль с такой позицией не принимается.
+
+Записи, сделанные до миграции, она не меняет. Возможные двойные приходы показывает запрос (только чтение):
+
+```sql
+select s.shipment_number, p.internal_sku, coalesce(i.shipped_quantity, i.confirmed_quantity, i.ordered_quantity) as in_shipment,
+       coalesce(sum(m.quantity) filter (where m.shipment_transport_id is not null), 0) as with_truck,
+       sum(m.quantity) filter (where m.shipment_transport_id is null) as by_hand
+  from public.inventory_movements m
+  join public.shipment_items i on i.id = m.shipment_item_id
+  join public.shipments s on s.id = i.shipment_id
+  join public.products p on p.id = i.product_id
+ where m.movement_type = 'receipt' and not m.is_reversal
+ group by s.shipment_number, p.internal_sku, i.id
+having count(*) filter (where m.shipment_transport_id is null) > 0
+   and (count(*) filter (where m.shipment_transport_id is not null) > 0
+        or sum(m.quantity) > coalesce(i.shipped_quantity, i.confirmed_quantity, i.ordered_quantity))
+ order by 1, 2;
+```
+
+Найденное сверяют с полкой и исправляют инвентаризацией: излишек мог быть и настоящим.
+
 ## Расход
 
 `issue_inventory_fifo` проверяет право `inventory.move`, блокирует выбранные строки остатков и списывает непросроченные доступные партии по возрастанию срока годности. Если общего количества недостаточно, транзакция полностью отменяется.
