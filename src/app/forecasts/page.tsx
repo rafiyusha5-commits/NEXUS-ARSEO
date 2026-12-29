@@ -11,7 +11,7 @@ const scenarioLabel:Record<string,string>={base:"Базовый",optimistic:"О�
 const granularityLabel:Record<string,string>={week:"По неделям",month:"По месяцам"};
 function localized(value:unknown){if(!value||typeof value!=="object")return "—";const item=value as Record<string,unknown>;return String(item.ru??item.en??item.kz??"—");}
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
-function formatDate(value:string){return new Intl.DateTimeFormat("ru-RU").format(new Date(`${value}T00:00:00`));}
+function formatDate(value:string){return new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(`${value}T00:00:00`));}
 type Forecast={id:string;name:string;scenario:string;version:number;horizon_start:string;horizon_end:string;granularity:string;status:string;commercial_reviewed_at:string|null;review_comment:string|null;approved_at:string|null;created_at:string};
 type Line={id:string;period_start:string;base_quantity:number|string;promo_uplift_quantity:number|string;final_quantity:number|string;comment:string|null;product:{internal_sku:string;name:unknown}|{internal_sku:string;name:unknown}[]|null;customer:{legal_name:string;short_name:string|null}|{legal_name:string;short_name:string|null}[]|null;warehouse:{code:string;name:unknown}|{code:string;name:unknown}[]|null};
 

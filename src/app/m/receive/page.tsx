@@ -26,7 +26,7 @@ export default async function MobileReceiveList({ searchParams }: { searchParams
     {allowed && !open.length && <p className="mobile-hint">Прибывших машин к приёмке нет. Статус «Прибыл» ставят в карточке поставки.</p>}
     <nav className="mobile-menu" aria-label="Машины к приёмке">{open.map(row => <Link className="mobile-tile" key={row.id} href={`/m/receive/${row.id}`}>
       <strong>{row.shipment?.shipment_number} · машина №{row.sequence_no}</strong>
-      <small>склад {row.shipment?.warehouse?.code ?? "—"}{row.actual_arrival_date ? ` · прибыла ${new Intl.DateTimeFormat("ru-RU").format(new Date(row.actual_arrival_date))}` : ""}</small>
+      <small>склад {row.shipment?.warehouse?.code ?? "—"}{row.actual_arrival_date ? ` · прибыла ${new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(row.actual_arrival_date))}` : ""}</small>
     </Link>)}</nav>
     <p><Link href="/m">← Склад</Link></p>
   </>;

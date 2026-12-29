@@ -4,7 +4,7 @@ import { PeriodFilter } from "@/components/period-filter";
 import { requirePageUser } from "@/lib/auth/access";
 import { groupLabels, incompleteText, money, parseProfitParams, percent, type ProfitGroup, type ProfitReport } from "@/lib/analytics/profitability";
 
-const day = (value: string) => new Intl.DateTimeFormat("ru-RU").format(new Date(`${value}T00:00:00`));
+const day = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(`${value}T00:00:00`));
 
 // Gross profit of what was shipped, in tenge: by shipment, product or customer. Requires reports.view and
 // prices.purchase.view; the database refuses otherwise.

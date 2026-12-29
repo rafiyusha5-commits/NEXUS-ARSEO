@@ -17,8 +17,8 @@ import { CustomerMargins, type CustomerMarginsData } from "@/components/sales/ba
 
 function one<T>(value: T | T[] | null | undefined) { return Array.isArray(value) ? value[0] : value ?? undefined; }
 function localName(value: unknown) { if (!value || typeof value !== "object") return "—"; const row = value as Record<string, unknown>; return String(row.ru ?? row.en ?? "—"); }
-function date(value: string | null | undefined) { return value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "—"; }
-function dateTime(value: string) { return new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }
+function date(value: string | null | undefined) { return value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "—"; }
+function dateTime(value: string) { return new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }
 
 const roleNames: Record<string, string> = { customer: "Покупатель", manufacturer: "Завод-изготовитель", supplier: "Поставщик", carrier: "Перевозчик", broker: "Таможенный брокер", printing_house: "Типография", other: "Прочий партнёр" };
 const statusNames: Record<string, string> = { active: "Активен", on_hold: "Приостановлен", archived: "Архив" };

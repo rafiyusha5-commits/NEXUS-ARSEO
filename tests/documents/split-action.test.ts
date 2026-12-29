@@ -40,7 +40,7 @@ type Fault = "" | "record" | "upload-second";
 
 function harness(scan: Uint8Array<ArrayBuffer>) {
   const shipment = randomUUID(), document = randomUUID(), version = randomUUID();
-  const registered: { id: string; checksum: string; title: string }[] = [];
+  const registered: { id: string; checksum: string; title: string; trucks: string[] }[] = [], truck = randomUUID();
   const recordCalls: { document_id: string; first_page: number; last_page: number }[][] = [];
   let fault: Fault = "";
   let uploads = 0;
@@ -57,7 +57,8 @@ function harness(scan: Uint8Array<ArrayBuffer>) {
     from: (table: string) => {
       if (table === "documents") return query({ id: document, title: "Скан поставки", current_version: 1, archived_at: null,
         versions: [{ id: version, version_number: 1, is_current: true, storage_path: "synthetic/scan.pdf", mime_type: "application/pdf", original_filename: "scan.pdf" }] });
-      if (table === "document_links") return query([]);
+      if (table === "shipment_transports") return query([{ id: truck }]);
+      if (table === "document_links") return query([{ entity_id: truck }]);
       if (table === "document_types") return query(types);
       throw new Error(`unexpected table ${table}`);
     },
@@ -75,7 +76,7 @@ function harness(scan: Uint8Array<ArrayBuffer>) {
     getDocumentState: async () => null,
     uploadFile: async () => (fault === "upload-second" && ++uploads === 2 ? { message: "SYNTH storage unavailable" } : null),
     removeFile: async () => {},
-    registerDocument: async input => { registered.push({ id: input.document_id, checksum: input.checksum_sha256, title: input.title }); return null; },
+    registerDocument: async input => { registered.push({ id: input.document_id, checksum: input.checksum_sha256, title: input.title, trucks: input.links.filter(link => link.entity_type === "shipment_transport").map(link => link.entity_id) }); return null; },
     insertVersion: async () => null,
     archiveDocument: async () => null,
     getVersionFile: async () => null,
@@ -107,7 +108,7 @@ function harness(scan: Uint8Array<ArrayBuffer>) {
     try { await mod.exports.splitShipmentDocumentAction(form); } catch (error) { return decodeURIComponent((error as Error).message); }
     throw new Error("the action always redirects");
   }
-  return { split, registered, recordCalls };
+  return { split, registered, recordCalls, truck };
 }
 
 describe("split a scan: a repeated attempt after a failure", () => {
@@ -121,6 +122,7 @@ describe("split a scan: a repeated attempt after a failure", () => {
       const first = await run.split(kinds, starts, "record");
       assert.match(first, /error=Части загружены, но разделение не записано/);
       assert.equal(run.registered.length, 2);
+      assert.deepEqual(run.registered.map(row => row.trucks), [[run.truck], [run.truck]], "each part stays with the vehicle of the scan");
       // The employee repeats a few minutes later: the time written into a new PDF would differ by now.
       mock.timers.tick(5 * 60_000);
       const second = await run.split(kinds, starts, "");

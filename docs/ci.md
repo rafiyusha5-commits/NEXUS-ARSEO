@@ -9,8 +9,8 @@ Workflow [checks.yml](../.github/workflows/checks.yml) проверяет каж
 
 | Check | Содержимое | Таймаут |
 |---|---|---|
-| `app` | Frozen install, typecheck, lint, все unit-тесты, production build | 30 минут |
-| `database` | PostgreSQL 16: все миграции, повторное применение, SQL/RLS и конкурентные проверки | 25 минут |
+| `app` | Frozen install, typecheck, lint (с правилами проекта `eslint-rules/`), все unit-тесты, в том числе быстрые проверки `tests/guards/`, production build | 30 минут |
+| `database` | PostgreSQL 16 с часами на 00:20 по Алматы: все миграции, повторное применение, сверка запросов приложения со схемой, `plpgsql_check`, SQL/RLS с проверкой утечек, случайные операции с проверкой учёта и конкурентные проверки | 25 минут |
 | `audit` | Frozen install и актуальный `audit:ci`, без пропуска ошибок реестра | 10 минут |
 | `ocr` | Сервис распознавания `services/ocr`: Tesseract с языками сервиса, `pytest` на синтетических изображениях и `pip-audit` зависимостей Python (с 19.11.2026) | 15 минут |
 | `pilot-docker` | Docker PostgreSQL 16, полный SQL-набор и повторяемый пилот | 20 минут |
@@ -23,6 +23,9 @@ Workflow [checks.yml](../.github/workflows/checks.yml) проверяет каж
 `cancel-in-progress: true` отменяют устаревшую попытку того же PR/ветки, не затрагивая
 другие PR. Для будущего разделения на несколько workflow группы потребуется
 развести по имени workflow; в первом этапе такого разделения нет.
+
+Какие ошибки прошлого останавливает каждая проверка, что делать при падении и что не ловится —
+[docs/regression-guards.md](regression-guards.md).
 
 Node.js 24; pnpm определяется полем `packageManager` в `package.json`.
 SQL-проверка `security_audit` сверяет разрешённые `SECURITY DEFINER` RPC, RLS и гранты.

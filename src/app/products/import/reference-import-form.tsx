@@ -167,8 +167,7 @@ export function ReferenceImportForm() {
   const [googleResult, setGoogleResult] = useState<{ mode: "preview" | "apply"; value: GoogleCalculatorImportResult } | null>(null);
   const [pending, startTransition] = useTransition();
 
-  async function load(list: FileList | null) {
-    const files = Array.from(list ?? []);
+  async function load(files: File[]) {
     setResult(null);
     if (!files.length) return;
     setReading(true);
@@ -291,7 +290,7 @@ export function ReferenceImportForm() {
         <div className="import-actions">
           <label className="primary file-button">{reading ? "Чтение…" : "Выбрать файлы"}
             <input type="file" multiple accept=".json,.csv,.tsv,.txt,.xlsx,application/json,text/csv"
-              onChange={(event) => { void load(event.target.files); event.target.value = ""; }} />
+              onChange={(event) => { void load(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
           </label>
         </div>
       </section>

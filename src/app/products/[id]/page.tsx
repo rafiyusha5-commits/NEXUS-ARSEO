@@ -16,8 +16,8 @@ import { selectAll } from "@/lib/supabase/select-all";
 
 function one<T>(value: T | T[] | null | undefined) { return Array.isArray(value) ? value[0] : value ?? undefined; }
 function localName(value: unknown) { if (!value || typeof value !== "object") return "—"; const row = value as Record<string, unknown>; return String(row.ru ?? row.en ?? row.kk ?? "—"); }
-function date(value: string | null | undefined) { return value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "—"; }
-function dateTime(value: string) { return new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }
+function date(value: string | null | undefined) { return value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "—"; }
+function dateTime(value: string) { return new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(value)); }
 function number(value: unknown) { const parsed = Number(value); return Number.isFinite(parsed) ? new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 3 }).format(parsed) : "—"; }
 function entries(value: unknown) { return value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value as Record<string, unknown>) : []; }
 function masterValue(value: unknown) { if (value == null || value === "") return "—"; if (typeof value === "number") return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 6 }).format(value); if (typeof value === "boolean") return value ? "Да" : "Нет"; return typeof value === "object" ? JSON.stringify(value) : String(value); }
