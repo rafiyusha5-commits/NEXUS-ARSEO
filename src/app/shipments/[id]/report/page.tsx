@@ -10,8 +10,8 @@ import { ShipmentOutcomeSections } from "@/components/reports/shipment-outcome-s
 const shipmentStatus: Record<string, string> = { planning:"Планирование",in_production:"У производителя",preparing_transport:"Подготовка перевозки",in_transit:"В пути",customs:"Таможня",receiving:"Приёмка",sales:"Реализация",closed:"Закрыта",on_hold:"Приостановлена",cancelled:"Отменена" };
 const stageStatus: Record<string, string> = { pending:"Ожидает",in_progress:"В работе",blocked:"Заблокирован",completed:"Завершён",skipped:"Пропущен",not_applicable:"Не требуется" };
 const units: Record<string, string> = { piece:"шт.",box:"кор.",layer:"слой",pallet:"пал.",truck:"авто" };
-const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "—";
-const dateTime = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { dateStyle:"medium", timeStyle:"short" }).format(new Date(value)) : "—";
+const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "—";
+const dateTime = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle:"medium", timeStyle:"short" }).format(new Date(value)) : "—";
 const number = (value: unknown) => Number(value ?? 0).toLocaleString("ru-RU", { maximumFractionDigits: 3 });
 const duration = (start: string | null | undefined, end: string | null | undefined) => {
   if (!start || !end) return "—";

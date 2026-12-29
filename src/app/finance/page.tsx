@@ -37,7 +37,7 @@ type CostRow = { id: string; shipment_id: string; version_number: number; status
   planned_expenses_total: number | string | null; planned_expenses_without_rate: number | null; shipment: One<{ shipment_number: string }>; currency: One<Code> };
 type CostItemRow = { id: string; calculation_id: string; product_id: string; quantity: number | string; cost_quantity: number | string | null; cost_quantity_basis: string | null; goods_amount: number | string; allocated_expenses: number | string;
   unit_landed_cost: number | string; goods_rate: number | string | null; goods_rate_date: string | null; goods_rate_basis: string | null; product: One<{ internal_sku: string; name: unknown }> };
-type LinkRow = { entity_type: string; entity_id: string; transport: One<{ shipment_id: string }>;
+type LinkRow = { entity_type: string; entity_id: string;
   document: One<{ id: string; title: string; document_number: string | null; document_date: string | null; archived_at: string | null; type: One<{ name_ru: string }> }> };
 
 const RIGHTS = ["finance.view", "finance.manage", "finance.draft", "finance.confirm", "finance.pay", "costing.view", "costing.view_assigned", "costing.calculate", "costing.approve", "prices.purchase.view"] as const;
@@ -68,7 +68,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // Rates are read by finance.view (the policy of the table). Over a year of them for the panel; the last ones for the row.
   const seesRates = permissions["finance.view"], yearAgo = shiftDay(today, -400), since = shiftDay(day, -31) < yearAgo ? shiftDay(day, -31) : yearAgo;
 
-  const [expenses, versions, { data: rates }, { data: currencies }, { data: detail }, { data: items }, { data: place }, { data: shipments }, { data: counterparties }, { data: documents }] = await Promise.all([
+  const [expenses, versions, { data: rates }, { data: currencies }, { data: detail }, { data: items }, { data: place }, { data: shipments }, { data: counterparties }, { data: documents }, { data: trucks }] = await Promise.all([
     selectAll((from, to) => { const query = supabase.from("expenses").select(`${EXPENSE},rate:exchange_rates!expenses_exchange_rate_id_fkey(rate,quote:currencies!exchange_rates_quote_currency_id_fkey(code))`); return (only ? query.eq("shipment_id", only) : query).order("incurred_at", { ascending: false }).order("id").range(from, to).returns<ExpenseRow[]>(); }),
     costs ? selectAll((from, to) => { const query = supabase.from("cost_calculations").select("id,shipment_id,version_number,status,goods_total,expenses_total,landed_total,calculated_at,planned_expenses_total,planned_expenses_without_rate,shipment:shipments(shipment_number),currency:currencies(code)");
       return (only ? query.eq("shipment_id", only) : query).order("calculated_at", { ascending: false }).order("id").range(from, to).returns<CostRow[]>(); }) : { data: null, error: null },
@@ -83,8 +83,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     panel === "new" || panel === "cost" ? selectAll((from, to) => supabase.from("shipments").select("id,shipment_number").neq("status", "cancelled").order("created_at", { ascending: false }).order("id").range(from, to)) : { data: null },
     panel === "new" ? selectAll((from, to) => supabase.from("counterparties").select("id,short_name,legal_name").eq("status", "active").order("legal_name").order("id").range(from, to)) : { data: null },
     // Documents of shipments and their vehicles: the form offers only those of the chosen shipment (owner 20.12.2026).
-    panel === "new" ? supabase.from("document_links").select("entity_type,entity_id,transport:shipment_transports(shipment_id),document:documents(id,title,document_number,document_date,archived_at,type:document_types(name_ru))").is("removed_at", null).in("entity_type", ["shipment", "shipment_transport"])
-      .order("created_at", { ascending: false }).limit(3000).returns<LinkRow[]>() : { data: null },
+    panel === "new" ? selectAll((from, to) => supabase.from("document_links").select("entity_type,entity_id,document:documents(id,title,document_number,document_date,archived_at,type:document_types(name_ru))").is("removed_at", null).in("entity_type", ["shipment", "shipment_transport"])
+      .order("created_at", { ascending: false }).order("id").range(from, to).returns<LinkRow[]>()) : { data: null },
+    // A link of a document knows only the id of its vehicle, not the shipment: there is no key between the two tables.
+    panel === "new" ? selectAll((from, to) => supabase.from("shipment_transports").select("id,shipment_id").order("id").range(from, to)) : { data: null },
   ]);
 
   const kzt = currencies?.find(currency => currency.code === "KZT")?.id ?? "";
@@ -120,7 +122,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       card.rate = error ? undefined : rateOn((nearest ?? []).map(toRate), card.currency, card.date);
     }
   }
-  const offered = panel === "new" ? shipmentDocuments(documents ?? []) : [];
+  const offered = panel === "new" ? shipmentDocuments(documents ?? [], trucks ?? []) : [];
   const choices = (shipments ?? []).map(shipment => ({ id: shipment.id as string, label: shipment.shipment_number as string }));
   const may: ExpenseRights = { confirm: mayTake("confirm", rights), allocate: mayTake("allocate", rights), pay: mayTake("pay", rights), calculate: mayTake("allocate", rights), approve: rights.has("costing.approve") && rights.has("prices.purchase.view") };
   // The things to do in the order of the list: every card leads to the next one.
@@ -211,12 +213,13 @@ function toDetail(row: ExpenseCardRow): ExpenseDetail {
     document: document ? { id: document.id, title: document.title, file: version ? { id: version.id, name: document.original_filename ?? "файл", mimeType: document.mime_type ?? "" } : null } : row.document_id ? "hidden" : null };
 }
 
-function shipmentDocuments(links: readonly LinkRow[]) {
+function shipmentDocuments(links: readonly LinkRow[], trucks: readonly { id: string; shipment_id: string }[]) {
+  const shipmentOf = new Map(trucks.map(truck => [truck.id, truck.shipment_id]));
   const byDocument = new Map<string, { id: string; label: string; shipmentIds: string[] }>();
   for (const link of links) {
     const document = one(link.document);
     if (!document || document.archived_at) continue;
-    const shipmentId = link.entity_type === "shipment" ? link.entity_id : one(link.transport)?.shipment_id;
+    const shipmentId = link.entity_type === "shipment" ? link.entity_id : shipmentOf.get(link.entity_id);
     if (!shipmentId) continue;
     const entry = byDocument.get(document.id) ?? { id: document.id, label: expenseDocumentLabel({ typeName: one(document.type)?.name_ru ?? "Документ", number: document.document_number, title: document.title, date: document.document_date }), shipmentIds: [] };
     if (!entry.shipmentIds.includes(shipmentId)) entry.shipmentIds.push(shipmentId);

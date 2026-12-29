@@ -30,7 +30,7 @@ export default async function ArchivePage({searchParams}:{searchParams:Promise<{
     <WorkflowHelp section="operationalArchive"/>
     <article className="panel"><p>Архив не участвует в рабочих остатках, продажах, расходах и итогах. Записи доступны только для чтения. Документы можно открыть по прежним ссылкам.</p>
       {list.error?<p role="alert">Нет доступа к полному архиву. Нужны права администратора и просмотра всех сохранённых сведений, включая цены.</p>:
-        <ul>{(list.data??[]).map((a:{id:string;title:string;created_at:string})=><li key={a.id}><Link href={`/admin/archive?id=${a.id}`}>{a.title}</Link> · {new Date(a.created_at).toLocaleDateString("ru-RU")}</li>)}</ul>}
+        <ul>{(list.data??[]).map((a:{id:string;title:string;created_at:string})=><li key={a.id}><Link href={`/admin/archive?id=${a.id}`}>{a.title}</Link> · {new Date(a.created_at).toLocaleDateString("ru-RU", { timeZone: "Asia/Almaty" })}</li>)}</ul>}
       {detail?.error&&<p role="alert">Не удалось прочитать архив.</p>}
     </article>
     {archive&&<article className="panel"><h2>{archive.title}</h2><p>{archive.reason}</p>

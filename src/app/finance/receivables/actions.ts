@@ -5,8 +5,6 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { ruleViolationMessage } from "@/lib/errors/public-message";
 import { bankAnswer } from "@/lib/finance/bank-list";
-import { normalizeBankPayments } from "@/lib/finance/bank-statement";
-import { normalizeOpeningRows } from "@/lib/finance/opening-balances";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,31 +15,6 @@ const amount = (raw: string) => { const parsed = Number(raw.replace(/\s/g, "").r
 function refresh(customerId?: string) {
   revalidatePath("/finance/receivables"); revalidatePath("/finance/bank");
   if (customerId) revalidatePath(`/finance/receivables/${customerId}`);
-}
-function parseJson(raw: string) {
-  try { return JSON.parse(raw) as unknown; } catch { return null; }
-}
-
-export async function importBankStatementAction(formData: FormData) {
-  const sha = value(formData, "file_sha256").toLowerCase();
-  const fileName = value(formData, "file_name");
-  const currency = value(formData, "currency").toUpperCase() || "KZT";
-  const periodFrom = value(formData, "period_from"), periodTo = value(formData, "period_to");
-  if (!/^[0-9a-f]{64}$/.test(sha) || !fileName || !/^[A-Z]{3}$/.test(currency)) go("/finance/bank", "error", "Выберите файл выписки заново");
-  let lines: ReturnType<typeof normalizeBankPayments> = [];
-  try { lines = normalizeBankPayments(parseJson(value(formData, "payments"))); }
-  catch (error) { go("/finance/bank", "error", error instanceof Error ? error.message : "Некорректная выписка"); }
-  const { supabase } = await requireUser();
-  const { data, error } = await supabase.rpc("import_bank_statement", {
-    p_file_name: fileName.slice(0, 255), p_file_sha256: sha, p_account: value(formData, "account") || null,
-    p_period_from: DATE.test(periodFrom) ? periodFrom : null, p_period_to: DATE.test(periodTo) ? periodTo : null,
-    p_currency: currency, p_lines: lines,
-  });
-  if (error) go("/finance/bank", "error", ruleViolationMessage(error, "Не удалось загрузить выписку."));
-  const result = (data ?? {}) as { new?: number; duplicates?: number; matched?: number };
-  refresh();
-  go("/finance/bank", "success", `Загружено поступлений: ${result.new ?? 0}, разнесено автоматически: ${result.matched ?? 0}` +
-    (result.duplicates ? `, уже были в прошлых выписках: ${result.duplicates}` : ""));
 }
 
 // The answer opens the next payment of the list; a refusal leaves the same one open (docs/bank-screen.md).
@@ -59,23 +32,6 @@ export async function resolveBankLineAction(formData: FormData) {
   if (error) answer("error", ruleViolationMessage(error, "Не удалось разнести платёж."));
   refresh(customerId || undefined);
   answer("success", action === "match" ? "Платёж разнесён" : action === "ignore" ? "Платёж отмечен как не относящийся к покупателям" : "Платёж снова ждёт решения", action === "reset");
-}
-
-export async function importOpeningBalancesAction(formData: FormData) {
-  const asOf = value(formData, "as_of");
-  if (!DATE.test(asOf)) go("/finance/receivables", "error", "Укажите дату сальдо");
-  let rows: ReturnType<typeof normalizeOpeningRows> = [];
-  try { rows = normalizeOpeningRows(parseJson(value(formData, "rows"))); }
-  catch (error) { go("/finance/receivables", "error", error instanceof Error ? error.message : "Некорректный отчёт"); }
-  const { supabase } = await requireUser();
-  const { data, error } = await supabase.rpc("import_opening_balances", { p_as_of: asOf, p_rows: rows, p_file_name: value(formData, "file_name").slice(0, 255) || null });
-  if (error) go("/finance/receivables", "error", ruleViolationMessage(error, "Не удалось загрузить сальдо."));
-  const result = (data ?? {}) as { applied?: number; unmatched?: { row: number; name: string | null; bin: string | null }[] };
-  refresh();
-  const unmatched = result.unmatched ?? [];
-  const missing = unmatched.slice(0, 5).map(row => row.name || row.bin || `строка ${row.row}`).join("; ");
-  if (unmatched.length) go("/finance/receivables", "error", `Сальдо загружено по ${result.applied ?? 0} покупателям. Не найдены в справочнике (${unmatched.length}): ${missing}${unmatched.length > 5 ? "…" : ""}. Добавьте их и загрузите отчёт ещё раз.`);
-  go("/finance/receivables", "success", `Сальдо загружено по ${result.applied ?? 0} покупателям`);
 }
 
 export async function setCreditTermsAction(formData: FormData) {

@@ -18,7 +18,7 @@ import { TradeActsPanel } from "./trade-acts-panel";
 
 export const dynamic = "force-dynamic";
 
-const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(`${value}T00:00:00`)) : "—";
+const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(`${value}T00:00:00`)) : "—";
 const name = (value: { short_name: string | null; legal_name: string } | Array<{ short_name: string | null; legal_name: string }> | null) => {
   const one = Array.isArray(value) ? value[0] : value;
   return one ? one.short_name || one.legal_name : "—";

@@ -68,7 +68,7 @@ export async function ShipmentActualDatesPanel({ shipmentId, shipmentStatus }: {
         <div className="source-review-actions"><label>Причина исправления<input name="reason" required maxLength={500} placeholder="Например: ввод поставки, исполненной до запуска Nexus"/></label><PendingSubmitButton className="primary compact" pendingText="Сохраняем…">Сохранить фактические даты</PendingSubmitButton></div>
       </form>}
       {(corrections ?? []).length > 0 && <div className="operation-history-list">{(corrections ?? []).map(entry => <article className="operation-history-row" key={entry.id}>
-        <time>{new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.corrected_at))}</time>
+        <time>{new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.corrected_at))}</time>
         <div><strong>{fieldLabel[entry.field] ?? entry.field}: {showDay(entry.previous_value)} → {showDay(entry.new_value)}</strong><small>{entry.reason}</small></div>
         <small>{one(entry.employee)?.full_name ?? "—"}</small>
       </article>)}</div>}

@@ -42,6 +42,8 @@ jobs:
         with:
           # Токен проверки не остаётся в .git/config после выгрузки.
           persist-credentials: false
+          # Вместе с предыдущим состоянием main: с ним сравниваются миграции (tests/guards/migrations.test.ts).
+          fetch-depth: 2
 
       - name: Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -103,19 +105,36 @@ jobs:
 
       - name: Серверные программы PostgreSQL 16
         run: |
-          if [ ! -x "$PGBIN/initdb" ]; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends postgresql-16
-          fi
+          # plpgsql_check — статическая проверка функций (supabase/tests/plpgsql_static.test.sql). Расширение собрано
+          # под последнюю 16.x, поэтому сервер ставится вместе с ним.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-16 postgresql-16-plpgsql-check faketime
           "$PGBIN/initdb" --version
           "$PGBIN/psql" --version
 
       - name: PostgreSQL 16 первым в PATH
         run: echo "$PGBIN" >> "$GITHUB_PATH"
 
+      - name: Путь к хранилищу pnpm
+        run: echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+
+      - name: Кеш пакетов pnpm (установка и тесты выполняются всегда)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.PNPM_STORE }}
+          key: pnpm-v2-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('pnpm-lock.yaml', 'package.json', 'pnpm-workspace.yaml') }}
+
+      - name: Зависимости проекта
+        # Нужны проверке запросов приложения к базе (scripts/check-db-contract.mts): она читает код компилятором TypeScript.
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
       - name: test:db
         # Скрипт создаёт отдельный кластер в каталоге задания, применяет все миграции, проверяет их
         # повторное применение и выполняет SQL-тесты. Рабочая база не используется и не изменяется.
+        # Часы сервера стоят на 00:20 по Алматы (19:20 UTC): в это время даты по UTC и по Казахстану разные.
+        # По настоящим часам те же SQL-тесты проходят в pilot-docker.
+        env:
+          NEXUS_TEST_CLOCK: '19:20'
         run: pnpm run test:db
 
   pilot-docker:

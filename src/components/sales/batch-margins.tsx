@@ -27,7 +27,7 @@ const MARGIN_REASONS: Record<string, string> = {
   no_brand: "бренд не в справочнике", invalid_uom: "неизвестная единица",
 };
 const number = (value: string | number | null | undefined, digits = 2) => value == null ? "" : Number(value).toLocaleString("ru-RU", { maximumFractionDigits: digits });
-const day = (value: string) => new Intl.DateTimeFormat("ru-RU").format(new Date(value));
+const day = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value));
 const stock = (available: Available) => available.map(a => `${number(a.quantity, 3)} ${units[a.uom] ?? a.uom}`).join(", ");
 const oldRule = (basis: string | null) => basis === "source_item" ? <><br/><small className="load-warning-text">себестоимость по первой поставке</small></> : null;
 
@@ -79,7 +79,7 @@ export function CustomerMargins({ customerId, data }: { customerId: string; data
       </tr>)}</tbody>
     </table></div> : <p className="empty-state">Свободного остатка товаров нет.</p>}
     {!!data.history.length && <><h3>История порога</h3><div className="operation-history-list">{data.history.map((entry, index) => <article className="operation-history-row" key={index}>
-      <time>{new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.created_at))}</time>
+      <time>{new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.created_at))}</time>
       <div><strong>{entry.previous == null ? "не задан" : `${number(entry.previous)} %`} → {entry.threshold == null ? "снят" : `${number(entry.threshold)} %`}</strong><small>{entry.reason} · {entry.author ?? "—"}</small></div>
     </article>)}</div></>}
   </section>;

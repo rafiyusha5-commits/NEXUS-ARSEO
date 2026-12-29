@@ -50,11 +50,11 @@ function localName(value: unknown) {
 }
 
 function formatDate(value: string | null | undefined) {
-  return value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "—";
+  return value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "—";
 }
 
 function formatDateTime(value: string) {
-  return new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
 const units: Record<string, string> = { piece: "шт.", box: "кор.", layer: "слой", pallet: "пал.", truck: "фура" };

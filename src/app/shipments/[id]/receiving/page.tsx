@@ -43,9 +43,9 @@ export default async function ShipmentReceivingPage({params,searchParams}:{
     <section className="shipment-summary-grid receiving-summary">
       <article className="summary-card"><p>Склад</p><strong>{warehouse?.code??"—"}</strong><small>{name(warehouse?.name)}</small></article>
       <article className="summary-card"><p>Позиций</p><strong>{items?.length??0}</strong><small>Все позиции нужно принять одним запуском</small></article>
-      <article className="summary-card"><p>Прибытие</p><strong>{transport.actual_arrival_date?new Intl.DateTimeFormat("ru-RU").format(new Date(transport.actual_arrival_date)):"—"}</strong><small>{transport.notes||"Без примечания"}</small></article>
+      <article className="summary-card"><p>Прибытие</p><strong>{transport.actual_arrival_date?new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(transport.actual_arrival_date)):"—"}</strong><small>{transport.notes||"Без примечания"}</small></article>
     </section>
-    {receipt&&<section className="panel admin-section"><div className="login-success admin-message">Автомобиль уже принят {new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(new Date(receipt.received_at))}. Исполнитель: {receipt.performed_by_name}.</div></section>}
+    {receipt&&<section className="panel admin-section"><div className="login-success admin-message">Автомобиль уже принят {new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle:"medium",timeStyle:"short"}).format(new Date(receipt.received_at))}. Исполнитель: {receipt.performed_by_name}.</div></section>}
     {!receipt&&transport.status!=="arrived"&&<div className="setup-notice">Сначала в карточке поставки измените статус автомобиля на <strong>«Прибыл»</strong>.</div>}
     {canReceive&&!!items?.length&&<form action={receiveShipmentTransport} className="panel admin-section receiving-form">
       <input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="transport_id" value={transport.id}/>

@@ -30,7 +30,7 @@ const STATUS: Record<string, string> = {
 };
 
 const number = (value: number | null, digits = 0) => value === null ? "—" : value.toLocaleString("ru-RU", { maximumFractionDigits: digits });
-const date = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "";
+const date = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "";
 
 function Fields({ transport }: { transport?: PanelTransport }) {
   return <>

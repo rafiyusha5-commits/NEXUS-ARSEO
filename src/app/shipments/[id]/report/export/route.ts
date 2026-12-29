@@ -6,8 +6,8 @@ import { loadPermissions } from "@/lib/permissions";
 import { loadShipmentOutcome } from "@/lib/shipment-outcome";
 import { outcomeWorkbookSheets } from "@/lib/shipment-outcome-workbook";
 
-const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "";
-const dateTime = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { dateStyle:"medium", timeStyle:"short" }).format(new Date(value)) : "";
+const date = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "";
+const dateTime = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle:"medium", timeStyle:"short" }).format(new Date(value)) : "";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

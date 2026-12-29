@@ -16,7 +16,7 @@ export default async function InventoryPage({searchParams}:{searchParams:Promise
   // rows); the table puts 100 rows on the screen at a time.
   const [{data:stock,error},{data:shipmentItems},{data:warehouses},{data:locations},{data:products}]=await Promise.all([
     selectAll((from,to)=>supabase.from("inventory_fifo_status").select("balance_id,batch_id,batch_number,received_at,expiry_date,status_reason,internal_sku,product_name,brand,warehouse_id,warehouse_code,warehouse_name,location_code,uom,quantity_on_hand,quantity_available,days_remaining,shelf_life_percent,shelf_life_state,fifo_rank").order("warehouse_code").order("internal_sku").order("fifo_rank").order("balance_id").range(from,to)),
-    supabase.from("shipment_items").select("id,uom,ordered_quantity,product:products(internal_sku,name),shipment:shipments(shipment_number,destination_warehouse_id,status)").order("created_at",{ascending:false}),
+    selectAll((from,to)=>supabase.from("shipment_items").select("id,uom,ordered_quantity,product:products(internal_sku,name),shipment:shipments(shipment_number,destination_warehouse_id,status)").order("created_at",{ascending:false}).order("id").range(from,to)),
     supabase.from("warehouses").select("id,code,name,is_virtual,status").eq("status","active").eq("is_virtual",false).order("code"),
     supabase.from("warehouse_locations").select("id,warehouse_id,code,zone,status").eq("status","active").order("code"),
     selectAll((from,to)=>supabase.from("products").select("id,internal_sku,name").eq("status","active").order("internal_sku").order("id").range(from,to)),

@@ -19,7 +19,7 @@ type PaymentPlan = { expense_id: string; planned_payment_date: string | null; ch
 type Card = { payee: string | null; payment_terms: string | null; can_pay: boolean; can_manage: boolean; can_goods?: boolean; expenses: Expense[]; advances?: Advance[]; overpayments?: Overpayment[] };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const day = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU").format(new Date(value)) : "—";
+const day = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "—";
 const almatyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date());
 
 // One payee: every expense with its payments; partial payments and due dates.

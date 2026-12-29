@@ -50,9 +50,11 @@ export async function splitShipmentDocumentAction(form: FormData) {
   try { actualPages = await pdfPageCount(bytes); } catch { go(back, "error", "PDF не читается: разделить его нельзя"); }
   if (actualPages !== pageCount) go(back, "error", "В файле другое число страниц. Откройте разделение заново");
 
+  // A link of a document knows only the id of its vehicle: there is no key between the two tables to join them by.
+  const { data: trucks } = await supabase.from("shipment_transports").select("id").eq("shipment_id", shipmentId);
   const [{ data: transportLinks }, { data: types }] = await Promise.all([
-    supabase.from("document_links").select("entity_id,transport:shipment_transports!inner(shipment_id)").eq("document_id", documentId)
-      .eq("entity_type", "shipment_transport").is("removed_at", null).eq("transport.shipment_id", shipmentId),
+    supabase.from("document_links").select("entity_id").eq("document_id", documentId)
+      .eq("entity_type", "shipment_transport").is("removed_at", null).in("entity_id", (trucks ?? []).map(truck => truck.id as string)),
     supabase.from("document_types").select("id,code,name_ru").eq("is_active", true).in("code", [...new Set(parts.map(part => part.kind))]),
   ]);
   const gateway = createDocumentGateway(supabase, user.id);

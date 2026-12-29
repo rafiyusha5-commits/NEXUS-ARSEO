@@ -27,8 +27,8 @@ const statusNames: Record<string, string> = {
 };
 const markets: Record<string, string> = { KZ: "Казахстан", RU: "Россия", KG: "Кыргызстан" };
 const money = (value: string | null | undefined) => value == null ? "—" : Number(value).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-const day = (value: string) => new Intl.DateTimeFormat("ru-RU").format(new Date(value));
-const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+const day = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value));
+const dateTime = (value: string) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
 // Sales price list by brand (owner decision 23.12.2026): a search, a brand opens by a press, a product opens its card
 // on the right. The import from the calculator with explicit conflict decisions, the brands and VAT are behind «⋯» and
