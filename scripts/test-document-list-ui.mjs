@@ -106,6 +106,21 @@ try {
     const sent = JSON.parse(await page.locator('#sent').innerText());
     assert.equal(sent.field_invoice_number, 'PI-2041/A'); assert.equal(sent.field_gross_weight_kg, '12480'); assert.equal(sent.field_invoice_date, '2026-12-09'); assert.equal(sent.field_seals, '');
     assert.equal(sent.doc, invoice); assert.equal(sent.return_shipment, 'eb300000-0000-4000-8000-000000000001');
+
+    // «Удалить» is one button; the reason and the second press open in its place, nothing is sent before it.
+    const remove = drawer.locator('.doc-delete');
+    assert.equal(await remove.locator('form').isVisible(), false, 'the form of deleting is not open by itself');
+    const [button, neighbour] = await Promise.all([remove.locator('summary').boundingBox(), drawer.getByRole('link', { name: 'Скачать' }).boundingBox()]);
+    assert.ok(Math.abs(button.height - neighbour.height) <= 1, `${width}px: «Удалить» looks like the buttons beside it`);
+    await remove.locator('summary').click();
+    assert.equal(await drawer.getByLabel('Причина').inputValue(), 'Загружен по ошибке'); assert.equal(await page.locator('#deleted').innerText(), '');
+    assert.match(await remove.innerText(), /На Google Drive ничего не изменится/); assert.match(await remove.innerText(), /IMP-2026-0042/);
+    await remove.scrollIntoViewIfNeeded(); await shot('delete');
+    assert.equal(await drawer.evaluate(node => node.scrollWidth <= node.clientWidth), true, `${width}px: the form of deleting fits the panel`);
+    await drawer.getByRole('button', { name: 'Удалить документ' }).click();
+    await page.waitForFunction(() => document.getElementById('deleted').textContent);
+    const deletion = JSON.parse(await page.locator('#deleted').innerText());
+    assert.deepEqual(deletion, { document_id: invoice, reason: 'Загружен по ошибке', doc: invoice, return_shipment: 'eb300000-0000-4000-8000-000000000001' });
     await page.goBack(); await drawer.waitFor({ state: 'detached' }); assert.equal(address(), tab, 'the browser’s Back closes the document');
     await page.goForward(); await drawer.waitFor(); await drawer.getByRole('link', { name: 'Закрыть' }).click(); await drawer.waitFor({ state: 'detached' });
     assert.equal(await page.evaluate(() => document.documentElement.style.overflow), '', 'the page scrolls again');

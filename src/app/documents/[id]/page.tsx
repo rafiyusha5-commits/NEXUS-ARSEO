@@ -1,5 +1,6 @@
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
+import { DocumentDelete } from "@/components/documents/document-delete";
 import { DocumentRequisites, ReplaceDocumentFile, type DocumentCard } from "@/components/documents/document-requisites";
 import { DocumentSheet } from "@/components/documents/document-sheet";
 import { Fold } from "@/components/fold";
@@ -20,6 +21,7 @@ import {
   archiveDocumentAction,
   clearDocumentAutofillAction,
   removeDocumentLinkAction,
+  restoreDocumentAction,
   setDocumentExternalAccessAction,
 } from "../actions";
 
@@ -86,6 +88,7 @@ export default async function DocumentPage({
   const archiver = one(doc.archiver);
   const archived = doc.archived_at !== null;
   const canEdit = permissions.update && !archived;
+  const teaching = doc.archive_reason?.startsWith("Учебные проекты до рабочего пилота.") ?? false;
   // Fields Nexus filled from the text of the document (202612130100); before the migration the column does not exist.
   const { data: autofillRow } = await supabase.from("documents").select("autofill").eq("id", doc.id).maybeSingle();
   // The language alone is not worth a check: Nexus fills it in nearly every document (audit 16.12.2026, Л5).
@@ -129,9 +132,11 @@ export default async function DocumentPage({
         {notices.success && <div className="login-success admin-message">{notices.success}</div>}
         {archived && (
           <div className="setup-notice">
-            Документ перенесён в архив {formatDateTime(doc.archived_at)}{archiver ? ` (${archiver.full_name})` : ""}. Причина: {doc.archive_reason}.
+            Документ удалён из работы и хранится в архиве с {formatDateTime(doc.archived_at)}{archiver ? ` (${archiver.full_name})` : ""}. Причина: {doc.archive_reason?.replace(/\.$/, "")}.
             Файлы и история версий сохранены, изменения запрещены.
-            {doc.archive_reason?.startsWith("Учебные проекты до рабочего пилота.") && <> Связи с учебными поставками сохранены в <Link href="/admin/archive">архиве проектов</Link>.</>}
+            {teaching && <> Связи с учебными поставками сохранены в <Link href="/admin/archive">архиве проектов</Link>.</>}
+            {permissions.archive && !teaching && <form action={restoreDocumentAction} className="doc-restore"><input type="hidden" name="document_id" value={doc.id}/>
+              <PendingSubmitButton className="ghost compact" pendingText="Возвращаем…">Вернуть документ</PendingSubmitButton></form>}
           </div>
         )}
         {expiry.state === "expired" && <div className="login-error admin-message">Срок действия документа истёк {formatDate(doc.valid_until)}.</div>}
@@ -149,7 +154,8 @@ export default async function DocumentPage({
             {autofilled.length > 0 && canEdit && <form action={clearDocumentAutofillAction} className="doc-autofill"><input type="hidden" name="document_id" value={doc.id}/>
               <span>Заполнил Nexus: {autofilled.join(", ")}. Сверьте с листом.</span><PendingSubmitButton className="ghost compact" pendingText="Сохраняем…">Проверено</PendingSubmitButton></form>}
             <p className="doc-places"><small>К чему относится</small>{names.length ? names.map(target => target.href ? <Link key={target.label} href={target.href}>{target.label}</Link> : <span key={target.label}>{target.label}</span>) : <span>Не указано</span>}</p>
-            <p className="doc-actions">{currentVersion && <a className="ghost button-link compact" href={`/documents/${doc.id}/download?version=${currentVersion.id}`}>Скачать</a>}</p>
+            <div className="doc-actions">{currentVersion && <a className="ghost button-link compact" href={`/documents/${doc.id}/download?version=${currentVersion.id}`}>Скачать</a>}
+              {permissions.archive && !archived && <DocumentDelete documentId={doc.id} action={archiveDocumentAction}/>}</div>
             {canEdit && <ReplaceDocumentFile documentId={doc.id}/>}
           </div>
         </section>
@@ -218,15 +224,6 @@ export default async function DocumentPage({
             </div>)}
           </div>
         </Fold>
-
-        {permissions.archive && !archived && <Fold id="document-archive" open={false} defaultOpen={false} title="Перенести в архив" summary="документ не удаляется">
-          <p className="form-help">Файлы, версии, связи и история остаются доступны для просмотра. Изменять архивный документ нельзя.</p>
-          <form action={archiveDocumentAction} className="doc-subform doc-archive-form">
-            <input type="hidden" name="document_id" value={doc.id} />
-            <label>Причина<input name="reason" required minLength={3} maxLength={500} placeholder="Например: заменён новым документом" /></label>
-            <PendingSubmitButton pendingText="Выполняем…" className="ghost danger-text" type="submit">В архив</PendingSubmitButton>
-          </form>
-        </Fold>}
       </section>
     </main>
   );

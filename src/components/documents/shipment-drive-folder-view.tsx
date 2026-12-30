@@ -10,7 +10,7 @@ import { DRIVE_BATCH_LIMIT } from "@/lib/google/document-classify";
 import { isOrderWorkbook } from "@/lib/shipments/order-workbook";
 import { matchesSearch } from "@/lib/documents/search";
 export type FolderBinding = { folder_id: string; folder_name: string; checked_at: string | null };
-export type FolderFile = { file_id: string; name: string; path: string; mime_type?: string; revision: string; present: boolean; imported_document_id: string | null; imported_revision: string | null; state?: ReconciliationState; candidates?: Candidate[]; verified?: boolean; operation_id?: string; first_seen_at?: string | null; suggested?: { id: string; name: string; reason: string } | null; truck?: { number: number; id: string | null } | null };
+export type FolderFile = { file_id: string; name: string; path: string; mime_type?: string; revision: string; present: boolean; imported_document_id: string | null; removed_document_id?: string | null; imported_revision: string | null; state?: ReconciliationState; candidates?: Candidate[]; verified?: boolean; operation_id?: string; first_seen_at?: string | null; suggested?: { id: string; name: string; reason: string } | null; truck?: { number: number; id: string | null } | null };
 export type FolderActions = { bind: (form: FormData) => Promise<void>; scan: (form: FormData) => Promise<void>; upload: (form: FormData) => Promise<void>; uploadMany?: (form: FormData) => Promise<void>; check?: (form: FormData) => Promise<void>; link?: (form: FormData) => Promise<void> };
 // Files of the Drive folder by subfolder (owner request 13.12.2026): every subfolder folds, its files are one compact
 // line each, and «Загрузить папку» sends every file of the subfolder that is not in Nexus yet. Type and vehicle are
@@ -22,8 +22,9 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
   useEffect(() => { if (window.location.hash === "#drive-folder" && listRef.current) listRef.current.open = true; }, []);
   const [filter, setFilter] = useState("");
   const batchForm = `drive-batch-${shipmentId}`;
-  // Not uploadable at all: another format, larger than the Drive limit, or a «Вн расчеты» table read by the reconciliation.
-  const blocked = (file: FolderFile) => file.state === "unsupported" || file.state === "too_large" || file.state === "workbook";
+  // Not uploadable at all: another format, larger than the Drive limit, a «Вн расчеты» table read by the reconciliation,
+  // or a file whose document an employee deleted from Nexus.
+  const blocked = (file: FolderFile) => file.state === "unsupported" || file.state === "too_large" || file.state === "workbook" || file.state === "removed";
   const group = (file: FolderFile) => file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")).trim() : "Корень папки";
   const uploadable = (file: FolderFile) => file.present && !file.imported_document_id && !blocked(file) && file.state !== "exact";
   const waiting = files.filter(uploadable);
@@ -70,7 +71,8 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
             <input type="hidden" form={batchForm} name={`revision:${file.file_id}`} value={file.revision}/><input type="hidden" form={batchForm} name={`operation:${file.file_id}`} value={file.operation_id ?? ""}/>
             <label className="drive-file-field"><span className="sr-only">Тип документа</span><select form={batchForm} name={`type:${file.file_id}`} defaultValue={file.suggested?.id ?? "auto"} title={file.suggested ? `Предложено: ${file.suggested.reason}` : "Nexus прочитает первую страницу и поставит вид сам"}>{typeOptions}</select></label>
             {transports.length > 0 ? <label className="drive-file-field"><span className="sr-only">Автомобиль</span><select form={batchForm} name={`transport:${file.file_id}`} defaultValue={file.truck?.id ?? ""} title={file.truck?.id ? `Предложено по подпапке «машина ${file.truck.number}»` : undefined}>{truckOptions}</select></label> : <span/>}
-          </> : file.imported_document_id ? <span className="drive-file-actions"><DocumentActions document={documentActions[file.imported_document_id]}/></span> : <span/>}
+          </> : file.imported_document_id ? <span className="drive-file-actions"><DocumentActions document={documentActions[file.imported_document_id]}/></span>
+            : file.state === "removed" && file.removed_document_id ? <span className="drive-file-actions"><a className="ghost button-link compact" href={`/documents/${file.removed_document_id}`}>Открыть или вернуть</a></span> : <span/>}
           {details && <details className="drive-file-more" open={Boolean(!file.imported_document_id && file.candidates?.some(candidate => candidate.basis === "checksum"))}><summary>{file.candidates?.length ? `Похожие документы в Nexus: ${file.candidates.length}` : "Подробнее"}</summary>
             <small>{file.path} · версия Drive {file.revision}</small>
             {file.present && !file.imported_document_id && !blocked(file) && actions.check && <form action={actions.check}>
@@ -109,8 +111,8 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
         <p>{binding.checked_at ? `Список проверен ${new Date(binding.checked_at).toLocaleString("ru-RU", { timeZone: "Asia/Almaty" })}. Файлов в сохранённом списке: ${files.length}.` : "Нажмите «Проверить папку», чтобы увидеть её файлы."}</p></div>
         {files.some(file => file.present && isOrderWorkbook(file.name, file.mime_type ?? "")) && <p><a className="primary button-link" href={`/shipments/${shipmentId}/workbook`}>Сверить поставку с «Вн расчетами»</a> Только сверка: отличия товаров от таблицы, растаможка, стикеры и распределение. Товары поставки берутся из инвойса.</p>}
         <form action={actions.scan}><input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="operation_id" value={operationId ?? ""}/><DriveSubmit pending="Проверяю папку и вложенные папки…">{binding.checked_at ? "Обновить из Drive" : "Проверить папку"}</DriveSubmit></form>
-        <details className="docs-collapse" ref={listRef} open={files.some(file => file.present && !file.imported_document_id)}>
-        <summary>Файлы папки: {files.length}{waiting.length ? ` · ещё не в Nexus: ${waiting.length}` : " · все в Nexus"}</summary>
+        <details className="docs-collapse" ref={listRef} open={files.some(file => file.present && !file.imported_document_id && file.state !== "removed")}>
+        <summary>Файлы папки: {files.length}{waiting.length ? ` · ещё не в Nexus: ${waiting.length}` : files.some(file => file.state === "removed") ? " · новых нет" : " · все в Nexus"}</summary>
         <p className="form-help">Файлы сгруппированы по подпапкам Drive. Тип предложен по названию файла и подпапке, автомобиль — по подпапке («1 машина»); если название ничего не говорит, Nexus прочитает первую страницу и поставит вид сам. «Загрузить папку» загружает все файлы подпапки, которых ещё нет в Nexus (за раз — до {DRIVE_BATCH_LIMIT}). Удалённые или изменённые исходники не удаляют и не заменяют документы Nexus; ярлыки пропускаются.</p>
         {missingTrucks.length > 0 && <p className="fold-notice fold-notice-warning">В папке есть подпапки машин {missingTrucks.map(number => `№${number}`).join(", ")}, а в поставке {transports.length ? "таких автомобилей нет" : "автомобилей ещё нет"}. Добавьте автомобили во вкладке «Доставка», тогда файлы сразу привяжутся к своей машине.</p>}
         <div className="form-grid drive-filters">
@@ -127,7 +129,7 @@ export function ShipmentDriveFolderView({ shipmentId, binding, files, types, tra
           const folderWaiting = waiting.filter(file => group(file) === path);
           return <details className="docs-folder drive-folder" key={path} open={Boolean(search || filter) || folderWaiting.length > 0 && groups.length <= 8}>
             <summary><span className="docs-folder-name">{path}</span><span className="docs-count">{inFolder.length}</span>
-              <span className="docs-folder-summary">{folderWaiting.length ? `ещё не в Nexus: ${folderWaiting.length}` : "все в Nexus"}</span>
+              <span className="docs-folder-summary">{folderWaiting.length ? `ещё не в Nexus: ${folderWaiting.length}` : files.some(file => group(file) === path && file.state === "removed") ? "новых нет" : "все в Nexus"}</span>
               {batch && folderWaiting.length > 0 && <button className="ghost compact" type="submit" form={batchForm} name="confirm" value="yes" formNoValidate disabled={sending} onClick={() => takeFolder(path)}
                 title={folderWaiting.length > DRIVE_BATCH_LIMIT ? `Загрузятся первые ${DRIVE_BATCH_LIMIT}; остальные — следующим нажатием` : undefined}>Загрузить папку ({Math.min(folderWaiting.length, DRIVE_BATCH_LIMIT)})</button>}</summary>
             <div className="compact-list">{inFolder.map(row)}</div>

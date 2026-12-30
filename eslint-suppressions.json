@@ -89,7 +89,7 @@
   },
   "src/app/documents/[id]/page.tsx": {
     "nexus/form-keeps-input": {
-      "count": 3
+      "count": 2
     }
   },
   "src/app/finance/cash/page.tsx": {

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { extractShipmentSourcesAction } from "@/app/shipments/source-document-actions";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { requireUser } from "@/lib/auth/access";
+import { isUuid } from "@/lib/documents/rules";
 import { loadShipmentDocuments } from "@/lib/documents/shipment-list";
 import { nextToCheck, plural } from "@/lib/documents/todo-list";
 import type { buildShipmentDocumentReadiness } from "@/lib/templates/readiness";
@@ -17,7 +18,7 @@ import { ShipmentDocumentView } from "./shipment-document-view";
 import { ShipmentDriveFolderPanel } from "./shipment-drive-folder-panel";
 
 type Notice = { kind: "error" | "success"; message: string };
-export type DocumentsTabQuery = { doc?: string; panel?: string; type?: string; vehicle?: string; edit?: string; extract?: string;
+export type DocumentsTabQuery = { doc?: string; deleted?: string; panel?: string; type?: string; vehicle?: string; edit?: string; extract?: string;
   error?: string; success?: string; source_error?: string; source_success?: string; check_error?: string; check_success?: string };
 
 const notice = (error?: string, success?: string): Notice | undefined => (error ? { kind: "error", message: error } : success ? { kind: "success", message: success } : undefined);
@@ -53,7 +54,7 @@ export async function ShipmentDocumentsTab({ shipmentId, query, templates, readi
     title: opened.typeName,
     subtitle: [opened.vehicles.length ? `Машина ${opened.vehicles.map(number => `№${number}`).join(", ")}` : "", opened.number ? `№ ${opened.number}` : "", opened.rejected ? "отклонён" : ""].filter(Boolean).join(" · ") || opened.title,
     body: <ShipmentDocumentView key={opened.id} shipmentId={shipmentId} document={opened} findings={findings} next={nextToCheck(list, opened.id)} readiness={readiness}
-      canUpdate={data.canUpdate} canSplit={data.canUpload && data.canExtract} editing={query.edit === "requisites"}/>,
+      canUpdate={data.canUpdate} canDelete={data.canDelete} canSplit={data.canUpload && data.canExtract} editing={query.edit === "requisites"}/>,
   };
   else if (panel === "upload" && data.canUpload) drawer = {
     title: typeName ? `Загрузить: ${typeName}` : "Загрузить файлы", subtitle: vehicle && `Машина №${vehicle.sequenceNo}`,
@@ -70,7 +71,8 @@ export async function ShipmentDocumentsTab({ shipmentId, query, templates, readi
     {query.extract === "1" && data.canExtract && <AutoExtractAfterImport shipmentId={shipmentId}/>}
     <DocumentTodoListView list={list} scope="в поставке" shown={`${query.doc ?? ""}|${query.panel ?? ""}|${query.type ?? ""}|${query.vehicle ?? ""}`}
       empty="К поставке ещё не привязан ни один документ." notice={drawer ? undefined : <><NoticeLine value={general ?? checked}/>
-        {query.doc && <p className="login-error">Этого документа нет в поставке: он в архиве или отвязан.</p>}
+        {query.deleted && isUuid(query.deleted) && <p className="form-help">Удалили не тот документ? <Link prefetch={false} href={`/documents/${query.deleted}`}>Откройте его и нажмите «Вернуть документ»</Link>.</p>}
+        {query.doc && <p className="login-error">Этого документа нет в поставке: он удалён или отвязан.{isUuid(query.doc) && <> <Link prefetch={false} href={`/documents/${query.doc}`}>Открыть карточку документа</Link></>}</p>}
         {data.checkFailed && <p className="login-error">Проверка документов сейчас недоступна: замечания не показаны. Обновите страницу.</p>}</>}
       menus={<>
         {(data.canUpload || data.canImport) && <DocumentMenu label="+ Добавить" className="primary">

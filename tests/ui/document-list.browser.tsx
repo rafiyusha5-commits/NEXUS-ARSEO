@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BulkDocumentUpload } from "../../src/components/documents/bulk-document-upload";
+import { DocumentDelete } from "../../src/components/documents/document-delete";
 import { DocumentDrawer } from "../../src/components/documents/document-drawer";
 import { DocumentMenu } from "../../src/components/documents/document-menu";
 import { DocumentScope } from "../../src/components/documents/document-scope";
@@ -40,8 +41,10 @@ function Opened({ doc }: { doc: string }) {
         <ReviewFields editable fields={[{ key: "invoice_number", label: "Номер инвойса", type: "text", value: "PI-2041", unsure: false }, { key: "invoice_date", label: "Дата инвойса", type: "date", value: "2026-12-09", unsure: false },
           { key: "gross_weight_kg", label: "Вес брутто, кг", type: "number", value: "12480", unsure: true }, { key: "seals", label: "Пломбы", type: "text", value: "", unsure: false }]}/>
         <div className="review-submit"><label className="check-label"><input type="checkbox" name="apply_to_shipment"/> Записать эти данные в карточку поставки</label><button className="primary" type="submit">Всё верно</button></div>
-      </form><output id="sent">{sent}</output>
-        <p className="doc-actions"><a className="ghost button-link compact" href={sheet}>Скачать</a></p></div></div>
+      </form><output id="sent" style={{ overflowWrap: "anywhere" }}>{sent}</output>
+        <div className="doc-actions"><a className="ghost button-link compact" href={sheet}>Скачать</a><a className="ghost button-link compact" href={sheet}>Карточка документа</a>
+          <DocumentDelete documentId={doc} elsewhere={["IMP-2026-0042 · AB-50"]} action={form => { document.getElementById("deleted")!.textContent = JSON.stringify(Object.fromEntries(form)); }}/></div>
+        <output id="deleted" style={{ overflowWrap: "anywhere" }}/></div></div>
   </DocumentScope>;
 }
 

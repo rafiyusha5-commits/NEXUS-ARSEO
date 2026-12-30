@@ -1,13 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { documentReturn } from "@/lib/documents/return-to";
+import { documentDeletedReturn, documentReturn } from "@/lib/documents/return-to";
+import { recheckShipmentsOfDocument } from "@/lib/documents/document-shipments";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { publicErrorMessage } from "@/lib/errors/public-message";
 import {
   addDocumentVersion,
   archiveDocument,
+  restoreDocument,
   type OperationDeps,
   type UploadedFile,
 } from "@/lib/documents/operations.ts";
@@ -90,12 +92,26 @@ export async function addDocumentVersionAction(formData: FormData) {
 export async function archiveDocumentAction(formData: FormData) {
   const { supabase, user } = await requireUser();
   const documentId = text(formData, "document_id");
-  const back = isUuid(documentId) ? `/documents/${documentId}` : "/documents";
+  const back = isUuid(documentId) ? documentReturn(formData, documentId) : "/documents";
   const result = await archiveDocument(createDocumentGateway(supabase, user.id), documentId, text(formData, "reason"));
   if (!result.ok) redirect(withMessage(back, "error", result.error));
+  for (const id of await recheckShipmentsOfDocument(supabase, documentId)) revalidatePath(`/shipments/${id}`);
+  revalidatePath(`/documents/${documentId}`);
+  revalidatePath("/documents");
+  redirect(withMessage(documentDeletedReturn(formData, documentId), "success", "Документ удалён. Файл и история сохранены в архиве"));
+}
+
+/** «Вернуть»: a document deleted by mistake is in work again, where it was. */
+export async function restoreDocumentAction(formData: FormData) {
+  const { supabase, user } = await requireUser();
+  const documentId = text(formData, "document_id");
+  const back = isUuid(documentId) ? `/documents/${documentId}` : "/documents";
+  const result = await restoreDocument(createDocumentGateway(supabase, user.id), documentId);
+  if (!result.ok) redirect(withMessage(back, "error", result.error));
+  for (const id of await recheckShipmentsOfDocument(supabase, documentId)) revalidatePath(`/shipments/${id}`);
   revalidatePath(back);
   revalidatePath("/documents");
-  redirect(withMessage(back, "success", "Документ перенесён в архив. Файлы и история сохранены"));
+  redirect(withMessage(back, "success", "Документ возвращён. Он снова виден там, к чему относится"));
 }
 
 export async function updateDocumentAction(formData: FormData) {

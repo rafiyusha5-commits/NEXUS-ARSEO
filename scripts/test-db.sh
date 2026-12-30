@@ -403,6 +403,9 @@ echo "re-applying document migrations (idempotency check)"
 # Weights of the cargo documents only (202612300100) replaces document_check_findings of 202609279200 and
 # refresh_document_check of 202609276400 re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612300100_document_check_cargo_weights.sql" >/dev/null
+# Deleting and returning a document (202612310200) replaces archive_document of 202609271001 and grants its RPCs after the
+# hardening re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202612310200_document_delete_restore.sql" >/dev/null
 
 # The requests of the application against this schema (docs/regression-guards.md). Needs the packages of the project:
 # without them, as in the Docker runner, the check is left out; CI must run it.

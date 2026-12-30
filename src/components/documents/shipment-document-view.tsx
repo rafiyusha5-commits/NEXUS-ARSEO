@@ -1,28 +1,38 @@
 import Link from "next/link";
-import { clearDocumentAutofillAction } from "@/app/documents/actions";
+import { archiveDocumentAction, clearDocumentAutofillAction } from "@/app/documents/actions";
 import { createDocumentCheckTaskAction } from "@/app/shipments/document-check-actions";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { requireUser } from "@/lib/auth/access";
 import { FIELD_LABELS, describeValues, type CheckFinding } from "@/lib/document-check/rules";
+import { resolveLinkTargets } from "@/lib/documents/link-objects";
 import type { ShipmentDocument } from "@/lib/documents/shipment-list";
 import { loadPermissions } from "@/lib/permissions";
 import type { buildShipmentDocumentReadiness } from "@/lib/templates/readiness";
+import { DocumentDelete } from "./document-delete";
 import { DocumentRequisites, ReplaceDocumentFile, type DocumentCard } from "./document-requisites";
 import { DocumentScope } from "./document-scope";
 import { DocumentSheet } from "./document-sheet";
 import { ShipmentSourceDocumentsPanel } from "./shipment-source-documents-panel";
 
+/** Where the document stands besides this shipment: «Удалить» takes it from there too. */
+async function otherPlaces(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], documentId: string, shipmentId: string): Promise<string[]> {
+  const { data } = await supabase.from("document_links").select("entity_type,entity_id").eq("document_id", documentId).is("removed_at", null);
+  const targets = await resolveLinkTargets(supabase, data ?? []);
+  return [...new Set([...targets.values()].filter(target => target.href !== `/shipments/${shipmentId}`).map(target => target.label))];
+}
+
 /** Everything about one document of a shipment in one place: the sheet, what is wrong with it, what was read in it,
  *  its card and what can be done with it (22.12.2026). The forms are the ones other pages use. */
-export async function ShipmentDocumentView({ shipmentId, document, findings, next, readiness, canUpdate, canSplit, editing }: {
+export async function ShipmentDocumentView({ shipmentId, document, findings, next, readiness, canUpdate, canDelete, canSplit, editing }: {
   shipmentId: string; document: ShipmentDocument; findings: CheckFinding[]; next: string | null;
-  readiness?: ReturnType<typeof buildShipmentDocumentReadiness> | null; canUpdate: boolean; canSplit: boolean; editing: boolean;
+  readiness?: ReturnType<typeof buildShipmentDocumentReadiness> | null; canUpdate: boolean; canDelete: boolean; canSplit: boolean; editing: boolean;
 }) {
   const { supabase } = await requireUser();
-  const [permissions, { data }, { data: types }] = await Promise.all([
+  const [permissions, { data }, { data: types }, elsewhere] = await Promise.all([
     loadPermissions(supabase, ["tasks.create"] as const),
     supabase.from("documents").select("document_type_id,title,document_number,document_date,valid_until,language,amount,currency_id,description").eq("id", document.id).maybeSingle(),
     canUpdate ? supabase.from("document_types").select("id,name_ru,is_active").order("sort_order") : { data: [] },
+    canDelete ? otherPlaces(supabase, document.id, shipmentId) : [],
   ]);
   const card = data as DocumentCard | null;
   const own = findings.filter(finding => finding.documentId === document.id);
@@ -47,11 +57,12 @@ export async function ShipmentDocumentView({ shipmentId, document, findings, nex
         {canUpdate && document.autofilled.length > 0 && !["review", "pending"].includes(document.reading) && <form action={clearDocumentAutofillAction} className="doc-autofill">
           <input type="hidden" name="document_id" value={document.id}/>
           <span>Заполнил Nexus: {document.autofilled.join(", ")}.</span><PendingSubmitButton className="ghost compact" pendingText="Сохраняем…">Проверено</PendingSubmitButton></form>}
-        <p className="doc-actions">
+        <div className="doc-actions">
           {download && <a className="ghost button-link compact" href={download}>Скачать</a>}
           {canSplit && document.splittable && <Link className="ghost button-link compact" prefetch={false} href={`/shipments/${shipmentId}/split/${document.id}`}>Разделить скан</Link>}
           <Link className="ghost button-link compact" prefetch={false} href={`/documents/${document.id}`}>Карточка документа</Link>
-        </p>
+          {canDelete && <DocumentDelete documentId={document.id} action={archiveDocumentAction} elsewhere={elsewhere}/>}
+        </div>
         {canUpdate && <ReplaceDocumentFile documentId={document.id}/>}
         {document.notes.map(note => <p className="form-help" key={note}>{note}</p>)}
       </div>

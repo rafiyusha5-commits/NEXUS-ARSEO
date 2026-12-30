@@ -15,6 +15,7 @@ import {
   validateDocumentMetadata,
   validateLinks,
 } from "./rules.ts";
+import { ruleViolationMessage } from "../errors/public-message.ts";
 
 export const SIGNED_URL_TTL_SECONDS = 60;
 
@@ -31,15 +32,20 @@ export type DocumentPermissions = {
 
 export type StorageFailure = { message: string; statusCode?: string | number | null };
 
+export type GatewayError = { code?: string; message: string };
+
 export type DocumentGateway = {
   permissions(): Promise<DocumentPermissions>;
-  findDocumentWithChecksum(checksum: string): Promise<{ id: string; title: string } | null>;
+  /** A document in work first; a deleted one only when the file is nowhere else. */
+  findDocumentWithChecksum(checksum: string): Promise<{ id: string; title: string; archived?: boolean } | null>;
   getDocumentState(documentId: string): Promise<{ archived: boolean; checksums: string[] } | null>;
   uploadFile(path: string, bytes: Uint8Array, contentType: string): Promise<StorageFailure | null>;
   removeFile(path: string): Promise<void>;
   registerDocument(input: RegisterDocumentCall): Promise<string | null>;
   insertVersion(input: InsertVersionCall): Promise<string | null>;
-  archiveDocument(documentId: string, reason: string): Promise<string | null>;
+  /** The database error itself: a rule of the database is shown to the employee, anything else is not. */
+  archiveDocument(documentId: string, reason: string): Promise<GatewayError | null>;
+  restoreDocument(documentId: string): Promise<GatewayError | null>;
   getVersionFile(documentId: string, versionId: string | null): Promise<{ path: string; filename: string; versionNumber: number } | null>;
   /** `downloadName: null` — a link that shows the file instead of saving it. */
   createSignedUrl(path: string, expiresInSeconds: number, downloadName: string | null): Promise<string | null>;
@@ -79,6 +85,8 @@ export type OperationDeps = {
 };
 
 const fail = (code: ErrorCode, error: string): OperationResult<never> => ({ ok: false, code, error });
+
+export const WHERE_TO_RESTORE = "Чтобы он снова был в работе, откройте его в «Документы» → «Архив документов» и нажмите «Вернуть документ»";
 
 export const STORAGE_NOT_CONFIGURED_MESSAGE =
   "Хранилище документов не настроено: в Supabase нет приватного bucket «nexus-documents». " +
@@ -135,12 +143,15 @@ export async function registerDocumentWithFile(
   if ("error" in checked) return fail("invalid", checked.error ?? "Некорректный файл");
 
   const checksum = await deps.sha256Hex(checked.bytes);
-  let existing: { id: string; title: string } | null;
+  let existing: { id: string; title: string; archived?: boolean } | null;
   try {
     existing = await gateway.findDocumentWithChecksum(checksum);
   } catch {
     // Without the check a repeated file would be registered twice: stop instead.
     return fail("failed", "Не удалось проверить, загружался ли этот файл раньше. Повторите загрузку");
+  }
+  if (existing?.archived) {
+    return fail("duplicate", `Этот файл уже был в Nexus, документ «${existing.title}» удалён. ${WHERE_TO_RESTORE}`);
   }
   if (existing) {
     return fail("duplicate", `Этот файл уже зарегистрирован: «${existing.title}». Откройте документ и добавьте нужную связь`);
@@ -217,6 +228,7 @@ export async function addDocumentVersion(
   return { ok: true, value: null };
 }
 
+/** «Удалить»: the document leaves the work, its file and history stay in the archive (202612310200). */
 export async function archiveDocument(
   gateway: DocumentGateway,
   documentId: string,
@@ -224,12 +236,22 @@ export async function archiveDocument(
 ): Promise<OperationResult<null>> {
   if (!isUuid(documentId)) return fail("invalid", "Некорректный документ");
   const permissions = await gateway.permissions();
-  if (!permissions.archive) return fail("forbidden", "Недостаточно прав для архивирования документа");
+  if (!permissions.archive) return fail("forbidden", "Удалять документы может администратор или директор");
   const trimmed = reason.trim();
-  if (trimmed.length < 3) return fail("invalid", "Укажите причину архивирования");
+  if (trimmed.length < 3) return fail("invalid", "Укажите причину удаления");
   if (trimmed.length > 500) return fail("invalid", "Причина не должна быть длиннее 500 символов");
   const error = await gateway.archiveDocument(documentId, trimmed);
-  if (error) return fail("failed", "Документ не перенесён в архив. Повторите попытку");
+  if (error) return fail("failed", ruleViolationMessage(error, "Документ не удалён. Повторите попытку"));
+  return { ok: true, value: null };
+}
+
+/** «Вернуть»: a document deleted by mistake comes back where it was; its links were never removed. */
+export async function restoreDocument(gateway: DocumentGateway, documentId: string): Promise<OperationResult<null>> {
+  if (!isUuid(documentId)) return fail("invalid", "Некорректный документ");
+  const permissions = await gateway.permissions();
+  if (!permissions.archive) return fail("forbidden", "Возвращать документы может администратор или директор");
+  const error = await gateway.restoreDocument(documentId);
+  if (error) return fail("failed", ruleViolationMessage(error, "Документ не возвращён. Повторите попытку"));
   return { ok: true, value: null };
 }
 

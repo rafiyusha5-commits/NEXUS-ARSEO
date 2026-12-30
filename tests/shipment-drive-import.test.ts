@@ -8,6 +8,7 @@ import * as files from "../src/lib/documents/files.ts";
 import { insideFolder } from "../src/lib/google/shipment-folder.ts";
 import { isUuid } from "../src/lib/documents/rules.ts";
 import * as processingStatus from "../src/lib/documents/processing-status.ts";
+import * as publicMessage from "../src/lib/errors/public-message.ts";
 import * as workflow from "../src/lib/agent/shipment-workflow.ts";
 import { isShipmentDriveRoot } from "../src/lib/google/shipment-drive.ts";
 import { tooLarge } from "../src/lib/google/folder-reconciliation.ts";
@@ -20,13 +21,14 @@ const action = ts.transpileModule(readFileSync(new URL("../src/app/shipments/dri
 }).outputText;
 const cases = [
   ...["Invoice.pdf", "Despatch note.pdf", "ДТ Поставка 19.03.2026.pdf", "Заявка на перевозку.docx", "a".repeat(150) + ".pdf"].map(filename => ({ filename, fault: "" })),
-  ...["timeout", "stream", "storage", "lost-response", "lost-response-moved", "revoked", "forged", "after-download", "after-storage", "changed-during-download"].map(fault => ({ filename: "Synthetic.pdf", fault })),
+  ...["timeout", "stream", "storage", "lost-response", "lost-response-moved", "revoked", "forged", "after-download", "after-storage", "changed-during-download", "deleted-receipt", "deleted-copy"].map(fault => ({ filename: "Synthetic.pdf", fault })),
 ];
 for (const { filename, fault } of cases) {
   test(`Drive action ${fault || "success"}: ${filename.slice(0, 50)}`, async () => {
     const shipment = randomUUID(), existing = randomUUID(), type = randomUUID();
     const bytes = new TextEncoder().encode(filename.endsWith("docx") ? "PK\x03\x04test" : "%PDF-1.4\ntest");
     const source: { file_id: string; revision: string; present: boolean; imported_document_id: string | null; imported_revision: string | null } = { file_id: "Drive_file_123456", revision: "7", present: true, imported_document_id: null, imported_revision: null };
+    if (fault === "deleted-receipt") { source.imported_document_id = existing; source.imported_revision = source.revision; }
     const folder = "Drive_folder_123456";
     const uploaded: string[] = [], removed: string[] = [];
     let registrations = 0;
@@ -38,7 +40,9 @@ for (const { filename, fault } of cases) {
       upload: async (path: string, actual: Uint8Array) => { assert.ok(files.isDocumentStoragePath(path)); assert.deepEqual(actual, bytes); uploaded.push(path); return { error: fault === "storage" ? { message: "SYNTH_SECRET provider detail" } : null }; },
       remove: async (paths: string[]) => { removed.push(...paths); return { error: null }; },
     };
-    const supabase = { from: (table: string) => query(table === "document_versions" ? {
+    // A document deleted from Nexus: read by its id it says so, among the documents in work it is not found.
+    const deleted = () => { let working = false; const q = { select: () => q, eq: () => q, neq: () => q, is: () => { working = true; return q; }, maybeSingle: async () => ({ data: working ? null : { id: existing, archived_at: "2026-12-30T10:00:00Z" } }) }; return q; };
+    const supabase = { from: (table: string) => table === "documents" && fault.startsWith("deleted") ? deleted() : query(table === "document_versions" ? {
       id: randomUUID(), document_id: existing, version_number: 1, storage_bucket: files.DOCUMENT_BUCKET,
       storage_path: "synthetic/existing.pdf", file_size_bytes: bytes.length,
     } : { id: shipment, current_version: 1 }), storage: { from: () => storage } };
@@ -68,7 +72,7 @@ for (const { filename, fault } of cases) {
       "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db },
       "@/lib/google/shipment-folder": { insideFolder },
       "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/folder-reconciliation": { tooLarge },
-      "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
+      "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/errors/public-message": publicMessage, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
       "@/lib/google/drive-server": { shipmentDrive: () => ({
         scopedReference: async () => {
           referenceCalls++;
@@ -90,10 +94,11 @@ for (const { filename, fault } of cases) {
       assert.ok(error instanceof Error);
       assert.equal(error.message.includes("SYNTH_SECRET"), false);
       assert.equal(error.message.includes("success="), !fault);
+      assert.equal(decodeURIComponent(error.message).includes("удалён из Nexus"), fault.startsWith("deleted"), "only a deleted document is called deleted");
       return true;
     });
-    assert.equal(registrations, ["timeout", "stream", "storage", "forged", "after-download", "after-storage", "changed-during-download"].includes(fault) ? 0 : 1);
-    assert.equal(uploaded.length, ["timeout", "stream", "forged", "after-download", "changed-during-download"].includes(fault) ? 0 : 1);
+    assert.equal(registrations, ["timeout", "stream", "storage", "forged", "after-download", "after-storage", "changed-during-download", "deleted-receipt", "deleted-copy"].includes(fault) ? 0 : 1);
+    assert.equal(uploaded.length, ["timeout", "stream", "forged", "after-download", "changed-during-download", "deleted-receipt", "deleted-copy"].includes(fault) ? 0 : 1);
     assert.deepEqual(removed, fault ? [] : uploaded, "never delete a possibly registered staging file");
     if (["after-download", "after-storage", "changed-during-download"].includes(fault)) {
       const retained = [...uploaded];
@@ -152,7 +157,7 @@ test("Drive batch upload: one operation per file, untyped files are reported", a
     "@/lib/permissions": { loadPermissions: async (_: unknown, names: string[]) => Object.fromEntries(names.map(n => [n, true])) },
     "@/lib/documents/rules": { isUuid }, "@/lib/documents/files": files, "@/lib/documents/processing-status": processingStatus,
     "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db }, "@/lib/google/shipment-folder": { insideFolder },
-    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/folder-reconciliation": { tooLarge }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
+    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/folder-reconciliation": { tooLarge }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/errors/public-message": publicMessage, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
     "@/lib/google/drive-server": { shipmentDrive: () => ({
       scopedReference: async (id: string) => ({ ancestors: ["Drive_folder_123456"], version: sources[id].revision }),
       download: async () => ({ blob: new Blob([bytes]), filename: "Synthetic.pdf" }),
@@ -209,7 +214,7 @@ test("Drive batch upload: kind by content and the truck of the folder", async ()
     "@/lib/permissions": { loadPermissions: async (_: unknown, names: string[]) => Object.fromEntries(names.map(n => [n, true])) },
     "@/lib/documents/rules": { isUuid }, "@/lib/documents/files": files, "@/lib/documents/processing-status": processingStatus,
     "@/lib/google/shipment-gateway": { shipmentDriveGateway: async () => db }, "@/lib/google/shipment-folder": { insideFolder },
-    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/folder-reconciliation": { tooLarge }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: { code: "cmr", reason: "по содержимому: международная накладная CMR" }, reading: { pageCount: 1, pages: [], by: "ocr" } }) },
+    "@/lib/google/shipment-drive": { isShipmentDriveRoot }, "@/lib/google/folder-reconciliation": { tooLarge }, "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/errors/public-message": publicMessage, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: { code: "cmr", reason: "по содержимому: международная накладная CMR" }, reading: { pageCount: 1, pages: [], by: "ocr" } }) },
     "@/lib/google/drive-server": { shipmentDrive: () => ({
       scopedReference: async (id: string) => ({ ancestors: ["Drive_folder_123456"], version: sources[id].revision }),
       download: async () => ({ blob: new Blob([bytes]), filename: "Synthetic.pdf" }),

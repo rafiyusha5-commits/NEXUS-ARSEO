@@ -17,7 +17,10 @@ import { DRIVE_ID } from "@/lib/google/drive-readonly";
 import { DRIVE_BATCH_LIMIT } from "@/lib/google/document-classify";
 import { processingErrorCode, processingErrors, processingDiagnostic, type ProcessingStage } from "@/lib/documents/processing-status";
 import { detectFileKind } from "@/lib/documents/page-reading";
+import { PublicError } from "@/lib/errors/public-message";
 
+/** Deleted in Nexus: the file on Drive stays, and loading it again would only make a second document of it. */
+const deletedDocument = () => new PublicError("Документ этого файла удалён из Nexus. Чтобы он снова был в работе, откройте его в «Документы» → «Архив документов» и нажмите «Вернуть документ»");
 /** «Определить по содержимому» (owner decision 09.12.2026): the kind is read from the first page of the file. */
 const AUTO_TYPE = "auto";
 
@@ -61,7 +64,7 @@ async function claimed(ctx: Context, operationId: string, kind: Kind, fileId: st
     const code = processingErrorCode(error, stage);
     try { await record?.(stage, code === "SAVE_UNCERTAIN" ? "needs_action" : "failed", code); } catch { /* expired session/lease: UI derives needs_action after lease expiry */ }
     console.info("[document-processing]", processingDiagnostic(operationId, stage, started, Date.now(), code));
-    return { ok: false, message: processingErrors[code] };
+    return { ok: false, message: error instanceof PublicError ? error.message : processingErrors[code] };
   }
 }
 async function operation(form: FormData, kind: Kind, work: Work) {
@@ -204,7 +207,8 @@ async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: st
       // A saved receipt avoids a second upload, not the live-source boundary.
       // Recheck membership/revision before reporting a successful retry.
       insideFolder(await drive.scopedReference(source.file_id, signal), binding.folder_id, source.revision);
-      const visible = await supabase.from("documents").select("id").eq("id", source.imported_document_id).maybeSingle();
+      const visible = await supabase.from("documents").select("id,archived_at").eq("id", source.imported_document_id).maybeSingle();
+      if (visible.data?.archived_at) throw deletedDocument();
       if (visible.error || !visible.data || source.imported_revision !== source.revision) throw new Error("Файл изменён или недоступен");
       return "Сохранённая квитанция импорта найдена. Повторная загрузка, версия и подтверждение не создавались.";
     }
@@ -233,6 +237,8 @@ async function importWork(ctx: Parameters<Work>[0], fileId: string, revision: st
     // The old upload action can also reuse a checksum match. Do not let it
     // bypass byte verification merely because the employee chose "upload".
     for (const candidate of await storedCandidates(supabase, checksum)) {
+      const kept = await supabase.from("documents").select("id,archived_at").eq("id", candidate.document_id).maybeSingle();
+      if (kept.data?.archived_at) throw deletedDocument();
       if (!await verifyStoredBytes(ctx, candidate, checksum)) throw new Error("Не удалось проверить совпадение содержимого. Требуется отдельный разбор документа.");
     }
     const document = randomUUID();

@@ -40,7 +40,7 @@ export type ShipmentDocuments =
       /** The reading a link of a notification names, and its document. */
       readings: Record<string, string>;
       vehicles: { id: string; sequenceNo: number }[]; types: Map<string, string>;
-      canUpload: boolean; canSeeDrive: boolean; canImport: boolean; canExtract: boolean; canUpdate: boolean; driveNew: number; workbook: boolean };
+      canUpload: boolean; canSeeDrive: boolean; canImport: boolean; canExtract: boolean; canUpdate: boolean; canDelete: boolean; driveNew: number; workbook: boolean };
 
 export async function loadShipmentDocuments(supabase: SupabaseClient, shipmentId: string): Promise<ShipmentDocuments> {
   // The shipment and its vehicles are read together with the permissions (RLS limits both).
@@ -132,7 +132,7 @@ export async function loadShipmentDocuments(supabase: SupabaseClient, shipmentId
   const canSeeDrive = Boolean(rights["documents.drive.view"] && rights["shipments.view"] && rights["shipments.update"] && rights["prices.purchase.view"]);
   const canImport = canSeeDrive && permissions.create;
   return {
-    state: "ready", documents, findings, checkFailed: Boolean(check.error), vehicles, canSeeDrive, canImport, canUpload: permissions.create, canUpdate: permissions.update,
+    state: "ready", documents, findings, checkFailed: Boolean(check.error), vehicles, canSeeDrive, canImport, canUpload: permissions.create, canUpdate: permissions.update, canDelete: permissions.archive,
     canExtract: rights["source_documents.extract"], driveNew: drive?.uploadable ?? 0, workbook: drive?.workbook ?? false,
     readings: Object.fromEntries((sources.data ?? []).map(row => [row.id as string, row.document_id as string])),
     types: new Map(rules.map(rule => [rule.typeId, rule.typeName])),

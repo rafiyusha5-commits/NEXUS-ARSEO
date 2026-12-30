@@ -37,7 +37,7 @@ export async function ShipmentDriveFolderPanel({ shipmentId, initialFolder }: { 
     receipts = (history.data ?? []) as ProcessingReceipt[];
     if (binding) {
       await shipmentDrive().scopedReference(binding.folder_id, AbortSignal.timeout(12000));
-      const [fileResult, typeResult, documentResult, versionResult, linkResult, reviewResult, transportResult] = await Promise.all([
+      const [fileResult, typeResult, documentResult, versionResult, linkResult, reviewResult, transportResult, deletedResult] = await Promise.all([
         selectAll((from, to) => db.from("shipment_drive_files").select("file_id,name,path,mime_type,size,revision,present,imported_document_id,imported_revision,checked_revision,checked_checksum,verified_version_ids,first_seen_at").eq("shipment_id", shipmentId).order("path").order("file_id").range(from, to)),
         session.from("document_types").select("id,code,name_ru").eq("is_active", true).order("name_ru"),
         selectAll((from, to) => session.from("documents").select("id,title,document_type_id,status,current_version,original_filename").is("archived_at", null).neq("status", "rejected").order("id").range(from, to)),
@@ -45,8 +45,9 @@ export async function ShipmentDriveFolderPanel({ shipmentId, initialFolder }: { 
         selectAll((from, to) => session.from("document_links").select("document_id,id").eq("entity_type", "shipment").eq("entity_id", shipmentId).is("removed_at", null).order("id").range(from, to)),
         selectAll((from, to) => session.from("shipment_source_extractions").select("id,document_id,document_version_id,status,reviewed_at").eq("shipment_id", shipmentId).neq("status", "superseded").order("id").range(from, to)),
         session.from("shipment_transports").select("id,sequence_no").eq("shipment_id", shipmentId).neq("status", "cancelled").order("sequence_no"),
+        selectAll((from, to) => session.from("documents").select("id").not("archived_at", "is", null).order("id").range(from, to)),
       ]);
-      if (fileResult.error || typeResult.error || documentResult.error || versionResult.error || linkResult.error || reviewResult.error || transportResult.error) throw new Error("Unavailable");
+      if (fileResult.error || typeResult.error || documentResult.error || versionResult.error || linkResult.error || reviewResult.error || transportResult.error || deletedResult.error) throw new Error("Unavailable");
       transports = transportResult.data ?? [];
       types = typeResult.data ?? [];
       const documents: VisibleDocument[] = (documentResult.data ?? []).flatMap(d => {
@@ -58,11 +59,12 @@ export async function ShipmentDriveFolderPanel({ shipmentId, initialFolder }: { 
           versionId: version.id, version: version.version_number, checksum: version.checksum_sha256, filename: d.original_filename }] : [];
       });
       const linkedIds = new Set((linkResult.data ?? []).map(l => l.document_id));
+      const deletedIds = new Set((deletedResult.data ?? []).map(d => d.id as string));
       files = (fileResult.data ?? []).map(file => {
         const hint = suggestDocumentType(file.path, file.name);
         const type = hint && types.find(item => item.code === hint.code);
         const truck = suggestTransportNumber(file.path);
-        return { ...reconcileSource(file, documents, linkedIds), mime_type: file.mime_type, first_seen_at: file.first_seen_at, operation_id: randomUUID(),
+        return { ...reconcileSource(file, documents, linkedIds, deletedIds), mime_type: file.mime_type, first_seen_at: file.first_seen_at, operation_id: randomUUID(),
           suggested: type ? { id: type.id, name: type.name_ru, reason: hint.reason } : null,
           truck: truck ? { number: truck, id: transports.find(item => item.sequence_no === truck)?.id ?? null } : null };
       });
