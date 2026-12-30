@@ -80,7 +80,7 @@ export async function ShipmentDocumentsTab({ shipmentId, query, templates, readi
         </DocumentMenu>}
         <DocumentMenu label="⋯" name="Другие действия с документами" className="ghost todo-more">
           <Link prefetch={false} href={`/shipments/${shipmentId}/reconcile`}>Сверка поставки<small>где документы расходятся между собой</small></Link>
-          <Link prefetch={false} scroll={false} href={`${tab}&panel=check`}>Замечания Nexus{findings.length > 0 && `: ${findings.length}`}<small>{errors ? `ошибок ${errors}, предупреждений ${list.warnings}` : list.warnings ? `предупреждений ${list.warnings}` : "замечаний нет"}</small></Link>
+          <Link prefetch={false} scroll={false} href={`${tab}&panel=check`}>Замечания Nexus{errors + list.warnings > 0 && `: ${errors + list.warnings}`}<small>{errors ? `ошибок ${errors}, предупреждений ${list.warnings}` : list.warnings ? `предупреждений ${list.warnings}` : "замечаний нет"}</small></Link>
           {data.workbook && <Link prefetch={false} href={`/shipments/${shipmentId}/workbook`}>Сверка с «Вн расчетами»</Link>}
           {data.canSeeDrive && !data.canImport && <Link prefetch={false} scroll={false} href={`${tab}&panel=drive`}>Папка Google Drive</Link>}
           {data.canExtract && <form action={extractShipmentSourcesAction} id="recognise-documents"><input type="hidden" name="shipment_id" value={shipmentId}/>

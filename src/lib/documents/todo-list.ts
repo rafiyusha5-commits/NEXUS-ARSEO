@@ -130,7 +130,7 @@ export function shipmentDocumentList(input: ShipmentListInput): DocumentTodoList
   return {
     todo: [...need, ...orphans, ...drive, ...reading, ...check.map(entry => entry.item)], ready: grouped(ready),
     later: lines.filter(line => line.tone === "later").map(line => line.name),
-    documents: input.documents.length, warnings: input.findings.length - errors.length,
+    documents: input.documents.length, warnings: input.findings.filter(finding => finding.severity === "warning").length,
   };
 }
 
