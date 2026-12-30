@@ -61,6 +61,22 @@ try {
     for (const box of await rows.evaluateAll(all => all.map(row => row.getBoundingClientRect().height))) assert.ok(box >= 44, 'a line is large enough for a thumb');
     await fits('the list'); await shot('list');
     await fold.click(); assert.equal(await rows.count(), 8); await fold.click(); assert.equal(await rows.count(), 4);
+    // «Удалить» ends every line that is a document, and only those; the document itself is not opened by it.
+    const trash = page.locator('.todo-delete'), packing = page.locator('.todo-line').filter({ hasText: 'Упаковочный лист' });
+    assert.equal(await trash.count(), 3, 'a missing document has nothing to delete');
+    for (const box of await trash.evaluateAll(all => all.map(button => button.getBoundingClientRect().height))) assert.ok(box >= 44, 'the button is large enough for a thumb');
+    await packing.locator('.todo-delete').click(); assert.equal(address(), tab, 'the document is not opened');
+    assert.match(await packing.innerText(), /другая поставка/); await fits('deleting in the list'); await shot('line-delete');
+    await page.getByRole('button', { name: /^Удалить: Инвойс/ }).click(); assert.equal(await page.locator('.doc-delete-form').count(), 1, 'one document at a time');
+    await page.keyboard.press('Escape'); assert.equal(await page.locator('.doc-delete-form').count(), 0);
+    // Focus returns to the button.
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.startsWith('Удалить: Инвойс'));
+    await packing.locator('.todo-delete').click(); await packing.getByRole('button', { name: 'Отмена' }).click(); assert.equal(await page.locator('#listed').innerText(), '', 'nothing is sent before the second press');
+    await packing.locator('.todo-delete').click(); await packing.getByRole('button', { name: 'Удалить документ' }).click();
+    await page.waitForFunction(() => document.getElementById('listed').textContent);
+    assert.deepEqual(JSON.parse(await page.locator('#listed').innerText()), { document_id: 'eb300000-0000-4000-8000-000000000103', return_shipment: 'eb300000-0000-4000-8000-000000000001', reason: 'Загружен по ошибке' });
+    await packing.getByRole('button', { name: 'Отмена' }).click();
+    await page.goto(`${url}${tab}&nodelete=1`); await rows.first().waitFor(); assert.equal(await trash.count(), 0, 'no button without the right'); await page.goto(url + tab); await rows.first().waitFor();
     const search = page.getByRole('searchbox', { name: 'Найти документ' });
     await search.fill('cmr'); assert.equal(await rows.count(), 2, 'the search looks at what is folded too');
     await search.fill('нет такого'); assert.match(await page.getByRole('status').innerText(), /ничего не найдено/);

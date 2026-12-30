@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { DocumentDeleteForm } from "@/components/documents/document-delete";
 import { matchesSearch } from "@/lib/documents/search";
 import { documentsCount, plural, todoTitle, type DocumentItem, type DocumentTodoList } from "@/lib/documents/todo-list";
 
@@ -32,6 +33,22 @@ function Row({ item, busy, onOpen }: { item: DocumentItem; busy: boolean; onOpen
     : <div className={className}>{body}</div>;
 }
 
+/** «Удалить» at the end of a line (owner decision 30.12.2026: files too many come together, from one Drive folder). */
+export type DocumentRemoval = { action: (form: FormData) => void | Promise<void>; shipmentId: string; elsewhere: Record<string, readonly string[]> };
+
+function RemovableRow({ item, busy, onOpen, removal, removing, onRemoving }: { item: DocumentItem; busy: boolean; onOpen: (key: string) => void;
+  removal: DocumentRemoval; removing: boolean; onRemoving: (key: string | null) => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => { onRemoving(null); button.current?.focus(); };
+  return <div className={`todo-line${item.action ? " todo-line-action" : ""}`} onKeyDown={event => {
+    if (event.key === "Escape" && removing) { event.preventDefault(); event.stopPropagation(); close(); }
+  }}>
+    <Row item={item} busy={busy} onOpen={onOpen}/>
+    <button type="button" ref={button} className="todo-delete" aria-expanded={removing} aria-label={`Удалить: ${[item.title, item.line].filter(Boolean).join(", ")}`} onClick={() => onRemoving(removing ? null : item.key)}>Удалить</button>
+    {removing && <DocumentDeleteForm documentId={item.documentId!} action={removal.action} elsewhere={removal.elsewhere[item.documentId!]} returnShipment={removal.shipmentId} onCancel={close}/>}
+  </div>;
+}
+
 /** The same rows without «дела» and «Готово»: a shelf of the journal, results of a search. */
 export function DocumentRows({ items }: { items: readonly DocumentItem[] }) {
   const [opening, setOpening] = useState<string | null>(null);
@@ -44,14 +61,15 @@ export function DocumentRows({ items }: { items: readonly DocumentItem[] }) {
 }
 
 /** One list for every place with documents: what to do, then «Готово» folded, with a search over both. */
-export function DocumentTodoListView({ list, scope, menus, shown, notice, empty = "Документов пока нет." }: {
+export function DocumentTodoListView({ list, scope, menus, shown, notice, remove, empty = "Документов пока нет." }: {
   list: DocumentTodoList; /** «в поставке», «клиента» — after the number of documents. */ scope: string;
   menus?: ReactNode; /** What the address has open: a row stops saying «Открываем…» once it changes. */ shown: string;
-  notice?: ReactNode; empty?: string;
+  notice?: ReactNode; empty?: string; /** Only for those who may delete a document. */ remove?: DocumentRemoval;
 }) {
   const [query, setQuery] = useState("");
   const [folded, setFolded] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [seen, setSeen] = useState(shown);
   if (seen !== shown) { setSeen(shown); setOpening(null); }
   // The browser's Back returns to a page kept in memory: nothing is being opened there.
@@ -66,7 +84,9 @@ export function DocumentTodoListView({ list, scope, menus, shown, notice, empty 
   const ready = list.ready.map(group => ({ ...group, items: group.items.filter(item => matchesSearch(item.search, query)) })).filter(group => group.items.length);
   const readyCount = list.ready.reduce((sum, group) => sum + group.items.length, 0);
   const found = todo.length + ready.reduce((sum, group) => sum + group.items.length, 0);
-  const row = (item: DocumentItem) => <Row key={item.key} item={item} busy={opening === item.key} onOpen={setOpening}/>;
+  const row = (item: DocumentItem) => remove && item.documentId
+    ? <RemovableRow key={item.key} item={item} busy={opening === item.key} onOpen={setOpening} removal={remove} removing={removing === item.key} onRemoving={setRemoving}/>
+    : <Row key={item.key} item={item} busy={opening === item.key} onOpen={setOpening}/>;
   const open = searching || !folded;
 
   return <section className="todo-docs" aria-label="Документы">

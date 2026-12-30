@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { archiveDocumentAction } from "@/app/documents/actions";
 import { extractShipmentSourcesAction } from "@/app/shipments/source-document-actions";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { requireUser } from "@/lib/auth/access";
@@ -70,6 +71,7 @@ export async function ShipmentDocumentsTab({ shipmentId, query, templates, readi
     <LegacyDocumentAnchors tabHref={tab} readings={data.readings}/>
     {query.extract === "1" && data.canExtract && <AutoExtractAfterImport shipmentId={shipmentId}/>}
     <DocumentTodoListView list={list} scope="в поставке" shown={`${query.doc ?? ""}|${query.panel ?? ""}|${query.type ?? ""}|${query.vehicle ?? ""}`}
+      remove={data.canDelete ? { action: archiveDocumentAction, shipmentId, elsewhere: data.elsewhere } : undefined}
       empty="К поставке ещё не привязан ни один документ." notice={drawer ? undefined : <><NoticeLine value={general ?? checked}/>
         {query.deleted && isUuid(query.deleted) && <p className="form-help">Удалили не тот документ? <Link prefetch={false} href={`/documents/${query.deleted}`}>Откройте его и нажмите «Вернуть документ»</Link>.</p>}
         {query.doc && <p className="login-error">Этого документа нет в поставке: он удалён или отвязан.{isUuid(query.doc) && <> <Link prefetch={false} href={`/documents/${query.doc}`}>Открыть карточку документа</Link></>}</p>}

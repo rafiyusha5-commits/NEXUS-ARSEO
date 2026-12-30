@@ -63,11 +63,13 @@ function Page() {
   const params = new URLSearchParams(query), doc = params.get("doc"), panel = params.get("panel");
   return <main className="app-shell"><aside className="sidebar"><p className="eyebrow">Nexus</p></aside><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · import</p><h1>IMP-2026-0041</h1></div></header>
-    <DocumentTodoListView list={list} scope="в поставке" shown={query} menus={<>
+    <DocumentTodoListView list={list} scope="в поставке" shown={query} remove={new URLSearchParams(query).has("nodelete") ? undefined : { shipmentId: shipment, elsewhere: { [id(3)]: ["другая поставка"] },
+      action: form => { document.getElementById("listed")!.textContent = JSON.stringify(Object.fromEntries(form)); } }} menus={<>
       <DocumentMenu label="+ Добавить" className="primary"><a href={`${tab}&panel=upload`}>Файлы с компьютера</a><a href={`${tab}&panel=drive`}>Из папки Google Drive<small>3 новых файла</small></a></DocumentMenu>
       <DocumentMenu label="⋯" name="Другие действия с документами" className="ghost todo-more"><a href={`${tab}&panel=check`}>Замечания Nexus: 2<small>ошибок 1, предупреждений 1</small></a>
         <form onSubmit={event => event.preventDefault()}><button type="submit">Распознать и сверить</button></form></DocumentMenu></>}/>
     {(doc || panel) && <DocumentDrawer title={doc ? "Инвойс" : "Загрузить файлы"} subtitle={doc ? "№ PI-2041" : undefined} closeHref={tab}>{doc ? <Opened doc={doc}/> : <BulkDocumentUpload primaryLink={`shipment:${shipment}`} types={uploadTypes}/>}</DocumentDrawer>}
+    <div id="listed" style={{ overflowWrap: "anywhere" }}/>
   </section></main>;
 }
 createRoot(document.getElementById("root")!).render(<Page/>);
