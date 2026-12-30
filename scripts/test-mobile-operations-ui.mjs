@@ -42,11 +42,11 @@ try {
     await input.click(); await page.keyboard.type(code, { delay: 4 }); await page.keyboard.press('Enter');
   };
   const submitted = page => page.evaluate(() => window.submitted.map(entries => entries));
-  const screenshots = { android: ['pick', 'pick-foreign', 'pick-done', 'move', 'count', 'receive', 'receive-expected', 'scan-expected'], iphone: ['pick', 'receive'] };
+  const screenshots = { android: ['pick', 'pick-foreign', 'pick-done', 'move', 'count', 'receive', 'receive-expected', 'receive-prefill', 'scan-expected'], iphone: ['pick', 'receive'] };
   for (const [name, device] of [['android', devices['Pixel 7']], ['iphone', devices['iPhone 14']]]) {
     const options = { ...device }; delete options.defaultBrowserType;
     const context = await browser.newContext({ ...options, deviceScaleFactor: Number(process.env.NEXUS_SCREENSHOT_SCALE ?? 1) });
-    for (const view of ['pick', 'pick-foreign', 'pick-batch', 'pick-done', 'pick-done-no-ship', 'move', 'count', 'receive', 'receive-expected', 'scan-expected']) {
+    for (const view of ['pick', 'pick-foreign', 'pick-batch', 'pick-done', 'pick-done-no-ship', 'move', 'count', 'receive', 'receive-expected', 'receive-prefill', 'scan-expected']) {
       const page = await context.newPage();
       const errors = []; page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
@@ -168,6 +168,26 @@ try {
         assert.deepEqual(all('accepted_quantity'), ['1190', '800']);
         assert.deepEqual(all('expiry_date'), ['2027-11-30', '2027-12-15']);
         assert.deepEqual(all('expiry_checked'), ['on']);
+      }
+      if (view === 'receive-prefill') {
+        const note = await page.locator('#receiving-prefill').innerText();
+        assert.match(note, /Форма заполнена по документам:[\s\S]*лист приёмки «Приёмка на складе»; упаковочный лист «Упаковочный лист 1» \(ещё не подтверждён\)/);
+        assert.match(note, /Дата в листе — 28\.12\.2026[\s\S]*SCAN-9/, 'another day and goods that are not in the truck are said aloud');
+        const item = page.locator('#receive-i1');
+        assert.match(await item.innerText(), /факт 390 вместо 400 шт\./);
+        assert.deepEqual([await item.getByLabel('По документу').first().inputValue(), await item.getByLabel('Принято').first().inputValue()], ['400', '390'], 'the fact of the warehouse, not the quantity of the document');
+        await item.getByLabel('Причина расхождения').first().fill('Недостача 10');
+        await item.getByLabel('Номер партии').nth(1).fill('LOT-92');
+        const confirm = page.getByLabel(/Сроки годности сверены с маркировкой на коробках, а не взяты из документов/);
+        assert.equal(await confirm.getAttribute('required'), '', 'a form filled in from documents asks to compare the expiries with the boxes');
+        await confirm.check();
+        await page.getByRole('button', { name: 'Завершить приёмку' }).click();
+        await page.waitForFunction(() => window.submitted.length === 1);
+        const form = (await submitted(page))[0];
+        const all = key => form.filter(([field]) => field === key).map(([, value]) => value);
+        assert.deepEqual(all('accepted_quantity'), ['390', '200', '120']);
+        assert.deepEqual(all('batch_number'), ['LOT-91', 'LOT-92', '']);
+        assert.deepEqual(all('expiry_date'), ['2027-08-25', '2027-09-20', '']);
       }
       if (view === 'receive') assert.equal(await page.getByLabel(/Сроки годности сверены/).count(), 0, 'nothing filled in from a list: no confirmation asked');
       if (view === 'scan-expected') {

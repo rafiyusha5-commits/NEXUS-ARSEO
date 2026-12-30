@@ -9,6 +9,7 @@ const TYPE_HINTS: Array<{ codes: string[]; pattern: RegExp }> = [
   { codes: ["cmr"], pattern: /(?:^|[ _.-])cmr(?:[ _.-]|$)/iu },
   { codes: ["ttn"], pattern: /(?:^|[ _.-])ттн(?:[ _.-]|$)/iu },
   { codes: ["packing_list"], pattern: /(?:packing[ _.-]*list|упаковочн)/iu },
+  { codes: ["warehouse_receipt"], pattern: /(?<!акт[ _.-]*)при[её]мк[аи]|(?:^|[ _.-])приход(?:[ _.-]|$)/iu },
   { codes: ["waybill"], pattern: /(?:waybill|накладн)/iu },
 ];
 

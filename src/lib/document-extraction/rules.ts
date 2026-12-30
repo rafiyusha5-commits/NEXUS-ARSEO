@@ -3,10 +3,11 @@ import { isCustomsForm, parseCustomsForm } from "./customs.ts";
 import { readCardFields, type CardFields } from "./card-fields.ts";
 import { parseCommodityInvoice } from "./commodity-evidence.ts";
 import { parsePackingEvidence } from "./packing-evidence.ts";
+import { parseDespatchLots } from "./receiving-lots.ts";
 import { parseSupplierLayout } from "./supplier-layout.ts";
 import { isYilmazTable, parseYilmaz, parseYilmazCertificates } from "./yilmaz.ts";
 
-export const EXTRACTION_VERSION = "rules-v9";
+export const EXTRACTION_VERSION = "rules-v10";
 
 export type ExtractionEvidence = { label: string; value: string; confidence: number };
 export type ExtractionConflict = { field: string; values: string[]; documents?: string[] };
@@ -168,7 +169,7 @@ export type ExtractOptions = {
 
 export function extractionNeedsReview(data: Record<string, unknown>) {
   if (data.customs_record) return true;
-  return [data.commodity_invoice, data.packing_evidence, data.supplier_lots].some(value => value && typeof value === "object" && "warnings" in value && Array.isArray(value.warnings) && value.warnings.length > 0);
+  return [data.commodity_invoice, data.packing_evidence, data.supplier_lots, data.receiving_lots].some(value => value && typeof value === "object" && "warnings" in value && Array.isArray(value.warnings) && value.warnings.length > 0);
 }
 
 const IDENTITY_CARD = /УДОСТОВЕРЕНИЕ\s+ЛИЧНОСТИ|ЖЕКЕ\s+КУӘЛІК/iu;
@@ -221,6 +222,7 @@ function extractFacts(rawText: string, options: ExtractOptions): ExtractionResul
     }
     if (supplier.invoice) data.commodity_invoice = supplier.invoice;
     if (supplier.packing) data.packing_evidence = supplier.packing;
+    if (supplier.lots) data.receiving_lots = supplier.lots;
     return { data, evidence, conflicts: [] };
   }
   for (const pattern of patterns) {
@@ -317,6 +319,9 @@ function extractFacts(rawText: string, options: ExtractOptions): ExtractionResul
   if (commodityInvoice) data.commodity_invoice = commodityInvoice;
   const packing = parsePackingEvidence(text);
   if (packing) data.packing_evidence = packing;
+  // Its batches fill in the receiving form (30.12.2026).
+  const lots = parseDespatchLots(text);
+  if (lots) data.receiving_lots = lots;
   return { data, evidence, conflicts: [] };
 }
 

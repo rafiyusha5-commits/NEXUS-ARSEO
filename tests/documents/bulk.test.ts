@@ -7,6 +7,7 @@ const types = [
   { id: "order-id", code: "transport_order", name: "Договор-заявка" },
   { id: "driver-id", code: "driver_document", name: "Документ водителя" },
   { id: "vehicle-id", code: "vehicle_document", name: "Документ автомобиля" },
+  { id: "receipt-id", code: "warehouse_receipt", name: "Лист приёмки" },
   { id: "other-id", code: "other", name: "Прочий документ" },
 ];
 
@@ -16,6 +17,9 @@ describe("bulk document upload helpers", () => {
     assert.equal(inferDocumentTypeId("Договор-заявка Carrier.docx", types), "order-id");
     assert.equal(inferDocumentTypeId("Удостоверение водителя.jpg", types), "driver-id");
     assert.equal(inferDocumentTypeId("Техпаспорт прицепа.pdf", types), "vehicle-id");
+    assert.equal(inferDocumentTypeId("Приёмка на складе 31.01.30.jpeg", types), "receipt-id");
+    assert.equal(inferDocumentTypeId("Приход_1.jpg", types), "receipt-id");
+    assert.equal(inferDocumentTypeId("Акт приёмки.pdf", types), "other-id", "an act of acceptance is another document");
   });
 
   it("accepts an unknown file as another source for content recognition", () => {

@@ -103,8 +103,8 @@ export async function loadShipmentDocuments(supabase: SupabaseClient, shipmentId
     const version = document.versions.find(item => item.is_current && item.version_number === document.current_version);
     const readings = (sources.data ?? []).filter(row => row.document_id === document.id);
     const reading = readings.find(row => row.document_version_id === version?.id) ?? readings[0];
-    const data = reading?.extracted_data as { packing_evidence?: unknown; supplier_lots?: { kind?: string } } | null | undefined;
-    const packingList = reading?.source_kind === "specification" && Boolean(data?.packing_evidence || data?.supplier_lots?.kind === "packing");
+    const data = reading?.extracted_data as { packing_evidence?: unknown; supplier_lots?: { kind?: string }; receiving_lots?: { kind?: string } } | null | undefined;
+    const packingList = reading?.source_kind === "specification" && Boolean(data?.packing_evidence || data?.supplier_lots?.kind === "packing" || data?.receiving_lots?.kind === "packing");
     const path = drive?.folderOf.get(document.id);
     documents.set(document.id, {
       id: document.id, typeId: document.document_type_id, typeName: packingList ? "Упаковочный лист" : type?.name_ru ?? "Документ", category: type?.category ?? "other",

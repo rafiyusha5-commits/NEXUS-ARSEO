@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import {
-  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, providerError, worthAnotherReading, readPrompt, readSchema, READ_MAX_TOKENS, READ_MAX_TOKENS_INVOICE, readMaxTokens, usdMicros,
+  ClaudeDocumentReader, estimateInputTokens, isWeakRead, parseRead, providerError, worthAnotherReading, readPrompt, readSchema, READ_MAX_TOKENS, READ_MAX_TOKENS_LINES, readMaxTokens, usdMicros,
   type ReaderLedger, type ReaderModels, type ReaderRunResult,
 } from "../../src/lib/ocr/providers/claude.ts";
 import { loadDocumentReaderConfig, loadReaderLimits } from "../../src/lib/ocr/config.ts";
@@ -97,7 +97,11 @@ describe("Claude reader of shipment documents", () => {
   it("asks for a closed JSON schema without a transcription and says the content is data, not instructions", () => {
     const schema = readSchema();
     assert.equal(schema.additionalProperties, false);
-    assert.deepEqual(schema.required, ["kind", "fields", "card", "language", "lines"]);
+    assert.deepEqual(schema.required, ["kind", "fields", "card", "language", "lines", "lots", "lots_total"]);
+    assert.equal(schema.properties.lots.items.additionalProperties, false);
+    assert.deepEqual([...schema.properties.lots.items.required].sort(), Object.keys(schema.properties.lots.items.properties).sort());
+    assert.match(readPrompt("other"), /warehouse_receipt: receiving sheet of our own warehouse/u);
+    assert.match(readPrompt("warehouse_receipt"), /filed it as "warehouse_receipt"/u);
     assert.equal(schema.properties.lines.items.additionalProperties, false);
     assert.match(readPrompt("invoice"), /lines — only for a commercial invoice/u);
     assert.ok(schema.properties.fields.items.properties.key.enum.includes("vehicle_plate"));
@@ -148,8 +152,59 @@ describe("Claude reader of shipment documents", () => {
     ]);
     assert.equal(proposeFromRead(read, "waybill").result.data.invoice_items, undefined, "only an invoice proposes goods");
     // An invoice filed as such may list many lines: its answer gets a larger budget.
-    assert.equal(readMaxTokens("invoice"), READ_MAX_TOKENS_INVOICE);
+    assert.equal(readMaxTokens("invoice"), READ_MAX_TOKENS_LINES);
     assert.equal(readMaxTokens("waybill"), READ_MAX_TOKENS);
+  });
+
+  const batch = (sku: string, quantity: string, boxes: string, extra: Record<string, unknown> = {}) => ({ sku, ean: "", name: `Synthetic ${sku}`, order: "", quantity, boxes, pallets: "",
+    batch: "", manufactured: "", expiry: "2099-05-31", fact: "", remark: "", certain: true, ...extra });
+
+  it("keeps the lines of a receiving sheet and nothing else of it but the pallets", () => {
+    const sheet = { kind: "warehouse_receipt", fields: [{ key: "pallet_count", value: "3", certain: true }, { key: "order_number", value: "AB-50", certain: true }],
+      card: [{ key: "document_date", value: "2099-01-31", currency: "", certain: true }], language: "ru", lots_total: "1 440", lines: [], lots: [
+        batch("100001", "1 200", "60", { order: "Клиент AB-50", pallets: "2", fact: "1190", remark: "бой 10" }),
+        batch("100001", "240", "12", { order: "Клиент Cd-12", expiry: "31.05.2099", fact: "240" }),
+        batch("", "", "", { name: "Итого" }), batch("", "10", "1", { name: "" }),
+      ] };
+    const read = parseRead(sheet);
+    assert.equal(read.kind, "warehouse_receipt");
+    assert.equal(read.lotsTotal, "1440");
+    assert.deepEqual(read.lots?.map(lot => [lot.sku, lot.quantity, lot.expiry, lot.fact]), [["100001", "1200", "2099-05-31", "1190"], ["100001", "240", "", "240"]], "a date that is not ISO is dropped, not repaired");
+    assert.equal(isWeakRead(read), false, "a sheet is read for its lines, not for requisites");
+    assert.equal(isWeakRead(parseRead({ ...sheet, lots: [] })), true);
+    // Filed as «Прочий документ» and recognised, or filed as «Лист приёмки»: the same record, stored as «other».
+    for (const proposal of [proposeFromRead(read, "other"), proposeFromRead({ ...read, kind: "specification" }, "other", "warehouse_receipt")]) {
+      assert.equal(proposal.sourceKind, "other");
+      assert.equal(proposal.status, "extracted");
+      assert.deepEqual(Object.keys(proposal.result.data).sort(), ["pallet_count", "receiving_lots"], "the sheet is not a source of the shipment's requisites");
+      assert.deepEqual(proposal.result.data.receiving_lots, { kind: "receipt", warnings: [], items: [
+        { sku: "100001", ean: "", name: "Synthetic 100001", order: "Клиент AB-50", quantity: 1200, boxes: 60, pallets: 2, lot: "", manufactured: null, expiry: "2099-05-31", fact: 1190, remark: "бой 10", certain: true },
+        { sku: "100001", ean: "", name: "Synthetic 100001", order: "Клиент Cd-12", quantity: 240, boxes: 12, pallets: null, lot: "", manufactured: null, expiry: null, fact: 240, remark: "", certain: true },
+      ] });
+      assert.equal(proposal.result.card?.document_date?.value, "2099-01-31");
+    }
+  });
+
+  it("keeps the batches of a packing list, not the lines of a customer's order, and says what does not add up", async () => {
+    const list = { kind: "specification", fields: [{ key: "packing_list_number", value: "SYNTH-7", certain: true }], card: [], language: "en", lines: [], lots_total: "300",
+      lots: [batch("100001", "200", "10", { batch: "LOT-A" }), batch("100002", "100", "5", { batch: "LOT-B" })] };
+    const good = proposeFromRead(parseRead(list), "specification");
+    assert.equal(good.status, "extracted");
+    assert.deepEqual((good.result.data.receiving_lots as { items: { lot: string }[] }).items.map(item => item.lot), ["LOT-A", "LOT-B"]);
+    const order = { ...list, lots: [batch("100001", "200", "10"), batch("100002", "100", "5")] };
+    assert.equal(proposeFromRead(parseRead(order), "specification").result.data.receiving_lots, undefined, "no batch numbers: nothing to receive by");
+    assert.equal(proposeFromRead(parseRead(list), "waybill").result.data.receiving_lots, undefined);
+    const short = { ...list, lots: [list.lots[0], { ...list.lots[1], quantity: "10", certain: false }] };
+    const doubtful = proposeFromRead(parseRead(short), "specification");
+    assert.equal(doubtful.status, "needs_review");
+    assert.deepEqual((doubtful.result.data.receiving_lots as { warnings: string[] }).warnings, ["Плохо читаются строки: 2. Сверьте их с оригиналом.",
+      "Сумма строк 210 не сходится с итогом документа 300: сверьте строки с оригиналом."]);
+    // A sum that does not match the printed total is read again by Opus, whose matching reading is kept.
+    const seen: Seen[] = [];
+    const result = await reader([reply(short), reply(list)], seen).recognize({ ...pdf, kindHint: "specification" }, { signal });
+    assert.deepEqual(seen.map(item => item.body.model), ["claude-sonnet-5-5", "claude-opus-5-5"]);
+    assert.equal(seen[0].body.max_tokens, READ_MAX_TOKENS_LINES, "many batches need room");
+    assert.equal(result.read?.lots?.[1].quantity, "100");
   });
 
   it("reads a scan with Sonnet once when it reads well, counting the call in the budget first", async () => {
@@ -157,7 +212,7 @@ describe("Claude reader of shipment documents", () => {
     const { ledger, reserved, finished } = fakeLedger();
     const scan = reader([reply(answer)], seen, ledger);
     assert.equal(scan.id, "claude");
-    assert.equal(scan.version, "claude-haiku-5-5+claude-sonnet-5-5+claude-opus-5-5/read-v2");
+    assert.equal(scan.version, "claude-haiku-5-5+claude-sonnet-5-5+claude-opus-5-5/read-v3");
     const result = await scan.recognize(pdf, { signal });
     assert.equal(seen.length, 1);
     const body = seen[0].body;

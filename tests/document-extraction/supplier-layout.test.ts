@@ -69,6 +69,12 @@ test("packing joins a continuation on the next page and split batches; GTIN/SSCC
   assert.equal(result.packing?.total, 54);
   assert.deepEqual(result.packing?.items.map(i => i.quantity), [24, 10, 20]);
   assert.equal(result.fields.incoterms, "EXW Example City");
+  // The same batches fill in the receiving form (30.12.2026); a document read with a doubt gives none.
+  assert.deepEqual(result.lots?.items.map(i => [i.sku, i.lot, i.expiry, i.quantity, i.boxes]),
+    [["123456", "0000000001", "2027-01-10", 24, 2], ["123457", "0000000002", "2027-02-10", 10, 1], ["123457", "0000000003", "2027-03-10", 20, 2]]);
+  assert.deepEqual(extractShipmentFields(source(packing)).data.receiving_lots, result.lots);
+  assert.equal(parseSupplierLayout(source(packing.replace("Carton: | 5", "Carton: | 6")))?.lots, null);
+  assert.equal(parseSupplierLayout(source(invoice))?.lots, null);
   const lines = parseSupplierLayout(source(invoice))!.invoice!.items;
   assert.equal(comparePackingQuantities(lines, ["23456789"], [result.packing!]).matched, true);
 });

@@ -42,7 +42,20 @@ export type ReadCardField = { key: "document_number" | "document_date" | "valid_
  * plain strings with a dot («1250.5»); an empty string is a value the line does not show.
  */
 export type ReadLine = { sku: string; ean: string; name: string; quantity: string; unit: string; unitPrice: string; amount: string; certain: boolean };
-export type ReadDocument = { kind: string; fields: ReadField[]; card: ReadCardField[]; language: "ru" | "kk" | "en" | "other" | null; lines?: ReadLine[] };
+/**
+ * One batch line of a packing list, a delivery note or a warehouse receiving sheet (owner request 30.12.2026): numbers
+ * are plain strings, dates are ISO, an empty string is a value the line does not show.
+ */
+export type ReadLot = {
+  sku: string; ean: string; name: string; order: string; quantity: string; boxes: string; pallets: string;
+  batch: string; manufactured: string; expiry: string; fact: string; remark: string; certain: boolean;
+};
+export type ReadDocument = {
+  kind: string; fields: ReadField[]; card: ReadCardField[]; language: "ru" | "kk" | "en" | "other" | null; lines?: ReadLine[];
+  lots?: ReadLot[];
+  /** Total number of pieces printed under the batch lines. */
+  lotsTotal?: string;
+};
 
 export type OcrErrorCode =
   | "disabled" // no provider configured: nothing is sent anywhere

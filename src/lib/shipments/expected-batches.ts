@@ -57,7 +57,11 @@ export function packingLots(rows: SourceRow[], added: string[]): PackingLot[] {
 
 /** The first rows of the receiving form of an item: one per batch still expected, with the quantity of the packing list
  *  (all of the item for a single batch without one); none when nothing is expected. */
-export type ReceivingRow = { expected: string; batch: string; expiry: string; manufactured: string; code: string | null };
+export type ReceivingRow = {
+  expected: string; batch: string; expiry: string; manufactured: string; code: string | null;
+  /** What came by the warehouse's receiving sheet, when it is not the quantity of the document (receiving-prefill.ts). */
+  accepted?: string;
+};
 export function receivingRows(itemQuantity: number, batches: ExpectedBatch[]): ReceivingRow[] {
   const open = batches.filter(batch => batch.state === "expected");
   return open.map(batch => ({

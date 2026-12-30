@@ -1524,3 +1524,8 @@ div.price-line>span{display:block}
 .partial-rest{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:end}.partial-rest>label:only-child{grid-column:1/-1}
 @media(max-width:700px){.partial-line,.partial-rest{grid-template-columns:minmax(0,1fr)}.partial-shipment>button{width:100%}.partial-full{padding:0}}
 .shortage-brief{display:none}@media(max-width:700px){.shortage-brief{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}}
+
+/* The receiving form filled in from the documents of the truck (30.12.2026): what to check in an item. */
+.receiving-prefill p{margin:0}.receiving-prefill p+p,.receiving-prefill ul{margin:8px 0 0}.receiving-prefill ul,.receiving-item-notes{padding-left:18px;list-style:disc}
+.receiving-item-notes{margin:10px 0 0;color:var(--danger);font-size:12px;line-height:1.5}
+.receiving-lots{min-width:0}.receiving-lots tfoot td{font-weight:700}.receiving-lots .has-error td{background:var(--warning-soft)}

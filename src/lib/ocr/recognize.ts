@@ -4,7 +4,8 @@
 
 import { cleanFieldValue, detectShipmentSourceKind, extractShipmentFields, extractionNeedsReview, recognizedFieldCount, SOURCE_FIELD_DEFINITIONS, type ExtractionResult } from "../document-extraction/rules.ts";
 import type { CardFields } from "../document-extraction/card-fields.ts";
-import type { OcrResult, OcrWord, ReadDocument, ReadLine } from "./types.ts";
+import { receivingLots, WAREHOUSE_RECEIPT, type ReceivingLots } from "../document-extraction/receiving-lots.ts";
+import type { OcrResult, OcrWord, ReadDocument, ReadLine, ReadLot } from "./types.ts";
 
 /** Fields below this confidence are flagged for a closer look; the whole document needs review if any is. */
 export const LOW_CONFIDENCE = 0.8;
@@ -52,16 +53,32 @@ export function invoiceItemsFromRead(lines: readonly ReadLine[]) {
   }));
 }
 
-/** A proposal from the fields a reader returned (Claude), in the same shape as the text rules produce. */
-export function proposeFromRead(read: ReadDocument, hintedKind: string): OcrProposal {
-  const sourceKind = hintedKind !== "other" ? hintedKind : read.kind;
+/** Batch lines read by Claude; of a packing list only those that name a batch (an order of a customer names none). */
+export function receivingLotsFromRead(kind: ReceivingLots["kind"], lots: readonly ReadLot[], total: string | undefined): ReceivingLots | null {
+  const items = lots.filter(lot => kind === "receipt" || lot.batch).map(lot => ({
+    sku: lot.sku, ean: lot.ean, name: lot.name, order: lot.order, quantity: plainNumber(lot.quantity), boxes: plainNumber(lot.boxes), pallets: plainNumber(lot.pallets),
+    lot: lot.batch, manufactured: lot.manufactured || null, expiry: lot.expiry || null, fact: plainNumber(lot.fact), remark: lot.remark, certain: lot.certain,
+  }));
+  return items.length ? receivingLots(kind, items, items.length === lots.length ? plainNumber(total ?? "") : null) : null;
+}
+
+/** The one requisite kept of a receiving sheet: it is the warehouse's own record, not a document of the cargo. */
+const RECEIPT_FIELDS = new Set(["pallet_count"]);
+
+/**
+ * A proposal from the fields a reader returned (Claude), in the same shape as the text rules produce. `filedAs` is what
+ * the employee filed the document as when the stored kind does not say it (WAREHOUSE_RECEIPT).
+ */
+export function proposeFromRead(read: ReadDocument, hintedKind: string, filedAs?: string): OcrProposal {
+  const receipt = filedAs === WAREHOUSE_RECEIPT || (hintedKind === "other" && read.kind === WAREHOUSE_RECEIPT);
+  const sourceKind = hintedKind !== "other" ? hintedKind : receipt || read.kind === WAREHOUSE_RECEIPT ? "other" : read.kind;
   const data: Record<string, unknown> = {};
   const evidence: ExtractionResult["evidence"] = {};
   const lowConfidence: string[] = [];
   for (const field of read.fields) {
     const definition = SOURCE_FIELD_DEFINITIONS.find(item => item.key === field.key);
     const value = definition ? cleanFieldValue(field.key, field.value) : "";
-    if (!definition || !value) continue;
+    if (!definition || !value || (receipt && !RECEIPT_FIELDS.has(field.key))) continue;
     data[field.key] = definition.type === "number" ? Number(value) : value;
     evidence[field.key] = { label: definition.label, value, confidence: field.certain ? READ_CERTAIN : READ_UNCERTAIN };
     if (!field.certain) lowConfidence.push(field.key);
@@ -74,6 +91,9 @@ export function proposeFromRead(read: ReadDocument, hintedKind: string): OcrProp
   // The goods lines of an invoice (16.12.2026), in the shape of the electronic invoice's lines: they only propose the
   // goods of the shipment; an employee checks and confirms every line on the «Товары» tab.
   if (sourceKind === "invoice" && read.lines?.length) data.invoice_items = invoiceItemsFromRead(read.lines);
+  // Batches of a packing list and the lines of a receiving sheet (30.12.2026) fill in the receiving form.
+  const lots = read.lots?.length && (receipt || sourceKind === "specification") ? receivingLotsFromRead(receipt ? "receipt" : "packing", read.lots, read.lotsTotal) : null;
+  if (lots) data.receiving_lots = lots;
   const result: ExtractionResult = { data, evidence, conflicts: [], ...(Object.keys(card).length ? { card } : {}) };
   if (!recognizedFieldCount(data)) {
     return { sourceKind, result, status: "needs_review", lowConfidence, confidence: null, error: "Документ прочитан, но реквизитов поставки в нём не найдено: проверьте, к этой ли поставке он относится" };
@@ -83,8 +103,8 @@ export function proposeFromRead(read: ReadDocument, hintedKind: string): OcrProp
     error: lowConfidence.length ? `Плохо читаются: ${lowConfidence.map(key => evidence[key].label).join(", ")}. Сверьте с оригиналом.` : null };
 }
 
-export function proposeFromOcr(ocr: OcrResult, hintedKind: string): OcrProposal {
-  if (ocr.read) return proposeFromRead(ocr.read, hintedKind);
+export function proposeFromOcr(ocr: OcrResult, hintedKind: string, filedAs?: string): OcrProposal {
+  if (ocr.read) return proposeFromRead(ocr.read, hintedKind, filedAs);
   const result = extractShipmentFields(ocr.text, { fromOcr: true, hintedKind });
   const sourceKind = detectShipmentSourceKind(ocr.text, hintedKind);
   const documentConfidence = ocr.confidence;
