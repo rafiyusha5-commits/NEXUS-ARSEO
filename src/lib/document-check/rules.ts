@@ -1,8 +1,9 @@
 // Agent «Сверка» (shipment documents against the card): the checks run in the database
-// (supabase/migrations/202609276400_document_check_agent.sql); this module only reads the result and
+// (supabase/migrations/202612300100_document_check_cargo_weights.sql); this module only reads the result and
 // prepares it for the shipment card. Nothing here decides on its own or calls a language model.
 
-export type CheckSeverity = "error" | "warning";
+/** info — an explanation: nothing to correct, not counted among the problems (30.12.2026). */
+export type CheckSeverity = "error" | "warning" | "info";
 export type CheckState = "ok" | "warning" | "error";
 
 export type CheckFinding = {
@@ -49,7 +50,7 @@ export const FIELD_LABELS: Record<string, string> = {
 
 /** Codes whose card value is a date: «в документе / в карточке» reads as «действует до / прибытие». */
 const DATE_CODES = new Set(["document_expired", "document_expires_before_arrival", "contract_expired", "contract_expires_before_arrival"]);
-const VALUE_CODES = new Set(["plate_mismatch", "plate_missing_in_card", "plate_unknown", "vehicle_missing", "weight_mismatch",
+const VALUE_CODES = new Set(["plate_mismatch", "plate_missing_in_card", "plate_unknown", "vehicle_missing", "weight_mismatch", "weight_without_packaging",
   "pallet_mismatch", "contract_number_mismatch", "invoice_number_mismatch", "cargo_not_allocated", "load_not_calculated"]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,7 +73,7 @@ export function parseFindings(raw: unknown): CheckFinding[] {
     if (!item || typeof item !== "object") continue;
     const row = item as Record<string, unknown>;
     const key = text(row.key), code = text(row.code), message = text(row.message);
-    const severity = row.severity === "error" || row.severity === "warning" ? row.severity : undefined;
+    const severity = row.severity === "error" || row.severity === "warning" || row.severity === "info" ? row.severity : undefined;
     if (!key || !code || !message || !severity) continue;
     const transportNo = Number(row.transport_no);
     findings.push({
@@ -91,7 +92,7 @@ export function parseFindings(raw: unknown): CheckFinding[] {
 
 export function summarizeFindings(findings: CheckFinding[]) {
   const errors = findings.filter((finding) => finding.severity === "error").length;
-  const warnings = findings.length - errors;
+  const warnings = findings.filter((finding) => finding.severity === "warning").length;
   const state: CheckState = errors ? "error" : warnings ? "warning" : "ok";
   return { state, errors, warnings };
 }

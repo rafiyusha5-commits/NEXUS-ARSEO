@@ -1,5 +1,5 @@
 import type { XlsxCell, XlsxSheet } from "./xlsx.ts";
-import type { BatchOutcome, DocumentCheckFinding } from "./shipment-outcome-rules.ts";
+import { findingImportance, type BatchOutcome, type DocumentCheckFinding } from "./shipment-outcome-rules.ts";
 
 // Sheets of the final report in the XLSX export, from the same data as the page. A block the employee may not
 // see becomes a one-line sheet saying so, never an empty table that looks like "nothing happened".
@@ -57,7 +57,7 @@ export function outcomeWorkbookSheets(outcome: OutcomeForWorkbook, items: readon
     ] : [["Расчёт себестоимости ещё не выполнен"]] });
   }
   if (outcome.documentCheck !== "hidden") {
-    sheets.push({ name: "Сверка", rows: [["Важность", "Автомобиль", "Замечание", "Документ"], ...outcome.documentCheck.findings.map(finding => [finding.severity === "error" ? "Ошибка" : "Предупреждение", finding.transport_no ?? "", finding.message, finding.document_title ?? ""])] });
+    sheets.push({ name: "Сверка", rows: [["Важность", "Автомобиль", "Замечание", "Документ"], ...outcome.documentCheck.findings.map(finding => [findingImportance(finding), finding.transport_no ?? "", finding.message, finding.document_title ?? ""])] });
   }
   return sheets;
 }

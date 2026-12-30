@@ -103,9 +103,12 @@ export function summarizeOutcomes(outcomes: readonly BatchOutcome[]) {
   };
 }
 
+/** The importance of a finding of the check in words; an explanation is neither an error nor a warning. */
+export const findingImportance = (finding: DocumentCheckFinding) => finding.severity === "error" ? "Ошибка" : finding.severity === "info" ? "Пояснение" : "Предупреждение";
+
 export function countFindings(findings: readonly DocumentCheckFinding[]) {
   return {
     errors: findings.filter(finding => finding.severity === "error").length,
-    warnings: findings.filter(finding => finding.severity !== "error").length,
+    warnings: findings.filter(finding => finding.severity !== "error" && finding.severity !== "info").length,
   };
 }

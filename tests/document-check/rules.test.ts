@@ -5,8 +5,10 @@ import {
   DOCUMENT_CHECK_RECIPIENT_ROLES, WEIGHT_TOLERANCE_MIN_KG, WEIGHT_TOLERANCE_SHARE, describeValues, findingTaskDescription,
   findingTaskTitle, parseDocumentCheck, summarizeFindings, weightToleranceKg,
 } from "../../src/lib/document-check/rules.ts";
+import { isOutsideReconciliation } from "../../src/lib/documents/reconcile.ts";
 
 const SQL = readFileSync(new URL("../../supabase/migrations/202609276400_document_check_agent.sql", import.meta.url), "utf8");
+const WEIGHTS_SQL = readFileSync(new URL("../../supabase/migrations/202612300100_document_check_cargo_weights.sql", import.meta.url), "utf8");
 const DOC = "11111111-1111-4111-8111-111111111111";
 const finding = (overrides: Record<string, unknown> = {}) => ({
   key: "weight_mismatch:t:d:net_weight_kg:1000", code: "weight_mismatch", severity: "error",
@@ -34,8 +36,15 @@ describe("document check: rules shared with the database", () => {
     assert.match(SQL, /private\.notify\(v_recipient, 'discrepancy'/);
   });
 
+  it("leaves out the same document types as the reconciliation (owner decisions 16.12 and 30.12.2026)", () => {
+    const body = WEIGHTS_SQL.slice(WEIGHTS_SQL.indexOf("function private.document_check_is_outside"), WEIGHTS_SQL.indexOf("function private.document_check_speaks_of_cargo"));
+    const outside = [...body.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+    assert.deepEqual(outside, ["sticker_layout", "conformity_declaration"]);
+    assert.ok(outside.every((code) => isOutsideReconciliation(code)) && !["cmr", "invoice", "other"].some((code) => isOutsideReconciliation(code)));
+  });
+
   it("writes nothing but its own state and notifications", () => {
-    const writes = [...SQL.matchAll(/\b(insert into|update|delete from)\s+public\.(\w+)/gi)].map((match) => match[2]);
+    const writes = [...`${SQL}\n${WEIGHTS_SQL}`.matchAll(/\b(insert into|update|delete from)\s+public\.(\w+)/gi)].map((match) => match[2]);
     assert.deepEqual([...new Set(writes)].sort(), ["shipment_document_checks"]);
   });
 });
@@ -59,6 +68,15 @@ describe("document check: reading the result", () => {
     assert.deepEqual(summarizeFindings([]), { state: "ok", errors: 0, warnings: 0 });
     assert.deepEqual(summarizeFindings(parse([finding({ severity: "warning" })])), { state: "warning", errors: 0, warnings: 1 });
     assert.deepEqual(summarizeFindings(parse([finding(), finding({ key: "b", severity: "warning" })])), { state: "error", errors: 1, warnings: 1 });
+  });
+
+  it("keeps an explanation apart from the problems", () => {
+    const explained = finding({ key: "i", code: "weight_without_packaging", severity: "info", field: "gross_weight_kg",
+      message: "Вес брутто в документе указан без коробов и паллет, по товару он сходится", document_value: "5031 кг", card_value: "5000 кг без коробов и паллет, 6250 кг с ними" });
+    const { findings } = parseDocumentCheck({ findings: [explained, finding({ key: "x", severity: "hint" })] });
+    assert.deepEqual(findings.map((item) => item.severity), ["info"], "an unknown importance is still dropped");
+    assert.deepEqual(summarizeFindings(findings), { state: "ok", errors: 0, warnings: 0 });
+    assert.equal(describeValues(findings[0]), "в документе: 5031 кг · расчёт: 5000 кг без коробов и паллет, 6250 кг с ними");
   });
 
   it("explains compared values and dates", () => {

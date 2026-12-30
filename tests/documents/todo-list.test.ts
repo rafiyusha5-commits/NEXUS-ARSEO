@@ -57,7 +57,7 @@ describe("documents as a list of things to do (owner decision 22.12.2026)", () =
   });
 
   it("counts warnings without making them tasks", () => {
-    const list = shipmentDocumentList({ ...base, documents: [doc("a")], findings: [finding({ severity: "warning", documentId: "a" }), finding({ severity: "warning" })] });
+    const list = shipmentDocumentList({ ...base, documents: [doc("a")], findings: [finding({ severity: "warning", documentId: "a" }), finding({ severity: "warning" }), finding({ severity: "info", documentId: "a" })] });
     assert.deepEqual([list.todo.length, list.warnings, list.ready[0].items.length], [0, 2, 1]);
     assert.equal(todoTitle(list.todo.length), "Всё готово");
   });
