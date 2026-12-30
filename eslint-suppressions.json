@@ -608,7 +608,7 @@
       "count": 1
     },
     "nexus/public-error": {
-      "count": 3
+      "count": 2
     }
   },
   "src/lib/monitoring/client.ts": {
