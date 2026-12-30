@@ -262,13 +262,19 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
       await fill(f,{status:'arrived'});await submit(f,'Сохранить');
       await go(`/shipments/${shipment}/receiving?transport=${vehicle.id}`);
       f=page.locator('form.receiving-form');
+      // The packing list fills in the batch and its expiry (30.12.2026), a proposal the employee may correct.
+      assert.match(await f.locator('#receiving-prefill').innerText(),/Форма заполнена по документам:[\s\S]*упаковочный лист/);
       for(const item of items().filter(i=>i.transport===vehicle.id)){
         const row=f.locator('fieldset').filter({has:page.locator(`input[name="item_id"][value="${item.id}"]`)});
+        assert.deepEqual(await Promise.all(['expected_quantity','accepted_quantity','batch_number','expiry_date'].map(name=>row.locator(`[name="${name}"]`).inputValue())),
+          [String(item.qty),String(item.qty),item.sku==='990001'?'LOT1':'LOT2','2100-01-01'],'batch, expiry and quantity from the packing list');
         await fill(row,{accepted_quantity:index===0?57:item.qty,damaged_quantity:index===0?1:0,
           batch_number:`BROWSER-${index}-${item.sku}`,manufacture_date:date(index===0?-300:-30),expiry_date:date(index===0?100:370),
           discrepancy_reason:index===0?'Synthetic: 2 missing and 1 damaged':''});
       }
       await fill(f,{performed_by_name:'Synthetic Receiver',notes:'Disposable browser pilot'});
+      // A form filled in from documents is not sent until the expiries are compared with the boxes.
+      const compared=f.locator('[name="expiry_checked"]');assert.equal(await compared.evaluate(box=>box.required&&!box.checked),true);await compared.check();
       await submit(f,'Завершить приёмку');
       // Refresh cannot repeat the receipt; the form is no longer available.
       await go(`/shipments/${shipment}/receiving?transport=${vehicle.id}`);

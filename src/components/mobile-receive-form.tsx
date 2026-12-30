@@ -12,7 +12,9 @@ import { gs1ErrorText, looksLikeGs1, parseGs1 } from "@/lib/scan/gs1";
 import { matchReceiving } from "@/lib/scan/operations";
 import type { ReceivingRow } from "@/lib/shipments/expected-batches";
 
-export type ReceiveItem = { item_id: string; title: string; expected: number; unit: string; codes: string[]; batches?: ReceivingRow[] };
+export type ReceiveItem = { item_id: string; title: string; expected: number; unit: string; codes: string[]; batches?: ReceivingRow[];
+  /** What to check in this item by the documents of the truck (receiving-prefill.ts). */
+  notes?: string[] };
 export type ReceiveLocation = { id: string; code: string; zone: string };
 type Row = { key: number; expected: string; accepted: string; damaged: string; batch: string; manufactured: string; expiry: string; reason: string; code?: string | null };
 type Action = (data: FormData) => void | Promise<void>;
@@ -23,7 +25,7 @@ export function MobileReceiveForm({ shipmentId, transportId, items, locations, p
   shipmentId: string; transportId: string; items: ReceiveItem[]; locations: ReceiveLocation[]; performer: string; action: Action;
 }) {
   const [rows, setRows] = useState<Record<string, Row[]>>(() => Object.fromEntries(items.map(item => [item.item_id, item.batches?.length
-    ? item.batches.map((batch, index) => ({ key: index, expected: batch.expected, accepted: batch.expected, damaged: "0", batch: batch.batch,
+    ? item.batches.map((batch, index) => ({ key: index, expected: batch.expected, accepted: batch.accepted ?? batch.expected, damaged: "0", batch: batch.batch,
         manufactured: batch.manufactured, expiry: batch.expiry, reason: "", code: batch.code }))
     : [{ key: 0, expected: String(item.expected), accepted: String(item.expected), damaged: "0", batch: "", manufactured: "", expiry: "", reason: "" }]])));
   const [next, setNext] = useState(() => Math.max(1, ...items.map(item => item.batches?.length ?? 0)));
@@ -92,6 +94,7 @@ export function MobileReceiveForm({ shipmentId, transportId, items, locations, p
       {items.map(item => <fieldset key={item.item_id} id={`receive-${item.item_id}`} className={`mobile-card mobile-receive${notice?.item === item.item_id ? " mobile-card-ok" : ""}`}>
         <legend className="mobile-big">{item.title}</legend>
         <small>Ожидается {item.expected.toLocaleString("ru-RU")} {item.unit}</small>
+        {!!item.notes?.length && <ul className="receiving-item-notes">{item.notes.map(note => <li key={note}>{note}</li>)}</ul>}
         {rows[item.item_id].map((row, index) => <div key={row.key} className="mobile-receive-row">
           {(rows[item.item_id].length > 1 || row.code) && <strong>Партия {index + 1}{row.code ? ` · наклейка ${row.code}` : ""}</strong>}
           <input type="hidden" name="item_id" value={item.item_id}/>
@@ -118,7 +121,7 @@ export function MobileReceiveForm({ shipmentId, transportId, items, locations, p
       <label>Исполнитель<input name="performed_by_name" defaultValue={performer} required/></label>
       <label>Примечание<input name="notes" placeholder="Пломба, температура, акт…"/></label>
       {items.some(item => item.batches?.length) && <label className="check-label"><input type="checkbox" name="expiry_checked" required/>
-        Сроки годности сверены с маркировкой на коробках, а не взяты из упаковочного листа</label>}
+        Сроки годности сверены с маркировкой на коробках, а не взяты из документов</label>}
       <PendingSubmitButton pendingText="Проводим приёмку…" className="primary scan-button" type="submit">Завершить приёмку</PendingSubmitButton>
       <p className="mobile-hint">Все позиции автомобиля принимаются одним действием. При недостаче, излишке или повреждении укажите причину. В остаток попадает только принятое количество.</p>
     </form>

@@ -13,6 +13,7 @@ import { conflictsAcrossDocuments, detectShipmentSourceKind, extractShipmentFiel
 import { extractDocumentText } from "./text";
 import { comparisonTransport } from "./comparison-scope";
 import { cardValues } from "./card-fields";
+import { WAREHOUSE_RECEIPT } from "./receiving-lots";
 import { planVehicles, plateConfidence, plateKey, type ActiveTruck, type PlateDocument } from "./vehicle-plan";
 
 const one = <T,>(value: T | T[] | null | undefined) => Array.isArray(value) ? value[0] : value ?? undefined;
@@ -103,6 +104,8 @@ export async function extractShipmentSources(
     const currentVersions = (document.versions as Array<{ id: string; storage_path: string; mime_type: string; is_current: boolean; version_number: number }> | null)?.filter(item => item.is_current) ?? [];
     const version = currentVersions.length === 1 && currentVersions[0].version_number === document.current_version ? currentVersions[0] : null;
     const code = one(document.type as { code: string } | Array<{ code: string }> | null)?.code ?? "other";
+    // A receiving sheet is stored as «other»: the reader is told what it is.
+    const filedAs = code === WAREHOUSE_RECEIPT ? { filedAs: code } : {};
     if (!version) {
       prepared.push({ documentId: document.id, versionId: "", sourceKind: sourceKind(code), result: { data: {}, evidence: {}, conflicts: [] }, error: "У документа нет текущей версии" });
       continue;
@@ -115,13 +118,13 @@ export async function extractShipmentSources(
         const rawText = await extractDocumentText(bytes, version.mime_type);
         const result = extractShipmentFields(rawText, { hintedKind: sourceKind(code) });
         if (reader && version.mime_type === "application/pdf" && !recognizedFieldCount(result.data)) {
-          scans.push({ shipmentId, documentId: document.id, versionId: version.id, hintedKind: sourceKind(code), bytes, code, text: rawText });
+          scans.push({ shipmentId, documentId: document.id, versionId: version.id, hintedKind: sourceKind(code), ...filedAs, bytes, code, text: rawText });
           continue;
         }
         prepared.push({ documentId: document.id, versionId: version.id, sourceKind: detectShipmentSourceKind(rawText, sourceKind(code)), result, error: recognizedFieldCount(result.data) ? null : "Реквизиты не распознаны автоматически" });
       } catch (error) {
         if (!(error instanceof NeedsOcrError)) throw error;
-        scans.push({ shipmentId, documentId: document.id, versionId: version.id, hintedKind: sourceKind(code), bytes, code });
+        scans.push({ shipmentId, documentId: document.id, versionId: version.id, hintedKind: sourceKind(code), ...filedAs, bytes, code });
       }
     } catch {
       // Provider/Storage/parser errors can contain document text, paths, tokens or SQL.

@@ -1,5 +1,6 @@
 import type { CommodityInvoice, CommodityLine } from "./commodity-evidence.ts";
 import type { PackingEvidence } from "./packing-evidence.ts";
+import { receivingLots, type ReceivingLot } from "./receiving-lots.ts";
 
 export const SUPPLIER_LAYOUT_MARKER = "\n--- SUPPLIER TABLE LAYOUT ---\n";
 export const isSupplierLayout = (text: string) => /Trolli\s+GmbH/iu.test(text) && /(?:Invoice\s*\|?\s*\d+|Delivery Note\s+\d+)/iu.test(text);
@@ -72,6 +73,7 @@ export function parseSupplierLayout(raw: string) {
   const blocks = [...layout.matchAll(/^\s*(\d{1,6})\s*\|\s*(\d{5,10})(?:\s*\|[^\n]*)?\s*$/gmu)];
   const invoice: CommodityInvoice = { number, currency: unique([...layout.matchAll(/^Currency\s*\|\s*([A-Z]{3})\s*$/gmu)].map(m => m[1])), total: oneAmount(layout, /^Final amount:\s*\|\s*([\d,.]+)\s*$/gmu), items: [], warnings };
   const packing: PackingEvidence = { number, items: [], total: null, warnings };
+  const batches: ReceivingLot[] = [];
   const header = layout.slice(0, blocks[0]?.index ?? layout.length);
   const totalPieces = packingDocument ? oneAmount(layout, /^Pieces:\s*\|\s*([\d,.]+)\s*$/gmu) : oneAmount(header, /^\s*([\d,.]+)\s*\|\s*PC\s*$/gmu);
   let cartons = 0, displays = 0, invoiceDisplaySlots = 0;
@@ -104,6 +106,8 @@ export function parseSupplierLayout(raw: string) {
         if (display) displays += quantity; else cartons += quantity;
         batchPieces += quantity * size;
         packing.items.push({ sku: item.sku!, quantity: quantity * size, unit: "piece" });
+        batches.push({ sku: item.sku!, ean: "", name: description, order: "", quantity: quantity * size, boxes: display ? null : quantity, pallets: null,
+          lot: lot[1], manufactured: null, expiry: date, fact: null, remark: "", certain: true });
       }
       if (display) {
         const parentRefs = [...childBody.matchAll(/^Parent item:\s*\|\s*(\d+)\s*$/gmu)];
@@ -138,5 +142,7 @@ export function parseSupplierLayout(raw: string) {
   if (packingDocument) {
     if (!warnings.length) packing.total = packing.items.reduce((sum, item) => sum + item.quantity, 0);
   } else if (!invoice.currency || invoice.total === null || invoice.items.some(item => item.amount === null) || Math.abs(invoice.items.reduce((sum, item) => sum + (item.amount ?? 0), 0) - invoice.total) > 0.011) warnings.push("Сумма строк не подтверждает итог инвойса.");
-  return { fields, invoice: packingDocument ? null : invoice, packing: packingDocument ? packing : null };
+  // The batches fill in the receiving form (30.12.2026), only of a document read without a doubt: a part of them would look like all.
+  const lots = packingDocument && batches.length && !warnings.length ? receivingLots("packing", batches, packing.total) : null;
+  return { fields, invoice: packingDocument ? null : invoice, packing: packingDocument ? packing : null, lots };
 }

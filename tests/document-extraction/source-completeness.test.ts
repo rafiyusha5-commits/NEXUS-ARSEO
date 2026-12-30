@@ -15,6 +15,7 @@ new Function("require","module","exports",compiled)((id:string)=>{
   if(id==="./rules")return {conflictsAcrossDocuments:()=>[]};
   if(id==="./card-fields")return {cardValues:()=>({})};
   if(id==="./comparison-scope")return requireNative("../../src/lib/document-extraction/comparison-scope.ts");
+  if(id==="./receiving-lots")return requireNative("../../src/lib/document-extraction/receiving-lots.ts");
   if(id==="./vehicle-plan")return requireNative("../../src/lib/document-extraction/vehicle-plan.ts");
   if(id==="@/lib/documents/reconcile")return requireNative("../../src/lib/documents/reconcile.ts");
   if(id.startsWith("@/")||id==="./text")return {};

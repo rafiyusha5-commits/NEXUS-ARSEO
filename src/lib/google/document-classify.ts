@@ -18,6 +18,8 @@ const NAME_RULES: { code: string; reason: string; pattern: RegExp }[] = [
   { code: "packing_list", reason: "в имени упаковочный лист", pattern: /упаковочн|packing/ },
   { code: "specification", reason: "в имени спецификация", pattern: /специфик|specification/ },
   { code: "invoice", reason: "в имени инвойс или счёт", pattern: /инвойс|invoice|proforma|проформ|счет[\s-]*фактур/ },
+  // The warehouse's sheet of a received truck (owner request 30.12.2026); an act of acceptance is another document.
+  { code: "warehouse_receipt", reason: "в имени «приёмка» или «приход»", pattern: /(?<!(?<![\p{L}])акт\p{L}*\s+(?:сдачи[\s-]*)?)приемк|(?<![\p{L}])приход(?![\p{L}])/u },
   { code: "guarantee_letter", reason: "в имени гарантийное письмо", pattern: /гарантийн/ },
   { code: "snt", reason: "в имени «СНТ»", pattern: /(?<![\p{L}])снт(?![\p{L}])/u },
   { code: "ttn", reason: "в имени «ТТН»", pattern: /(?<![\p{L}])ттн(?![\p{L}])/u },
@@ -74,6 +76,7 @@ const CONTENT_RULES: { code: string; reason: string; pattern: RegExp }[] = [
   { code: "certificate", reason: "сертификат или декларация о соответствии", pattern: /сертификат\p{L}*\s+соответстви|декларац\p{L}*\s+о\s+соответстви|certificate\s+of\s+(?:conformity|origin|analysis)|health\s+certificate/u },
   { code: "snt", reason: "сопроводительная накладная на товары", pattern: /сопроводительн\p{L}*\s+накладн\p{L}*\s+на\s+товар/u },
   { code: "ttn", reason: "товарно-транспортная накладная", pattern: /товарно[\s-]*транспортн\p{L}*\s+накладн/u },
+  { code: "warehouse_receipt", reason: "лист приёмки", pattern: /лист\p{L}*\s+приемки|приемка\s+на\s+складе/u },
   { code: "driver_document", reason: "документ водителя", pattern: /водительск\p{L}*\s+удостоверен|driver'?s?\s+licen[cs]e|паспорт\s+водител/u },
   { code: "vehicle_document", reason: "документ на автомобиль", pattern: /свидетельств\p{L}*\s+о\s+регистрац\p{L}*\s+(?:транспортн|тс)|vehicle\s+registration|техпаспорт|technical\s+passport/u },
 ];

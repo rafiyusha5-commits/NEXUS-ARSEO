@@ -4,6 +4,7 @@ import { MobileCountView } from "../../src/components/mobile-count";
 import { MoveView } from "../../src/components/mobile-move";
 import { PickOrderView } from "../../src/components/mobile-pick";
 import { MobileReceiveForm } from "../../src/components/mobile-receive-form";
+import { ReceivingPrefillNote } from "../../src/components/shipments/receiving-prefill-note";
 import { ScanResultView } from "../../src/components/scan-result";
 import { ExpectedBatchesView } from "../../src/components/shipments/expected-batches-view";
 import { ExpiryRegradePanel } from "../../src/components/inventory/expiry-regrade-panel";
@@ -87,6 +88,16 @@ function Body() {
       items={[{ item_id: "i1", title: "NUT-13 · Фундук ядро 13–15", expected: 2000, unit: "кг", codes: ["4601234567893"], batches: [
         { expected: "1200", batch: "2611-01-07", expiry: "2027-11-30", manufactured: "", code: "NX-4WQ7M2KD" },
         { expected: "800", batch: "2611-01-08", expiry: "", manufactured: "", code: "NX-9HT3B6RE" }] }]}/></>;
+  if (view === "receive-prefill") return <><h1 className="mobile-title">ПСТ-2026-119 · машина №1</h1>
+    <ReceivingPrefillNote today="2026-12-30" prefill={{ general: ["В листе приёмки есть товар, которого нет в машине: SCAN-9 · Синтетический товар, 10 шт."], sources: [
+      { documentId: "d1", title: "Приёмка на складе", date: "2026-12-28", confirmed: true, transportId: "tr", kind: "receipt", lots: [], warnings: [] },
+      { documentId: "d2", title: "Упаковочный лист 1", date: null, confirmed: false, transportId: "tr", kind: "packing", lots: [], warnings: [] }] }}/>
+    <MobileReceiveForm shipmentId="sh" transportId="tr" performer="Синтетический кладовщик" action={record} locations={[{ id: "l5", code: "R-01", zone: "receiving" }]}
+      items={[{ item_id: "i1", title: "SCAN-1 · Шоколад молочный 90 г · AB-50", expected: 600, unit: "шт.", codes: ["4601234567893"], batches: [
+        { expected: "400", accepted: "390", batch: "LOT-91", expiry: "2027-08-25", manufactured: "", code: null },
+        { expected: "200", accepted: "200", batch: "", expiry: "2027-09-20", manufactured: "", code: null }],
+        notes: ["Склад записал факт 390 вместо 400 шт.: укажите причину расхождения."] },
+        { item_id: "i2", title: "SCAN-2 · Вафли ореховые 150 г", expected: 120, unit: "шт.", codes: ["4607000000014"] }]}/></>;
   return <><h1 className="mobile-title">ПСТ-2026-118 · машина №2</h1>
     <MobileReceiveForm shipmentId="sh" transportId="tr" performer="Синтетический кладовщик" action={record}
       locations={[{ id: "l1", code: "A-01-03", zone: "storage" }, { id: "l5", code: "R-01", zone: "receiving" }]}

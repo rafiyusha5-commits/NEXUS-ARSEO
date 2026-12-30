@@ -19,6 +19,10 @@ describe("suggested document type of a Drive file", () => {
     assert.equal(code("Контракт поставки.pdf"), "supplier_contract");
     assert.equal(code("Гарантийное письмо.docx"), "guarantee_letter");
     assert.equal(code("СНТ_45.pdf"), "snt");
+    assert.equal(code("1 машина ЗАКУП / Приёмка на складе 31.01.30.jpeg"), "warehouse_receipt");
+    assert.equal(code("Склад / Приход AB-50.jpg"), "warehouse_receipt");
+    assert.equal(code("Склад / Акт приёмки-передачи.pdf"), null, "an act of acceptance is not the warehouse's sheet");
+    assert.equal(code("Склад / Расходы и доходы.pdf"), null);
   });
 
   it("uses the subfolder when the name says nothing", () => {

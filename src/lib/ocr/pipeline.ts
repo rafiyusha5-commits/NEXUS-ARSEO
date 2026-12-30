@@ -26,6 +26,8 @@ export type OcrDocument = {
   documentId: string;
   versionId: string;
   hintedKind: string;
+  /** What the employee filed the document as when hintedKind does not say it: the warehouse's receiving sheet. */
+  filedAs?: string;
   bytes: Uint8Array;
   /** Text layer of a text PDF the rules found nothing in (only when the Claude reader is on). */
   text?: string;
@@ -89,8 +91,8 @@ export async function recognizeDocument(deps: PipelineDeps, doc: OcrDocument, op
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), limits.timeoutMs);
   try {
-    const ocr = await provider.recognize({ bytes: doc.bytes, kind: inspected.kind, mimeType: inspected.mimeType, maxPages: limits.maxPages, languageHints: LANGUAGES, kindHint: doc.hintedKind, pageCount: inspected.pageCount, ...(doc.text ? { text: doc.text } : {}) }, { signal: controller.signal });
-    return { state: "recognized", extractionId, leaseStartedAt, proposal: proposeFromOcr(ocr, doc.hintedKind), ocr, ms: deps.now() - started };
+    const ocr = await provider.recognize({ bytes: doc.bytes, kind: inspected.kind, mimeType: inspected.mimeType, maxPages: limits.maxPages, languageHints: LANGUAGES, kindHint: doc.filedAs ?? doc.hintedKind, pageCount: inspected.pageCount, ...(doc.text ? { text: doc.text } : {}) }, { signal: controller.signal });
+    return { state: "recognized", extractionId, leaseStartedAt, proposal: proposeFromOcr(ocr, doc.hintedKind, doc.filedAs), ocr, ms: deps.now() - started };
   } catch (error) {
     const message = error instanceof OcrError ? error.message : controller.signal.aborted ? "Сервис распознавания не ответил вовремя" : "Не удалось распознать документ";
     return { state: "failed", extractionId, leaseStartedAt, message, ms: deps.now() - started };
