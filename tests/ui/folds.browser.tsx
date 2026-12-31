@@ -4,6 +4,8 @@ import { AppSidebar } from "../../src/components/app-sidebar";
 import { OperationTabs } from "../../src/components/operation-tabs";
 import { Fold, KeyFigures } from "../../src/components/fold";
 import { FoldControls } from "../../src/components/fold-controls";
+import { ItemOrder, ItemTruck, itemFoldId } from "../../src/components/shipments/item-groups";
+import { trucksOfLines } from "../../src/lib/shipments/order-codes";
 import { ExpiryRegradePanel } from "../../src/components/inventory/expiry-regrade-panel";
 import { DashboardBoard } from "../../src/components/dashboard-board";
 import { DASHBOARD_COOKIE, parseLayout, serializeLayout } from "../../src/lib/dashboard/layout";
@@ -21,7 +23,7 @@ const record = (data: FormData) => { window.submitted.push([...data.entries()].m
 // ?open=all opens every block (the contrast check of scripts/test-theme-ui.mjs measures what is inside).
 const params = new URLSearchParams(location.search);
 const cookie = (name: string) => document.cookie.split("; ").find(item => item.startsWith(`${name}=`))?.slice(name.length + 1);
-const folds = params.get("open") === "all" ? new Map(["batch.main", "batch.status", "batch.regrades"].map(id => [id, true] as const)) : parseFolds(cookie(FOLDS_COOKIE));
+const folds = params.get("open") === "all" ? new Map(["batch.main", "batch.status", "batch.regrades", ...[1, 2].flatMap(truck => [1, 2, 3, 4, 5, 6].map(order => `shipment.items.truck-${truck}.order-${order}`))].map(id => [id, true] as const)) : parseFolds(cookie(FOLDS_COOKIE));
 const profile: AccessProfile = { id: "00000000-0000-4000-8000-000000000001", full_name: "Проверочный пользователь", job_title: null, locale: "ru", is_active: true,
   user_type: "employee", counterparty_id: null, phone: null };
 
@@ -80,5 +82,48 @@ function Dashboard() {
   </main>;
 }
 
+// The positions of a shipment under trucks and orders, composed as the shipment card composes them (shipment-view.tsx).
+const orderCodes = ["AB-50", "Cd-12", "Cd-13", "EF-11", "GH-06", "IJ-07"];
+const transports = [{ id: "t1", sequence_no: 1, vehicle_plate: "TEST 001" }, { id: "t2", sequence_no: 2, vehicle_plate: null }];
+const position = (id: string, shipment_transport_id: string | null, order_code: string | null, name: string, quantity: number, price: number) =>
+  ({ id, shipment_transport_id, order_code, name, quantity, price });
+const positions = [
+  position("1", "t1", "AB-50", "Шоколад молочный проверочный с длинным названием 100г", 12000, 1), position("2", "t1", "AB-50", "Конфеты проверочные 190г", 2688, 4),
+  position("3", "t1", "Cd-12", "Шоколад молочный проверочный 100г", 24000, 1), position("4", "t1", "Cd-13", "Драже проверочное 180г", 23760, 2),
+  position("5", "t1", "EF-11", "Конфеты проверочные 250г", 384, 4), position("6", "t1", "GH-06", "Батончик проверочный 37г", 7105, 0.5), position("7", "t1", "IJ-07", "Батончик проверочный 41г", 7105, 0.5),
+  position("8", "t2", "AB-50", "Конфеты проверочные 150г", 16128, 2), position("9", "t2", "Cd-12", "Конфеты проверочные 150г", 25536, 2),
+  position("10", "t2", null, "Товар без заказа", 100, 1), position("11", null, "Cd-13", "Товар без машины", 200, 1),
+];
+function Positions() {
+  const prices = params.get("prices") !== "no"; let number = 0;
+  const amount = (value: number) => value.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const totals = (lines: typeof positions) => ({ quantity: lines.reduce((sum, line) => sum + line.quantity, 0).toLocaleString("ru-RU"), unit: "шт",
+    sum: prices ? `${amount(lines.reduce((sum, line) => sum + line.quantity * line.price, 0))} EUR` : undefined });
+  const row = (line: typeof positions[number]) => <details className="item-line" key={line.id}><summary className="item-row"><span className="item-no">{++number}</span>
+    <span className="item-name"><strong>{line.name}</strong><small>TEST-{line.id} · Проверка</small></span><span className="num" data-label="Кол-во">{line.quantity.toLocaleString("ru-RU")}</span><span data-label="Ед.">шт</span>
+    {prices && <><span className="num" data-label="Цена">{line.price}</span><span className="num" data-label="Сумма">{amount(line.quantity * line.price)}</span></>}
+    <span className="item-edit" title="Изменить позицию" aria-label="Изменить позицию">✎</span></summary><div className="item-edit-panel"><form action={record} className="inline-item-form"><label>Количество<input name="quantity" defaultValue={line.quantity}/></label></form></div></details>;
+  return <main className="app-shell">
+    <AppSidebar active="shipments" roles={[{ id: profile.id, code: "director", name: "Директор" }]} profile={profile}/>
+    <section className="workspace admin-workspace">
+      <header className="topbar"><div><p className="eyebrow">Поставка</p><h1>Проверочная поставка</h1></div></header>
+      <Fold id="shipment.invoice-goods" open={false} defaultOpen={false} title="Товары из инвойса" summary="совпадает">Строки инвойса</Fold>
+      <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Заказ поставщику</p><h2>Позиции</h2></div>
+        <div className="item-list-tools"><FoldControls within=".shipment-item-list"/><span className="page-count">{positions.length}</span></div></div>
+        <div className={`shipment-item-list items-compact${prices ? "" : " no-price"}`}>
+          <div className="item-row item-head" aria-hidden="true"><span>№</span><span>Товар</span><span className="num">Кол-во</span><span>Ед.</span>{prices && <><span className="num">Цена</span><span className="num">Сумма</span></>}<span/></div>
+          {trucksOfLines(positions, transports, orderCodes).map(group => { const truck = transports.find(item => item.id === group.transportId);
+            return <ItemTruck key={group.place} place={group.place} open={foldOpen(folds, itemFoldId(group.place), true)} defaultOpen title={truck ? `Автомобиль №${truck.sequence_no}` : "Не распределено"} plate={truck?.vehicle_plate}
+              note={`заказов: ${group.orders.length} · ${group.lines.length} поз.`} {...totals(group.lines)}>
+              {group.orders.map(order => <ItemOrder key={order.place} place={order.place} open={foldOpen(folds, itemFoldId(order.place), order.openByDefault)} defaultOpen={order.openByDefault} code={order.code} tone={order.tone}
+                note={`${order.lines.length} поз.`} {...totals(order.lines)}>{order.lines.map(row)}</ItemOrder>)}
+            </ItemTruck>; })}
+          <div className="item-row item-total"><span/><strong>Итого</strong><span className="num">{totals(positions).quantity}</span><span/>{prices && <><span/><strong className="num">{totals(positions).sum}</strong></>}<span/></div>
+        </div>
+      </section>
+    </section>
+  </main>;
+}
+
 const view = params.get("view") ?? "batch";
-createRoot(document.getElementById("root")!).render(view === "dashboard" ? <Dashboard/> : <Batch/>);
+createRoot(document.getElementById("root")!).render(view === "dashboard" ? <Dashboard/> : view === "positions" ? <Positions/> : <Batch/>);
