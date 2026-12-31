@@ -89,7 +89,7 @@
   },
   "src/app/documents/[id]/page.tsx": {
     "nexus/form-keeps-input": {
-      "count": 3
+      "count": 2
     }
   },
   "src/app/finance/cash/page.tsx": {
@@ -608,7 +608,7 @@
       "count": 1
     },
     "nexus/public-error": {
-      "count": 3
+      "count": 2
     }
   },
   "src/lib/monitoring/client.ts": {

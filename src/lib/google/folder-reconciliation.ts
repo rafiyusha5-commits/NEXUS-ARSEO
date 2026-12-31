@@ -18,6 +18,7 @@ export const reconciliationLabels = {
   possible: "Возможное совпадение — нужна проверка",
   new: "Новый файл — связь не выбрана",
   changed: "Изменён на Drive после загрузки",
+  removed: "Удалён из Nexus",
   missing: "Отсутствует при последней полной проверке",
   unsupported: "Формат пока не поддерживается",
   too_large: `Больше ${MAX_DRIVE_DOCUMENT_FILE_SIZE_LABEL}: уменьшите файл, Nexus такой не загрузит`,
@@ -32,10 +33,12 @@ export function supportedSource(source: ReconciliationSource) {
 export function tooLarge(source: Pick<ReconciliationSource, "size">) {
   return Number(source.size ?? 0) > MAX_DRIVE_DOCUMENT_FILE_SIZE_BYTES;
 }
-/** Input documents MUST already be restricted by session RLS. Never send hashes to the client. */
-export function reconcileSource(source: ReconciliationSource, documents: VisibleDocument[], activeLinkedIds: Set<string>) {
+/** Input documents MUST already be restricted by session RLS, the deleted ones too. Never send hashes to the client. */
+export function reconcileSource(source: ReconciliationSource, documents: VisibleDocument[], activeLinkedIds: Set<string>, deletedIds: ReadonlySet<string> = new Set()) {
   const { checked_checksum, checked_revision, verified_version_ids, imported_document_id, imported_revision, ...safe } = source;
   const linked = documents.find(d => d.id === imported_document_id && activeLinkedIds.has(d.id));
+  // «Удалить» in Nexus leaves the file on Drive: it must not come back as a new one with the next «Загрузить папку».
+  const removed = imported_document_id !== null && deletedIds.has(imported_document_id) ? imported_document_id : null;
   const verified = checked_revision === source.revision && Boolean(checked_checksum);
   const candidates: Candidate[] = documents.flatMap(d => {
     const basis = linked?.id === d.id ? "linked" : verified && d.checksum === checked_checksum && verified_version_ids?.includes(d.versionId) ? "checksum"
@@ -44,12 +47,12 @@ export function reconcileSource(source: ReconciliationSource, documents: Visible
     return [{ id: d.id, title: d.title, type: d.type, versionId: d.versionId, version: d.version, status: d.status, review: d.review, basis }];
   });
   const state: ReconciliationState = !source.present ? "missing"
-    : linked && imported_revision !== source.revision ? "changed" : linked ? "linked"
+    : linked && imported_revision !== source.revision ? "changed" : linked ? "linked" : removed ? "removed"
     // Files that cannot be uploaded say why before anyone ticks them (owner request 13.12.2026).
     : isOrderWorkbook(source.name, source.mime_type ?? "") ? "workbook"
     : !supportedSource(source) ? "unsupported" : tooLarge(source) ? "too_large" : candidates.some(c => c.basis === "checksum") ? "exact"
     : candidates.length ? "possible" : "new";
   // A receipt for a document no longer visible/linked must not disclose its identity or existence.
-  return { ...safe, state, candidates, verified, imported_document_id: linked?.id ?? null,
+  return { ...safe, state, candidates, verified, imported_document_id: linked?.id ?? null, removed_document_id: removed,
     imported_revision: linked ? imported_revision : null };
 }

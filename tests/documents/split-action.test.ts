@@ -79,6 +79,7 @@ function harness(scan: Uint8Array<ArrayBuffer>) {
     registerDocument: async input => { registered.push({ id: input.document_id, checksum: input.checksum_sha256, title: input.title, trucks: input.links.filter(link => link.entity_type === "shipment_transport").map(link => link.entity_id) }); return null; },
     insertVersion: async () => null,
     archiveDocument: async () => null,
+    restoreDocument: async () => null,
     getVersionFile: async () => null,
     createSignedUrl: async () => null,
     recordDownload: async () => {},

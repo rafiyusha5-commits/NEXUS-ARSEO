@@ -37,7 +37,8 @@ export function DocumentDrawer({ title, subtitle, closeHref, nav, place, childre
         if (typing(event.target)) (event.target as HTMLElement).blur(); else close.current?.click();
       }
       if (event.key !== "Tab" || !panel.current) return;
-      const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(item => item.offsetParent !== null);
+      // What is folded («Заменить файл», «Удалить») keeps its place in the layout but cannot take the focus.
+      const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(item => item.checkVisibility ? item.checkVisibility() : item.offsetParent !== null);
       if (!items.length) return;
       const first = items[0], last = items[items.length - 1], at = document.activeElement;
       if (event.shiftKey && (at === first || at === panel.current)) { event.preventDefault(); last.focus(); }

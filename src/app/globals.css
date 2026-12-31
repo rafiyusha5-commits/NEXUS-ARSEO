@@ -1033,6 +1033,13 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .todo-row:first-child{border-top:0}
 a.todo-row:hover{background:var(--surface-2)}
 .todo-row:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+/* A line with «Удалить» at its end: the link and the button are neighbours, the form opens under them. */
+.todo-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--line-soft)}
+.todo-line:first-child{border-top:0}
+.todo-line>.todo-row{border-top:0}
+.todo-delete{min-height:44px;margin-right:10px;padding:0 10px;border:0;border-radius:10px;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+.todo-delete:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--danger-soft);color:var(--danger)}
+.todo-line>.doc-form.doc-delete-form{grid-column:1/-1;margin:0 16px 14px}
 .todo-mark{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--neutral-soft);color:var(--muted);font-size:15px;font-weight:700}
 .todo-need .todo-mark{background:var(--danger-soft);color:var(--danger)}
 .todo-new .todo-mark{background:var(--info-soft);color:var(--info)}
@@ -1083,7 +1090,13 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
 .doc-finding-info{background:var(--info-soft);color:var(--info)}
 .doc-warnings{margin:0}.doc-warnings>summary{min-height:36px;padding:0;color:var(--warning);font-size:14px}.doc-warnings>.doc-finding{margin-top:8px}
 .doc-finding form{margin:0}.doc-finding strong{display:block;font-weight:600}.doc-finding small{display:block;font-size:13px;overflow-wrap:anywhere}
-.doc-actions{display:flex;flex-wrap:wrap;gap:8px}
+.doc-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
+/* «Удалить»: a button like the others beside it; the reason and the second press open under the row. */
+.doc-delete>summary{list-style:none;cursor:pointer}.doc-delete>summary::-webkit-details-marker{display:none}
+.doc-delete[open]{flex:1 0 100%}
+.doc-form.doc-delete-form{margin:10px 0 0;padding:14px;border:1px solid var(--danger-line);border-radius:12px;font-size:14px}
+.doc-delete-form p{margin:0}.doc-delete-buttons{display:flex;flex-wrap:wrap;gap:8px}
+.doc-restore{margin-top:10px}
 .doc-autofill{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;color:var(--muted);font-size:14px}
 .source-opened{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
 .source-opened>div{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
@@ -1119,6 +1132,8 @@ a.todo-row:hover .todo-action{border-color:var(--ink)}
   .todo-menus{position:relative;width:100%}.todo-menu{position:static}.todo-pop{right:auto;left:0;width:100%;box-sizing:border-box}
   .todo-row{grid-template-columns:28px minmax(0,1fr) auto;gap:10px;padding:11px 12px}
   .todo-row.portal-row{grid-template-columns:minmax(0,1fr) auto}
+  .todo-line-action{align-items:end}.todo-line-action>.todo-delete{margin-bottom:9px}
+  .todo-delete{margin-right:4px}.todo-line>.doc-form.doc-delete-form{margin:0 12px 12px}
   .todo-need .todo-action,.todo-check .todo-action,.todo-new .todo-action{grid-column:2/-1;justify-self:start}
   .review-submit,.review-submit button{width:100%}
 }

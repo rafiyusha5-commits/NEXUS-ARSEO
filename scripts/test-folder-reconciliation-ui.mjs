@@ -38,6 +38,12 @@ try {
     await page.getByText("Показано 1 из 250", { exact: true }).waitFor();
     // Files are folded by their Drive subfolder: only the subfolder with a shown file is listed.
     assert.equal(await page.locator(".drive-folder").count(), 1);
+    // A file whose document was deleted from Nexus is not offered again: a link to return it, no mark to tick.
+    await page.getByLabel("Состояние", { exact: true }).selectOption("removed");
+    await page.getByText("Показано 1 из 250", { exact: true }).waitFor();
+    const removed = page.locator(".drive-file-row");
+    assert.match(await removed.innerText(), /Удалён из Nexus/); assert.equal(await removed.locator("input[type=checkbox]").count(), 0);
+    assert.equal(await removed.getByRole("link", { name: "Открыть или вернуть" }).getAttribute("href"), "/documents/synthetic-deleted");
     await page.getByLabel("Состояние", { exact: true }).selectOption("");
     assert.equal(await page.locator(".drive-folder").count(), 2);
     await page.getByLabel("Состояние", { exact: true }).selectOption("exact");

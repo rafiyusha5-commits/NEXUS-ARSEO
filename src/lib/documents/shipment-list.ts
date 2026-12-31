@@ -7,6 +7,7 @@ import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { loadPermissions } from "@/lib/permissions";
 import { isOrderWorkbook } from "@/lib/shipments/order-workbook";
 import { autofillFieldNames } from "./autofill";
+import { otherPlaceKinds } from "./elsewhere";
 import { kitJournal, type KitDocument, type KitRequirement } from "./overview";
 import { applicableRequirements, todayIso, type DocumentRequirement } from "./rules";
 import { pagesText } from "./split-plan";
@@ -40,7 +41,7 @@ export type ShipmentDocuments =
       /** The reading a link of a notification names, and its document. */
       readings: Record<string, string>;
       vehicles: { id: string; sequenceNo: number }[]; types: Map<string, string>;
-      canUpload: boolean; canSeeDrive: boolean; canImport: boolean; canExtract: boolean; canUpdate: boolean; driveNew: number; workbook: boolean };
+      canUpload: boolean; canSeeDrive: boolean; canImport: boolean; canExtract: boolean; canUpdate: boolean; canDelete: boolean; /** For «Удалить» in the list. */ elsewhere: Record<string, string[]>; driveNew: number; workbook: boolean };
 
 export async function loadShipmentDocuments(supabase: SupabaseClient, shipmentId: string): Promise<ShipmentDocuments> {
   // The shipment and its vehicles are read together with the permissions (RLS limits both).
@@ -79,7 +80,11 @@ export async function loadShipmentDocuments(supabase: SupabaseClient, shipmentId
     found.set(document.id, entry);
   }
   // Fields Nexus filled from the document itself (202612130100). Before the migration the column does not exist: no marks.
-  const { data: autofillRows } = found.size ? await supabase.from("documents").select("id,autofill").in("id", [...found.keys()]) : { data: [] };
+  // Where else they stand is asked only for those who may delete a document; without an answer the list says nothing.
+  const [{ data: autofillRows }, { data: placeRows }] = found.size ? await Promise.all([
+    supabase.from("documents").select("id,autofill").in("id", [...found.keys()]),
+    permissions.archive ? supabase.from("document_links").select("document_id,entity_type,entity_id").in("document_id", [...found.keys()]).is("removed_at", null).limit(1000) : { data: [] },
+  ]) : [{ data: [] }, { data: [] }];
   const autofilled = new Map((autofillRows ?? []).map(row => [row.id as string, autofillFieldNames(row.autofill)]));
 
   const rules: KitRequirement[] = shipment ? applicableRequirements((requirements.data ?? []) as unknown as RequirementRow[], {
@@ -132,7 +137,8 @@ export async function loadShipmentDocuments(supabase: SupabaseClient, shipmentId
   const canSeeDrive = Boolean(rights["documents.drive.view"] && rights["shipments.view"] && rights["shipments.update"] && rights["prices.purchase.view"]);
   const canImport = canSeeDrive && permissions.create;
   return {
-    state: "ready", documents, findings, checkFailed: Boolean(check.error), vehicles, canSeeDrive, canImport, canUpload: permissions.create, canUpdate: permissions.update,
+    state: "ready", documents, findings, checkFailed: Boolean(check.error), vehicles, canSeeDrive, canImport, canUpload: permissions.create, canUpdate: permissions.update, canDelete: permissions.archive,
+    elsewhere: Object.fromEntries([...documents.keys()].map(id => [id, otherPlaceKinds((placeRows ?? []).filter(row => row.document_id === id), shipmentId, transportIds)])),
     canExtract: rights["source_documents.extract"], driveNew: drive?.uploadable ?? 0, workbook: drive?.workbook ?? false,
     readings: Object.fromEntries((sources.data ?? []).map(row => [row.id as string, row.document_id as string])),
     types: new Map(rules.map(rule => [rule.typeId, rule.typeName])),

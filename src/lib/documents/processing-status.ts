@@ -13,7 +13,7 @@ export type ProcessingStage = "checking" | "reading" | "downloading" | "storage"
 export function processingErrorCode(error: unknown, stage: ProcessingStage): ProcessingErrorCode {
   const message = error instanceof Error ? error.message : "";
   if (/Недостаточно прав|Нет доступа|Нет права/.test(message)) return "ACCESS_DENIED";
-  if (/изменён|перемещён|Состав папки/.test(message)) return "SOURCE_CHANGED";
+  if (/изменён|перемещён|Состав папки|удалён из Nexus/.test(message)) return "SOURCE_CHANGED";
   if (/Не удалось проверить файл|Не удалось проверить содержимое/.test(message)) return "UNSUPPORTED";
   if (stage === "storage") return "STORAGE_FAILED";
   if (stage === "registering" || stage === "finished") return "SAVE_UNCERTAIN";

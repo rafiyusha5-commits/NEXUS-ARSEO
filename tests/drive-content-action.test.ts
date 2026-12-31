@@ -8,6 +8,7 @@ import * as files from "../src/lib/documents/files.ts";
 import { insideFolder } from "../src/lib/google/shipment-folder.ts";
 import { isUuid } from "../src/lib/documents/rules.ts";
 import * as processingStatus from "../src/lib/documents/processing-status.ts";
+import * as publicMessage from "../src/lib/errors/public-message.ts";
 import * as workflow from "../src/lib/agent/shipment-workflow.ts";
 import { isShipmentDriveRoot } from "../src/lib/google/shipment-drive.ts";
 import { tooLarge } from "../src/lib/google/folder-reconciliation.ts";
@@ -55,7 +56,7 @@ for (const mode of ["ok", "moved", "changed", "denied", "database-refused", "for
       "@/lib/google/shipment-folder": { insideFolder },
       "@/lib/google/shipment-drive": { isShipmentDriveRoot },
       "@/lib/google/folder-reconciliation": { tooLarge },
-      "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
+      "@/lib/google/drive-readonly": { DRIVE_ID }, "@/lib/google/document-classify": { DRIVE_BATCH_LIMIT }, "@/lib/errors/public-message": publicMessage, "@/lib/documents/page-reading": { detectFileKind: async () => ({ suggestion: null, reading: { pageCount: 1, pages: [], by: "none" } }) },
       "@/lib/google/drive-server": { shipmentDrive: () => ({
         scopedReference: async () => { reads++; return { ancestors: reads > 1 && mode === "moved" ? [] : [folder], version: reads > 1 && mode === "changed" ? "4" : "3" }; },
         download: async () => { downloads++; return { blob: new Blob([bytes]), filename: "invoice.pdf" }; },

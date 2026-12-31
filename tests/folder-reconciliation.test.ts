@@ -27,6 +27,16 @@ test("hidden/unlinked receipts cannot disclose documents, old revision or hashes
   assert.equal(JSON.stringify(result).includes("hidden"), false);
   assert.equal(JSON.stringify(result).includes("checksum"), false);
 });
+test("a file whose document was deleted from Nexus is not offered as a new one", () => {
+  const receipt = { ...source, imported_document_id: "gone", imported_revision: "2" };
+  const result = reconcileSource(receipt, [], new Set(["gone"]), new Set(["gone"]));
+  assert.equal(result.state, "removed", "the link of a deleted document is kept, the document is not in work");
+  assert.equal(result.removed_document_id, "gone"); assert.equal(result.imported_document_id, null);
+  assert.equal(reconcileSource({ ...receipt, revision: "3" }, [], new Set(), new Set(["gone"])).state, "removed", "a new version on Drive does not bring it back");
+  assert.equal(reconcileSource({ ...receipt, present: false }, [], new Set(), new Set(["gone"])).state, "missing");
+  // A deleted document the employee may not see is not in the set: nothing about it is told.
+  assert.equal(reconcileSource(receipt, [], new Set(), new Set()).removed_document_id, null);
+});
 test("linked, changed, missing and unsupported are distinct", () => {
   const linked = { ...source, imported_document_id: doc.id, imported_revision: "2" };
   assert.equal(reconcile(linked, [doc], new Set([doc.id])).state, "linked");

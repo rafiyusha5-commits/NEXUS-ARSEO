@@ -8,6 +8,7 @@ import {
   STORAGE_NOT_CONFIGURED_MESSAGE,
   addDocumentVersion,
   archiveDocument,
+  restoreDocument,
   createDocumentDownloadUrl,
   registerDocumentWithFile,
 } from "../../src/lib/documents/operations.ts";
@@ -29,11 +30,12 @@ function fakeGateway(options: {
   permissions?: DocumentPermissions;
   document?: { archived: boolean; checksums: string[] } | null;
   existingChecksum?: string;
+  existingArchived?: boolean;
   duplicateCheckFails?: boolean;
   uploadFailure?: { message: string; statusCode?: string | number };
   registerError?: string;
   insertError?: string;
-  archiveError?: string;
+  archiveError?: { code?: string; message: string };
 } = {}) {
   const calls: Call[] = [];
   const record = (name: string, ...args: unknown[]) => calls.push({ name, args });
@@ -42,7 +44,7 @@ function fakeGateway(options: {
     async findDocumentWithChecksum(checksum) {
       record("findDocumentWithChecksum", checksum);
       if (options.duplicateCheckFails) throw new Error("DUPLICATE_CHECK_FAILED");
-      return checksum === options.existingChecksum ? { id: DOC_ID, title: "Инвойс INV-1" } : null;
+      return checksum === options.existingChecksum ? { id: DOC_ID, title: "Инвойс INV-1", archived: options.existingArchived } : null;
     },
     async getDocumentState(id) {
       record("getDocumentState", id);
@@ -53,6 +55,7 @@ function fakeGateway(options: {
     async registerDocument(input) { record("registerDocument", input); return options.registerError ?? null; },
     async insertVersion(input) { record("insertVersion", input); return options.insertError ?? null; },
     async archiveDocument(id, reason) { record("archiveDocument", id, reason); return options.archiveError ?? null; },
+    async restoreDocument(id) { record("restoreDocument", id); return options.archiveError ?? null; },
     async getVersionFile(id, versionId) {
       record("getVersionFile", id, versionId);
       return { path: `documents/${id}/${HEX}-a.pdf`, filename: "Инвойс.pdf", versionNumber: 2 };
@@ -150,6 +153,14 @@ describe("registering a document", () => {
       assert.match(result.error, /INV-1/);
     }
     assert.equal(duplicate.called("uploadFile").length, 0);
+  });
+
+  it("says that the document of the file was deleted and how to return it", async () => {
+    const deleted = fakeGateway({ existingChecksum: FILE_HASH, existingArchived: true });
+    const result = await registerDocumentWithFile(deleted.gateway, deps, metadata(), [], pdfFile());
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /«Инвойс INV-1» удалён.*Архив документов.*Вернуть документ/);
+    assert.equal(deleted.called("uploadFile").length, 0);
   });
 
   it("stops instead of registering a possible duplicate when the duplicate check fails", async () => {
@@ -254,9 +265,28 @@ describe("archiving", () => {
   });
 
   it("does not expose database errors to the user", async () => {
-    const fake = fakeGateway({ archiveError: "Документ не найден или уже находится в архиве" });
+    const fake = fakeGateway({ archiveError: { code: "23514", message: 'new row violates check constraint "documents_archive_fields_consistent"' } });
     const result = await archiveDocument(fake.gateway, DOC_ID, "Повторно");
-    assert.deepEqual(result, { ok: false, code: "failed", error: "Документ не перенесён в архив. Повторите попытку" });
+    assert.deepEqual(result, { ok: false, code: "failed", error: "Проверьте заполненные данные." });
+    const lost = fakeGateway({ archiveError: { message: "fetch failed" } });
+    assert.deepEqual(await archiveDocument(lost.gateway, DOC_ID, "Повторно"), { ok: false, code: "failed", error: "Документ не удалён. Повторите попытку" });
+  });
+
+  it("says which rule keeps the document", async () => {
+    const rule = "По этому документу записан расход. Сначала отмените расход, затем удалите документ";
+    const fake = fakeGateway({ archiveError: { code: "P0001", message: rule } });
+    assert.deepEqual(await archiveDocument(fake.gateway, DOC_ID, "Дубликат"), { ok: false, code: "failed", error: rule });
+  });
+
+  it("returns a deleted document with the same right", async () => {
+    const denied = fakeGateway({ permissions: allow({ archive: false }) });
+    const refused = await restoreDocument(denied.gateway, DOC_ID);
+    assert.equal(refused.ok, false);
+    assert.equal(denied.called("restoreDocument").length, 0);
+    assert.equal((await restoreDocument(fakeGateway().gateway, "not-an-id")).ok, false);
+    const fake = fakeGateway();
+    assert.deepEqual(await restoreDocument(fake.gateway, DOC_ID), { ok: true, value: null });
+    assert.deepEqual(fake.called("restoreDocument")[0].args, [DOC_ID]);
   });
 });
 

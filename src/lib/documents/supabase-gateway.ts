@@ -47,14 +47,15 @@ export function createDocumentGateway(supabase: SupabaseClient, userId: string):
       // the embed names its link, otherwise the query fails and a repeated file would not be noticed.
       const { data, error } = await supabase
         .from("document_versions")
-        .select("document_id, document:documents!document_versions_document_id_fkey(title)")
+        .select("document_id, document:documents!document_versions_document_id_fkey(title, archived_at)")
         .eq("checksum_sha256", checksum)
-        .limit(1)
-        .maybeSingle();
+        .limit(20);
       if (error) throw new Error("DUPLICATE_CHECK_FAILED");
-      if (!data) return null;
-      const document = Array.isArray(data.document) ? data.document[0] : data.document;
-      return { id: data.document_id as string, title: (document as { title?: string } | null)?.title ?? "документ" };
+      const found = (data ?? []).map((row) => {
+        const document = (Array.isArray(row.document) ? row.document[0] : row.document) as { title?: string; archived_at?: string | null } | null;
+        return { id: row.document_id as string, title: document?.title ?? "документ", archived: Boolean(document?.archived_at) };
+      });
+      return found.find((document) => !document.archived) ?? found[0] ?? null;
     },
 
     async getDocumentState(documentId) {
@@ -114,7 +115,12 @@ export function createDocumentGateway(supabase: SupabaseClient, userId: string):
         p_document_id: documentId,
         p_reason: reason,
       });
-      return error?.message ?? null;
+      return error;
+    },
+
+    async restoreDocument(documentId) {
+      const { error } = await supabase.rpc("restore_document", { p_document_id: documentId });
+      return error;
     },
 
     async getVersionFile(documentId, versionId) {
