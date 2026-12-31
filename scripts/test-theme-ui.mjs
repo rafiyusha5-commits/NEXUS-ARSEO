@@ -42,6 +42,7 @@ const screens = [
   ['dashboard', 'dashboard', '', desktop, true],
   ['batch-card', 'folds', 'view=batch&open=all', desktop, true],
   ['batch-card-phone', 'folds', 'view=batch&open=all', phone, false],
+  ['positions', 'folds', 'view=positions&open=all', desktop, true],
   ['date-fields', 'dates', '', desktop, false],
   ['date-fields-phone', 'dates', '', phone, false],
   ['shipment-batches', 'mobile', 'view=shipment-batches', desktop, true],

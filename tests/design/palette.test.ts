@@ -48,6 +48,8 @@ const text: Array<[string, string[]]> = [
   ["accent-strong", ["surface", "accent-soft"]], ["document-link", ["surface", "surface-2"]], ["document-link-hover", ["surface"]],
   ["on-inverse", ["inverse"]], ["inverse-muted", ["inverse"]], ["on-danger", ["danger-solid"]],
   ["accent", ["surface", "paper"]], ["on-brand-red", ["brand-red"]], ["on-brand-red-soft", ["brand-red"]], ["paper", ["ink"]],
+  ["ink", ["truck-soft"]], ["muted", ["truck-soft"]], // the bar of a truck over its goods
+  ...[1, 2, 3, 4, 5, 6].map((tone): [string, string[]] => [`order-${tone}`, [`order-${tone}-soft`, "surface"]]), // the mark of an order
 ];
 // Lines and marks that are not text (focus ring, the green of a selected tab): 3:1.
 const marks: Array<[string, string]> = [["focus", "surface"], ["focus", "paper"], ["primary", "surface"], ["primary", "paper"], ["chart-1", "surface"], ["chart-2", "surface"]];
@@ -62,7 +64,7 @@ describe("palette", () => {
   it("defines the dark theme for every colour it changes, and the system theme as the same dark", () => {
     for (const name of dark.keys()) assert.ok(light.has(name), `--${name} of the dark theme has no light value`);
     assert.deepEqual([...system.entries()], [...dark.entries()], "the system dark theme must equal the dark theme");
-    for (const name of ["paper", "surface", "ink", "muted", "subtle", "line", "primary", "on-primary", "success", "warning", "danger", "info", "inverse", "focus"])
+    for (const name of ["paper", "surface", "ink", "muted", "subtle", "line", "primary", "on-primary", "success", "warning", "danger", "info", "inverse", "focus", "truck-soft", "order-1", "order-6-soft"])
       assert.ok(dark.has(name), `--${name} must have a dark value`);
   });
 

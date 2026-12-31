@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { WorkflowHelp } from "@/components/workflow-help";
 import Link from "next/link";
@@ -10,6 +9,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ShipmentTransportsPanel } from "@/components/shipments/shipment-transports-panel";
 import { ShipmentActualDatesPanel } from "@/components/shipments/shipment-actual-dates-panel";
 import { InvoiceGoodsPanel } from "@/components/shipments/invoice-goods-panel";
+import { ItemOrder, ItemTruck, itemFoldId } from "@/components/shipments/item-groups";
 import { ShipmentDocumentReadiness } from "@/components/documents/shipment-document-readiness";
 import { ShipmentDocumentsTab, type DocumentsTabQuery } from "@/components/documents/shipment-documents-tab";
 import { ShipmentExpensesPanel } from "@/components/finance/shipment-expenses-panel";
@@ -24,7 +24,7 @@ import { requirePageUser } from "@/lib/auth/access";
 import { buildShipmentLoadSummary, sumShipmentLoadLines } from "@/lib/shipments/load-summary";
 import { loadGenerationPreview } from "@/lib/templates/generation-service";
 import { selectAll } from "@/lib/supabase/select-all";
-import { linesByTruckAndOrder, shipmentOrderCodes } from "@/lib/shipments/order-codes";
+import { shipmentOrderCodes, trucksOfLines } from "@/lib/shipments/order-codes";
 import {
   addShipmentItem,
   allocateShipmentItem,
@@ -90,7 +90,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   const canEdit=!shipment.is_locked&&!['on_hold','cancelled','closed'].includes(shipment.status);
   // Several orders in one shipment (variant 1А): lines by truck and order; the order is chosen among the project codes.
   const orderCodes=shipmentOrderCodes(shipment.project_code); const multiOrder=orderCodes.length>1;
-  const itemGroups=linesByTruckAndOrder(visibleItems,transports??[],orderCodes);
+  const itemTrucks=trucksOfLines(visibleItems,transports??[],orderCodes);const itemsFold=multiOrder||(transports??[]).length>0;
   const canPrice=Boolean(permissions["prices.purchase.view"]); let lineNumber=0;
   const money=(value:number)=>value.toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
   // Sums by currency: an item priced in another currency than the shipment's is not added to it.
@@ -112,6 +112,25 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   const loadLinesId=loadSummary.warnings.length?"shipment.load-lines.warn":"shipment.load-lines";
   const canGenerate=!!(permissions["templates.generate"]&&permissions["documents.create"]);
   const foldTabs=["main","load","related"];
+  // One position: the line of the table and, by ✎, the fields to change it under the line.
+  const itemLine=(item:(typeof visibleItems)[number])=>{const product=one(item.product);const received=item.received_quantity!=null;const number=++lineNumber;const price=item.unit_price===null?null:Number(item.unit_price);const code=one(item.item_currency)?.code??"";
+          const cells=<><span className="item-no">{number}</span><span className="item-name"><strong>{name(product?.name)}</strong><small>{product?.internal_sku} · {product?.brand||"Без бренда"}{received?` · принято ${Number(item.received_quantity).toLocaleString("ru-RU")}`:""}</small></span>
+            <span className="num" data-label="Кол-во">{Number(item.ordered_quantity).toLocaleString("ru-RU")}</span><span data-label="Ед.">{UNIT_SHORT[item.uom]??item.uom}</span>
+            {canPrice&&<><span className="num" data-label="Цена">{price===null?"—":price.toLocaleString("ru-RU",{maximumFractionDigits:4})}</span><span className="num" data-label="Сумма">{price===null?"—":`${money(price*Number(item.ordered_quantity))}${code&&code!==currency?.code?` ${code}`:""}`}</span></>}</>;
+          return canEdit?<details className="item-line" key={item.id}><summary className="item-row">{cells}<span className="item-edit" title="Изменить позицию" aria-label="Изменить позицию">✎</span></summary><div className="item-edit-panel">
+          {canEdit&&(multiOrder||item.order_code)&&<form action={setShipmentItemOrder} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Заказ<select name="order_code" defaultValue={item.order_code??""}><option value="">без заказа</option>{[...new Set([...orderCodes,...(item.order_code?[item.order_code]:[])])].map(code=><option value={code} key={code} disabled={!orderCodes.includes(code)}>{code}</option>)}</select></label><PendingSubmitButton pendingText="Сохраняем…" className="ghost compact" type="submit">Сохранить заказ</PendingSubmitButton></form>}
+          {canEdit&&received&&<div className="shipment-item-actions">
+            {permissions["prices.purchase.view"]&&<form action={updateShipmentItem} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><input type="hidden" name="quantity" value={Number(item.ordered_quantity)}/><label>Закупочная цена<input name="unit_price" type="number" min="0" step="0.0001" defaultValue={item.unit_price??""}/></label><PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Обновить цену</PendingSubmitButton></form>}
+            <p className="form-help">Позиция принята на склад: количество, автомобиль и удаление больше не меняются.</p>
+          </div>}
+          {canEdit&&!received&&<div className="shipment-item-actions">
+            <form action={updateShipmentItem} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Количество<input name="quantity" type="number" min="0.001" step="0.001" defaultValue={Number(item.ordered_quantity)} required/></label>{permissions["prices.purchase.view"]&&<label>Закупочная цена<input name="unit_price" type="number" min="0" step="0.0001" defaultValue={item.unit_price??""}/></label>}<PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Обновить</PendingSubmitButton></form>
+            {!!transports?.length&&<form action={allocateShipmentItem} className="inline-item-form allocation-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Распределить<select name="transport_id" required defaultValue=""><option value="" disabled>Выберите автомобиль</option>{transports.filter((option)=>option.id!==item.shipment_transport_id&&option.status!=="cancelled"&&option.status!=="unloaded").map((option)=><option value={option.id} key={option.id}>Автомобиль №{option.sequence_no}</option>)}</select></label><label>Количество<input name="quantity" type="number" min="0.001" max={Number(item.ordered_quantity)} step="0.001" defaultValue={Number(item.ordered_quantity)} required/></label><PendingSubmitButton pendingText="Выполняем…" className="primary compact" type="submit">Распределить</PendingSubmitButton></form>}
+            <form action={deleteShipmentItem}><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><PendingSubmitButton pendingText="Выполняем…" className="text-danger" type="submit">Удалить</PendingSubmitButton></form>
+          </div>}
+        </div></details>:<div className="item-line item-row" key={item.id}>{cells}<span/></div>;};
+  const itemTotals=(lines:typeof visibleItems)=>{const units=new Set(lines.map(line=>line.uom));const unit=units.size===1?lines[0].uom:"";
+    return {quantity:lines.reduce((sum,line)=>sum+Number(line.ordered_quantity),0).toLocaleString("ru-RU"),unit:unit?UNIT_SHORT[unit]??unit:"ед.",sum:canPrice?lines.some(line=>line.unit_price!==null)?moneyTotal(lines):null:undefined};};
   const card=<section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Поставка · {shipment.type}</p><h1>{shipment.shipment_number}</h1></div><div className="topbar-actions"><span className={`status shipment-${shipment.status}`}>{shipmentStatus[shipment.status]??shipment.status}</span><Link className="ghost button-link" href={`/shipments/${shipment.id}/batches`}>Партии и наклейки</Link><Link className="ghost button-link" href={`/shipments/${shipment.id}/report`}>Отчёт</Link><Link className="ghost button-link" href={`/tasks?view=all&shipment=${shipment.id}`}>Задачи поставки</Link><Link className="ghost button-link" href="/shipments">К реестру</Link></div></header>
     <WorkflowHelp section="shipments"/>
@@ -165,34 +184,22 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
         products={availableProducts.map(product=>({id:product.id,sku:product.internal_sku,name:name(product.name)}))} transports={(transports??[]).map(truck=>({id:truck.id,sequence_no:truck.sequence_no}))}
         items={visibleItems.map(item=>{const product=one(item.product);return {id:item.id,productId:item.product_id,transportId:item.shipment_transport_id,quantity:Number(item.ordered_quantity),uom:item.uom,
           price:item.unit_price===null?null:Number(item.unit_price),received:item.received_quantity!=null,orderCode:item.order_code??null,label:`${product?.internal_sku??""} · ${name(product?.name)}`};})}/>}
-      <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Заказ поставщику</p><h2>Позиции</h2></div><span className="page-count">{visibleItems.length}</span></div>
+      <section className="panel admin-section"><div className="panel-heading"><div><p className="eyebrow">Заказ поставщику</p><h2>Позиции</h2></div><div className="item-list-tools">{itemsFold&&visibleItems.length>0&&<FoldControls within=".shipment-item-list"/>}<span className="page-count">{visibleItems.length}</span></div></div>
         {canEdit&&<details className="shipment-add-item"><summary>+ Добавить вручную</summary>
           <form action={addShipmentItem} className="shipment-subform"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="currency_id" value={currency?.id??""}/>
           <label>Товар<select name="product_id" required defaultValue=""><option value="" disabled>Выберите товар поставщика</option>{availableProducts.map((product)=><option value={product.id} key={product.id}>{product.internal_sku} · {name(product.name)}</option>)}</select></label>
           {multiOrder&&<label>Заказ<select name="order_code" required defaultValue=""><option value="" disabled>Выберите заказ</option>{orderCodes.map(code=><option value={code} key={code}>{code}</option>)}</select></label>}<label>Количество<input name="ordered_quantity" type="number" min="0.001" step="0.001" required/></label><label>Ед. изм.<select name="uom" defaultValue="piece"><option value="piece">Штуки</option><option value="box">Коробки</option><option value="pallet">Паллеты</option></select></label>{permissions["prices.purchase.view"]&&<label>Закупочная цена за единицу<input name="unit_price" type="number" min="0" step="0.0001"/></label>}<PendingSubmitButton pendingText="Выполняем…" className="primary" type="submit">Добавить</PendingSubmitButton>
         </form></details>}{canEdit&&shipment.type==="import"&&!availableProducts.length&&<p className="form-help">У этого поставщика нет активных товаров. Сначала привяжите товары в карточке поставщика или товара.</p>}
         {/* Positions like the goods table of a receipt in 1C: name, quantity, unit, price and sum; the fields to change
-            a line open under it by ✎ (owner 17.12.2026). Grouped by vehicle and order, with subtotals and a total. */}
+            a line open under it by ✎ (owner 17.12.2026). The vehicle and the order fold, with their totals (owner 31.12.2026). */}
         <div className={`shipment-item-list items-compact${canPrice?"":" no-price"}`}>
           {visibleItems.length>0&&<div className="item-row item-head" aria-hidden="true"><span>№</span><span>Товар</span><span className="num">Кол-во</span><span>Ед.</span>{canPrice&&<><span className="num">Цена</span><span className="num">Сумма</span></>}<span/></div>}
-          {itemGroups.map(group=>{const truck=(transports??[]).find(t=>t.id===group.transportId);const pieces=group.lines.reduce((sum,line)=>sum+Number(line.ordered_quantity),0);return <Fragment key={`${group.transportId}|${group.orderCode}`}>
-          {(multiOrder||(transports??[]).length>0)&&<h3 className="shipment-item-group">{truck?`Автомобиль №${truck.sequence_no}`:"Не распределено"}{multiOrder?` · ${group.orderCode?`заказ ${group.orderCode}`:"без заказа"}`:""}<small>{group.lines.length} поз. · {pieces.toLocaleString("ru-RU")} ед.{canPrice&&group.lines.some(line=>line.unit_price!==null)?` · ${moneyTotal(group.lines)}`:""}</small></h3>}
-          {group.lines.map((item)=>{const product=one(item.product);const received=item.received_quantity!=null;const number=++lineNumber;const price=item.unit_price===null?null:Number(item.unit_price);const code=one(item.item_currency)?.code??"";
-          const cells=<><span className="item-no">{number}</span><span className="item-name"><strong>{name(product?.name)}</strong><small>{product?.internal_sku} · {product?.brand||"Без бренда"}{received?` · принято ${Number(item.received_quantity).toLocaleString("ru-RU")}`:""}</small></span>
-            <span className="num" data-label="Кол-во">{Number(item.ordered_quantity).toLocaleString("ru-RU")}</span><span data-label="Ед.">{UNIT_SHORT[item.uom]??item.uom}</span>
-            {canPrice&&<><span className="num" data-label="Цена">{price===null?"—":price.toLocaleString("ru-RU",{maximumFractionDigits:4})}</span><span className="num" data-label="Сумма">{price===null?"—":`${money(price*Number(item.ordered_quantity))}${code&&code!==currency?.code?` ${code}`:""}`}</span></>}</>;
-          return canEdit?<details className="item-line" key={item.id}><summary className="item-row">{cells}<span className="item-edit" title="Изменить позицию" aria-label="Изменить позицию">✎</span></summary><div className="item-edit-panel">
-          {canEdit&&(multiOrder||item.order_code)&&<form action={setShipmentItemOrder} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Заказ<select name="order_code" defaultValue={item.order_code??""}><option value="">без заказа</option>{[...new Set([...orderCodes,...(item.order_code?[item.order_code]:[])])].map(code=><option value={code} key={code} disabled={!orderCodes.includes(code)}>{code}</option>)}</select></label><PendingSubmitButton pendingText="Сохраняем…" className="ghost compact" type="submit">Сохранить заказ</PendingSubmitButton></form>}
-          {canEdit&&received&&<div className="shipment-item-actions">
-            {permissions["prices.purchase.view"]&&<form action={updateShipmentItem} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><input type="hidden" name="quantity" value={Number(item.ordered_quantity)}/><label>Закупочная цена<input name="unit_price" type="number" min="0" step="0.0001" defaultValue={item.unit_price??""}/></label><PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Обновить цену</PendingSubmitButton></form>}
-            <p className="form-help">Позиция принята на склад: количество, автомобиль и удаление больше не меняются.</p>
-          </div>}
-          {canEdit&&!received&&<div className="shipment-item-actions">
-            <form action={updateShipmentItem} className="inline-item-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Количество<input name="quantity" type="number" min="0.001" step="0.001" defaultValue={Number(item.ordered_quantity)} required/></label>{permissions["prices.purchase.view"]&&<label>Закупочная цена<input name="unit_price" type="number" min="0" step="0.0001" defaultValue={item.unit_price??""}/></label>}<PendingSubmitButton pendingText="Выполняем…" className="ghost compact" type="submit">Обновить</PendingSubmitButton></form>
-            {!!transports?.length&&<form action={allocateShipmentItem} className="inline-item-form allocation-form"><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><label>Распределить<select name="transport_id" required defaultValue=""><option value="" disabled>Выберите автомобиль</option>{transports.filter((option)=>option.id!==item.shipment_transport_id&&option.status!=="cancelled"&&option.status!=="unloaded").map((option)=><option value={option.id} key={option.id}>Автомобиль №{option.sequence_no}</option>)}</select></label><label>Количество<input name="quantity" type="number" min="0.001" max={Number(item.ordered_quantity)} step="0.001" defaultValue={Number(item.ordered_quantity)} required/></label><PendingSubmitButton pendingText="Выполняем…" className="primary compact" type="submit">Распределить</PendingSubmitButton></form>}
-            <form action={deleteShipmentItem}><input type="hidden" name="shipment_id" value={shipment.id}/><input type="hidden" name="item_id" value={item.id}/><PendingSubmitButton pendingText="Выполняем…" className="text-danger" type="submit">Удалить</PendingSubmitButton></form>
-          </div>}
-        </div></details>:<div className="item-line item-row" key={item.id}>{cells}<span/></div>;})}</Fragment>;})}
+          {!itemsFold?itemTrucks.flatMap(group=>group.lines).map(itemLine):itemTrucks.map(group=>{const truck=(transports??[]).find(transport=>transport.id===group.transportId);
+            return <ItemTruck key={group.place} place={group.place} open={foldOpen(folds,itemFoldId(group.place),true)} defaultOpen title={truck?`Автомобиль №${truck.sequence_no}`:"Не распределено"} plate={truck?.vehicle_plate}
+              note={`${multiOrder?`заказов: ${group.orders.length} · `:""}${group.lines.length} поз.`} {...itemTotals(group.lines)}>
+              {!multiOrder?group.lines.map(itemLine):group.orders.map(order=><ItemOrder key={order.place} place={order.place} open={foldOpen(folds,itemFoldId(order.place),order.openByDefault)} defaultOpen={order.openByDefault}
+                code={order.code} tone={order.tone} note={`${order.lines.length} поз.`} {...itemTotals(order.lines)}>{order.lines.map(itemLine)}</ItemOrder>)}
+            </ItemTruck>;})}
           {visibleItems.length>0&&<div className="item-row item-total"><span/><strong>Итого</strong><span className="num">{visibleItems.reduce((sum,item)=>sum+Number(item.ordered_quantity),0).toLocaleString("ru-RU")}</span><span/>{canPrice&&<><span/><strong className="num">{visibleItems.some(item=>item.unit_price!==null)?moneyTotal(visibleItems):"—"}</strong></>}<span/></div>}
           {!visibleItems.length&&<div className="empty-state">Позиции ещё не добавлены.</div>}</div>
       </section></>

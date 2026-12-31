@@ -5,9 +5,9 @@ import { foldsCookie, parseFolds, rememberFold, FOLDS_COOKIE } from "@/lib/ui/fo
 
 // Remembers on this device what a person opens or folds (src/lib/ui/folds.ts), and offers to open or fold every block
 // of the page at once. One per page with folding blocks. A choice equal to the block's default is forgotten.
-function remember(event: Event) {
+function remember(event: Event, within?: string) {
   const details = event.target;
-  if (!(details instanceof HTMLDetailsElement) || !details.dataset.fold) return;
+  if (!(details instanceof HTMLDetailsElement) || !details.dataset.fold || within && !details.closest(within)) return;
   const cookie = document.cookie.split("; ").find(item => item.startsWith(`${FOLDS_COOKIE}=`))?.slice(FOLDS_COOKIE.length + 1);
   const next = rememberFold(parseFolds(cookie), details.dataset.fold, details.open, details.dataset.foldDefault === "1");
   document.cookie = foldsCookie(next, window.location.protocol === "https:");
@@ -29,20 +29,22 @@ function revealClicked(event: MouseEvent) {
   if (link) window.setTimeout(() => reveal(decodeURIComponent(link.hash.slice(1))), 0);
 }
 
-export function FoldControls({ openLabel = "Развернуть всё", closeLabel = "Свернуть всё" }: { openLabel?: string; closeLabel?: string }) {
+/** `within`: a selector of the part of the page these buttons belong to; other blocks are neither moved nor remembered. */
+export function FoldControls({ openLabel = "Развернуть всё", closeLabel = "Свернуть всё", within }: { openLabel?: string; closeLabel?: string; within?: string }) {
   useEffect(() => {
     // "toggle" does not bubble: it is caught on its way down.
-    document.addEventListener("toggle", remember, true);
+    const toggled = (event: Event) => remember(event, within);
+    document.addEventListener("toggle", toggled, true);
     document.addEventListener("click", revealClicked);
     window.addEventListener("hashchange", revealHash);
     revealHash();
     return () => {
-      document.removeEventListener("toggle", remember, true);
+      document.removeEventListener("toggle", toggled, true);
       document.removeEventListener("click", revealClicked);
       window.removeEventListener("hashchange", revealHash);
     };
-  }, []);
-  const all = (open: boolean) => document.querySelectorAll<HTMLDetailsElement>("details[data-fold]").forEach(details => { details.open = open; });
+  }, [within]);
+  const all = (open: boolean) => document.querySelectorAll<HTMLDetailsElement>(`${within ? `${within} ` : ""}details[data-fold]`).forEach(details => { details.open = open; });
   return <div className="fold-controls">
     <button type="button" className="ghost" onClick={() => all(true)}>{openLabel}</button>
     <button type="button" className="ghost" onClick={() => all(false)}>{closeLabel}</button>

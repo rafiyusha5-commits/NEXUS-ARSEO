@@ -207,7 +207,76 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no horizontal scroll with the settings open');
     await context.close();
   }
-  console.log('PASS folds UI: defaults, warnings visible while folded, remembered per device, all at once, keyboard, sticky key figures, phone; dashboard arranged per device');
+  // The positions of a shipment under trucks and orders (owner 31.12.2026).
+  const position = (page, text) => page.locator('.item-line').filter({ hasText: text });
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: Number(process.env.NEXUS_SCREENSHOT_SCALE ?? 1) });
+    const page = await context.newPage();
+    const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
+    await page.goto(`${url}/?view=positions`); await page.locator('h1').waitFor();
+    const truck = 'shipment.items.truck-1', order = `${truck}.order-1`;
+    assert.deepEqual([await open(page, truck), await open(page, 'shipment.items.truck-2'), await open(page, order), await open(page, `${truck}.order-2`)], [true, true, false, false], 'trucks open, orders folded');
+    assert.deepEqual([await open(page, 'shipment.items.truck-2.order-none'), await open(page, 'shipment.items.truck-none'), await open(page, 'shipment.items.truck-none.order-3')], [true, true, true], 'goods without an order or a truck are open');
+    const head = id => page.locator(`details[data-fold="${id}"] > summary`);
+    const words = async id => (await head(id).innerText()).replace(/\s+/g, ' ').trim();
+    assert.equal(await words(truck), 'Автомобиль №1 TEST 001 заказов: 6 · 7 поз. 77 042 шт 102 913,00 EUR', 'a truck says its totals');
+    assert.equal(await words(order), 'AB-50 2 поз. 14 688 шт 22 752,00 EUR', 'a folded order says its totals');
+    assert.equal(await words('shipment.items.truck-2.order-none'), 'Без заказа 1 поз. 100 шт 100,00 EUR');
+    if (shots) await page.screenshot({ path: join(shots, 'folds-positions-1440.png'), fullPage: true });
+
+    // An order folds on its own, a truck with everything in it; the totals stand in the columns of the goods.
+    await head(order).click(); await settle(page);
+    assert.ok(await position(page, 'TEST-1 ·').isVisible() && !await position(page, 'TEST-3 ·').isVisible(), 'only the goods of this order open');
+    const right = async locator => { const box = await locator.boundingBox(); return Math.round(box.x + box.width); };
+    for (const label of ['Кол-во', 'Сумма']) {
+      const column = await right(position(page, 'TEST-1 ·').locator(`[data-label="${label}"]`));
+      for (const id of [truck, order]) assert.ok(Math.abs(await right(head(id).locator(`[data-label="${label}"]`)) - column) <= 4, `${label}: the total of ${id} is in the column`);
+    }
+    await position(page, 'TEST-1 ·').locator('summary').click(); await settle(page);
+    assert.ok(await position(page, 'TEST-1 ·').getByLabel('Количество').isVisible(), 'the fields of a line still open by the pencil');
+    assert.ok(await open(page, order) && await open(page, truck), 'opening a line folds nothing');
+    const colour = id => page.locator(`details[data-fold="${id}"] .item-order-code`).evaluate(node => getComputedStyle(node).backgroundColor);
+    assert.equal(await colour(order), await colour('shipment.items.truck-2.order-1'), 'one order, one colour in both trucks');
+    assert.equal(new Set(await Promise.all([1, 2, 3, 4, 5, 6].map(n => colour(`${truck}.order-${n}`)))).size, 6, 'six orders, six colours');
+    await head(truck).click(); await settle(page);
+    assert.ok(!await head(order).isVisible() && await head('shipment.items.truck-2.order-1').isVisible(), 'the truck folds whole, the other one stays');
+    assert.match(await words(truck), /102 913,00 EUR$/, 'a folded truck keeps its total');
+    assert.equal(await remembered(context), 'shipment.items.truck-1.order-1:1|shipment.items.truck-1:0', 'remembered by place, without order codes');
+    await page.reload(); await page.locator('h1').waitFor();
+    assert.deepEqual([await open(page, truck), await open(page, order)], [false, true], 'comes as it was left');
+
+    // The buttons move only this list, the keyboard folds too.
+    await page.getByRole('button', { name: 'Развернуть всё' }).click(); await settle(page);
+    assert.equal(await page.locator('.shipment-item-list details[data-fold]:not([open])').count(), 0, 'everything is open');
+    assert.equal(await open(page, 'shipment.invoice-goods'), false, 'another block of the page is not touched');
+    assert.equal(await position(page, 'TEST-3 ·').evaluate(node => node.open), false, 'the fields of the lines stay folded');
+    await page.locator('details[data-fold="shipment.invoice-goods"] > summary').click(); await settle(page);
+    assert.ok(!(await remembered(context)).includes('invoice-goods'), 'nor remembered');
+    if (shots) await page.screenshot({ path: join(shots, 'folds-positions-open-1440.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Свернуть всё' }).click(); await settle(page);
+    assert.equal(await page.locator('.shipment-item-list details[data-fold][open]').count(), 0);
+    await head(truck).focus(); await page.keyboard.press('Enter'); await settle(page);
+    assert.equal(await open(page, truck), true, 'a truck opens from the keyboard');
+    assert.deepEqual(errors, []);
+
+    await page.goto(`${url}/?view=positions&prices=no&open=all`); await page.locator('h1').waitFor();
+    assert.equal(await page.locator('.item-truck-head').first().getByText('EUR').count(), 0, 'without the right to purchase prices there are no sums');
+    assert.ok(Math.abs(await right(head(order).locator('[data-label="Кол-во"]')) - await right(position(page, 'TEST-1 ·').locator('[data-label="Кол-во"]'))) <= 4);
+    await context.close();
+  }
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.NEXUS_SCREENSHOT_SCALE ?? 1) });
+    const page = await context.newPage();
+    await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
+    await page.goto(`${url}/?view=positions&open=all`); await page.locator('h1').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'the positions fit a phone');
+    assert.ok((await page.locator('.item-truck-head').first().boundingBox()).height >= 44, 'a truck is easy to press');
+    assert.ok((await page.locator('.item-order-head').first().boundingBox()).height >= 44, 'an order is easy to press');
+    if (shots) await page.screenshot({ path: join(shots, 'folds-positions-390.png'), fullPage: true });
+    await context.close();
+  }
+  console.log('PASS folds UI: defaults, warnings visible while folded, remembered per device, all at once, keyboard, sticky key figures, phone; dashboard arranged per device; positions under trucks and orders');
 } finally {
   await browser?.close();
   server?.close();

@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { linesByTruckAndOrder, shipmentOrderCodes, workbookOrderCode, workbookTransport } from "../../src/lib/shipments/order-codes.ts";
+import { linesByTruckAndOrder, shipmentOrderCodes, workbookOrderCode, workbookTransport, trucksOfLines } from "../../src/lib/shipments/order-codes.ts";
+import { validFoldId } from "../../src/lib/ui/folds.ts";
 
 // Several orders in one shipment (variant 1А). Synthetic codes and names only.
 describe("shipmentOrderCodes", () => {
@@ -30,6 +31,36 @@ describe("workbookTransport", () => {
     assert.equal(workbookTransport("1 машина ЗАКУП / Вн расчеты AB-50", transports)?.id, "t1");
     assert.equal(workbookTransport("2 машина ЗАКУП / Вн расчеты Cd-12", transports), null, "a cancelled truck is not offered");
     assert.equal(workbookTransport("Вн расчеты AB-50", transports), null);
+  });
+});
+
+describe("trucksOfLines", () => {
+  const codes = ["AB-50", "Cd-12", "EF-11"], transports = [{ id: "t1", sequence_no: 1 }, { id: "t2", sequence_no: 2 }];
+  const line = (id: string, shipment_transport_id: string | null, order_code: string | null) => ({ id, shipment_transport_id, order_code });
+  const shape = (trucks: ReturnType<typeof trucksOfLines<ReturnType<typeof line>>>) =>
+    trucks.map(truck => [truck.place, truck.lines.map(item => item.id).join(""), truck.orders.map(order => [order.place, order.code, order.tone, order.openByDefault])]);
+
+  it("puts the orders of a truck under it; an order has one colour in every truck", () => {
+    const trucks = trucksOfLines([line("a", "t2", "Cd-12"), line("b", "t1", "EF-11"), line("c", "t1", "AB-50"), line("d", "t2", "AB-50"), line("e", "t1", "AB-50")], transports, codes);
+    assert.deepEqual(shape(trucks), [
+      ["truck-1", "ceb", [["truck-1.order-1", "AB-50", 1, false], ["truck-1.order-3", "EF-11", 3, false]]],
+      ["truck-2", "da", [["truck-2.order-1", "AB-50", 1, false], ["truck-2.order-2", "Cd-12", 2, false]]],
+    ]);
+  });
+  it("leaves open what is still to be sorted out: no truck or no order", () => {
+    const trucks = trucksOfLines([line("a", null, "AB-50"), line("b", "t1", null), line("c", "t1", "AB-50")], transports, codes);
+    assert.deepEqual(shape(trucks), [
+      ["truck-1", "cb", [["truck-1.order-1", "AB-50", 1, false], ["truck-1.order-none", null, 0, true]]],
+      ["truck-none", "a", [["truck-none.order-1", "AB-50", 1, true]]],
+    ]);
+    assert.equal(trucks[1].transportId, null);
+  });
+  it("names blocks by their place only, so the remembered folds hold no order code", () => {
+    const many = Array.from({ length: 8 }, (_, index) => `ZZ-${index}`);
+    const [truck] = trucksOfLines([...many, "old code"].map((code, index) => line(String(index), "t1", code)), transports, many);
+    assert.deepEqual(truck.orders.map(order => order.tone), [1, 2, 3, 4, 5, 6, 1, 2, 3], "colours repeat after six");
+    for (const order of truck.orders) { assert.ok(validFoldId(`shipment.items.${order.place}`), order.place); assert.doesNotMatch(order.place, /ZZ|old/i); }
+    assert.equal(new Set(truck.orders.map(order => order.place)).size, 9);
   });
 });
 
