@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import ts from "typescript";
-import { documentTrucks, emptyTruckFields, folderTrucks, type PlacedDocument, type TruckCard } from "../../src/lib/document-extraction/document-truck.ts";
+import { documentTrucks, emptyTruckFields, folderTrucks, freightPayees, type PlacedDocument, type TruckCard } from "../../src/lib/document-extraction/document-truck.ts";
 import { transportFolder } from "../../src/lib/google/document-classify.ts";
 
 const truck = (id: string, sequence_no: number, more: Partial<TruckCard> = {}): TruckCard => ({ id, sequence_no, vehicle_plate: null, trailer_plate: null,
@@ -67,6 +67,15 @@ test("a late document fills only the empty fields of its truck", () => {
   assert.deepEqual(emptyTruckFields(second, [certificate]), {}, "a make comes only with the plate of that truck");
   assert.deepEqual(emptyTruckFields(first, [passport, { kind: "waybill", values: { driver_name: "Другой Водитель" } }]), { driver_document: "паспорт 000" }, "two different drivers");
   assert.deepEqual(emptyTruckFields(first, [passport, { kind: "waybill", values: { driver_name: "тестов  тест" } }]).driver_document, "паспорт 000");
+});
+
+test("who is paid for a truck comes from its transport orders, into an empty field only", () => {
+  const trucks = [{ id: "t1", freight_payee: null }, { id: "t2", freight_payee: "ТОО «Вписан»" }, { id: "t3", freight_payee: " " }];
+  const order = (trucks: string[], payee: string | null, confidence: number | null = 0.85) => ({ trucks, payee, confidence });
+  assert.deepEqual([...freightPayees(trucks, [order(["t1", "t2"], "ТОО «Тест»"), order(["t3"], "ИП Тест")])], [["t1", "ТОО «Тест»"], ["t3", "ИП Тест"]], "one order may be for several trucks");
+  assert.equal(freightPayees(trucks, [order(["t1"], "ТОО «Тест»"), order(["t1"], "ТОО Тест", null)]).get("t1"), "ТОО «Тест»", "one company written in two ways");
+  assert.equal(freightPayees(trucks, [order(["t1"], "ТОО «Тест»"), order(["t1"], "ТОО «Другой»")]).size, 0, "two companies: the employee decides");
+  assert.equal(freightPayees(trucks, [order(["t1"], "ТОО «Тест»", 0.6), order([], "ТОО «Тест»"), order(["t1"], null)]).size, 0, "hard to read, of no truck, without a name");
 });
 
 // The module that stores the trucks, on a fake database.
@@ -138,6 +147,26 @@ test("an unconfirmed reading is bound with the reason; a link an employee remove
   const removed = service(tables, inFolder);
   assert.equal(await removed.run(), 0);
   assert.deepEqual(removed.calls, []);
+});
+
+test("an order names who is paid for its truck; what an employee wrote or confirmed stays", async () => {
+  const order = (more: Row = {}) => ({ ...base(), document_links: [link("l1", "order", "transport_order")], shipment_source_extractions: [reading("e1", "order", "extracted", { source_kind: "transport_order", payee: "ТОО «Тест»", payee_confidence: "0.85", ...more })] });
+  const files = [{ file_id: "f1", path: "2 машина / Перевозка / заявка.pdf", imported_document_id: "order", shipment_id: "s1" }];
+  const fills = (calls: { name: string; args: Row }[]) => calls.filter(call => call.name === "update_shipment_transport").map(call => call.args);
+  const paid = service(order(), files);
+  await paid.run();
+  assert.deepEqual(fills(paid.calls), [{ p_transport_id: "t2", p_changes: { freight_payee: "ТОО «Тест»" } }]);
+  // The type of the document says it is an order, whatever it was read as; the confirmed name wins over the reading.
+  const confirmed = service(order({ status: "confirmed", source_kind: "invoice", confirmed_data: { freight_payee: "ТОО «Исправлен»" } }), files);
+  await confirmed.run();
+  assert.deepEqual(fills(confirmed.calls), [{ p_transport_id: "t2", p_changes: { freight_payee: "ТОО «Исправлен»" } }]);
+  const written = order(); written.shipment_transports[1].freight_payee = "ТОО «Вписан»";
+  const cmr = order({ source_kind: "waybill" }); cmr.document_links = [link("l1", "order", "cmr")];
+  for (const tables of [written, cmr, order({ payee_confidence: "0.6" })]) { const none = service(tables, files); await none.run(); assert.deepEqual(fills(none.calls), []); }
+  // While the order is being confirmed its values are written by the confirmation itself.
+  const confirming = service(order(), files);
+  await confirming.run({ extractionId: "e1", values: { freight_payee: "ТОО «Исправлен»" } });
+  assert.deepEqual(fills(confirming.calls), []);
 });
 
 test("nothing happens without folders, in a closed shipment, or after «вся поставка» chosen by an employee", async () => {

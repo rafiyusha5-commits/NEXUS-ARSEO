@@ -83,6 +83,7 @@ select pg_temp.fails($$select public.update_shipment_transport((select id from m
 select pg_temp.fails($$select public.update_shipment_transport((select id from mv_ids where name='t3'),'{}')$$,'Укажите, что изменить');
 select pg_temp.fails($$select public.update_shipment_transport((select id from mv_ids where name='t3'),'{"vehicle_plate":"111-AAA-11"}')$$,'уже есть в этой поставке');
 select pg_temp.fails($$select public.update_shipment_transport((select id from mv_ids where name='t3'),'{"driver_name":5}')$$,'Некорректное значение');
+select pg_temp.fails($$select public.update_shipment_transport((select id from mv_ids where name='t3'),jsonb_build_object('freight_payee',repeat('X',201)))$$,'Кому платим за перевозку» длиннее');
 
 -- ---------- update ----------
 do $$ begin
@@ -91,6 +92,17 @@ do $$ begin
  perform public.update_shipment_transport((select id from mv_ids where name='t3'),'{"driver_phone":""}');
  assert (select driver_phone is null and driver_name='Сидоров С.С.' from public.shipment_transports where id=(select id from mv_ids where name='t3')),'an empty string clears one field and leaves the rest';
  assert (select driver_name from public.shipment_transports where id=(select id from mv_ids where name='t1'))='Иванов И.И.','other vehicles are untouched by an update';
+end $$;
+
+-- ---------- who is paid for the transport (202701010100): apart from the carrier of the CMR ----------
+do $$ begin
+ perform public.update_shipment_transport((select id from mv_ids where name='t3'),'{"freight_payee":" ТОО Экспедитор Тест "}');
+ assert (select freight_payee='ТОО Экспедитор Тест' and carrier_name='ТОО Перевозчик В' from public.shipment_transports where id=(select id from mv_ids where name='t3')),'the payee is written apart from the carrier';
+ perform public.update_shipment_transport((select id from mv_ids where name='t3'),'{"driver_phone":"+7 700 000 0009"}');
+ assert (select freight_payee from public.shipment_transports where id=(select id from mv_ids where name='t3'))='ТОО Экспедитор Тест','another field changes nothing in it';
+ perform public.update_shipment_transport((select id from mv_ids where name='t3'),'{"freight_payee":""}');
+ assert (select freight_payee is null from public.shipment_transports where id=(select id from mv_ids where name='t3')),'an empty string clears it';
+ assert (select bool_and(freight_payee is null) from public.shipment_transports),'no other vehicle got one';
 end $$;
 
 -- ---------- cargo bound to a vehicle by the user ----------
@@ -182,6 +194,13 @@ do $$ begin
  perform public.review_shipment_source_extraction((select id from public.shipment_source_extractions where document_id='ea500000-0000-4000-8000-000000000005'),null,true);
  assert (select status from public.shipment_source_extractions where document_id='ea500000-0000-4000-8000-000000000005')='confirmed','a contract number is confirmed without choosing a vehicle';
 end $$;
+-- a transport order says who is paid for its vehicle; without a vehicle it is not guessed
+do $$ begin
+ perform public.review_shipment_source_extraction((select id from public.shipment_source_extractions where document_id='ea500000-0000-4000-8000-000000000002'),'{"driver_name":"Driver Two","freight_payee":"ТОО Экспедитор Тест"}',true);
+ assert (select freight_payee from public.shipment_transports where id=(select id from mv_ids where name='t2'))='ТОО Экспедитор Тест','the confirmed payee reaches the vehicle of the order';
+ assert (select bool_and(freight_payee is null) from public.shipment_transports where id<>(select id from mv_ids where name='t2')),'and no other vehicle';
+end $$;
+select pg_temp.fails($$select public.review_shipment_source_extraction((select id from public.shipment_source_extractions where document_id='ea500000-0000-4000-8000-000000000005'),'{"freight_payee":"ТОО Экспедитор Тест"}',true)$$,'несколько автомобилей');
 -- the same plate on two vehicles is refused: bind the third document to vehicle 1, then try vehicle 2's plate
 do $$ begin
  perform public.assign_source_extraction_transport((select id from public.shipment_source_extractions where document_id='ea500000-0000-4000-8000-000000000003'),(select id from mv_ids where name='t1'),'Synthetic explicit vehicle context');

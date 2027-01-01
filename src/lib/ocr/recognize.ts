@@ -79,6 +79,8 @@ export function proposeFromRead(read: ReadDocument, hintedKind: string, filedAs?
     const definition = SOURCE_FIELD_DEFINITIONS.find(item => item.key === field.key);
     const value = definition ? cleanFieldValue(field.key, field.value) : "";
     if (!definition || !value || (receipt && !RECEIPT_FIELDS.has(field.key))) continue;
+    // Only the transport order says who is paid for the transport.
+    if (field.key === "freight_payee" && sourceKind !== "transport_order") continue;
     data[field.key] = definition.type === "number" ? Number(value) : value;
     evidence[field.key] = { label: definition.label, value, confidence: field.certain ? READ_CERTAIN : READ_UNCERTAIN };
     if (!field.certain) lowConfidence.push(field.key);

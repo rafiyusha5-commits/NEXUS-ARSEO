@@ -34,3 +34,9 @@ export function truckCargo(lines: readonly ShipmentLoadLine[], counted: number |
   return { items: lines.length, pieces: load.pieces, boxes: load.boxes, boxedKg: load.boxedGrossWeightKg,
     pallets, counted: counted !== undefined, grossKg: fullCargoGross(load.boxedGrossWeightKg, pallets, tareKg) };
 }
+
+/** «Кому платим» of each truck, read apart from the rest: null — the database has no such field yet. */
+export function withPayees<T extends { id: string }>(trucks: readonly T[], rows: readonly { id: string; freight_payee: string | null }[] | null): (T & { freight_payee?: string | null })[] {
+  const payees = new Map(rows?.map(row => [row.id, row.freight_payee]));
+  return trucks.map(truck => ({ ...truck, freight_payee: payees.get(truck.id) }));
+}

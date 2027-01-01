@@ -100,7 +100,7 @@ export async function addShipmentTransport(formData:FormData){
 
 export async function updateShipmentTransport(formData:FormData){
   const {supabase}=await requireUser(); const shipmentId=uuid(formData,"shipment_id");
-  const form=readTransportForm(key=>text(formData,key));
+  const form=readTransportForm(key=>text(formData,key),formData.has("freight_payee"));
   if(!form.ok)redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent(form.error)}#transports`);
   const {error}=await supabase.rpc("update_shipment_transport",{p_transport_id:uuid(formData,"transport_id"),p_changes:transportChanges(form.values)});
   if(error)redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось изменить автомобиль."))}#transports`);

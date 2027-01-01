@@ -2,10 +2,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { selectAll } from "@/lib/supabase/select-all";
-import { documentTrucks, emptyTruckFields, type DocumentTruck, type PlacedDocument, type TruckCard } from "./document-truck";
+import { documentTrucks, emptyTruckFields, freightPayees, type DocumentTruck, type FreightOrder, type PlacedDocument, type TruckCard } from "./document-truck";
 
 type Reading = { id: string; document_id: string; shipment_transport_id: string | null; status: string; source_kind: string;
-  plate: string | null; trailer: string | null; plate_confidence: string | null; trailer_confidence: string | null; confirmed_data: Record<string, unknown> | null };
+  plate: string | null; trailer: string | null; plate_confidence: string | null; trailer_confidence: string | null; payee?: string | null; payee_confidence?: string | null; confirmed_data: Record<string, unknown> | null };
 export type Placement = { shipmentId: string; trucks: TruckCard[]; documents: PlacedDocument[]; readings: Reading[]; removed: Set<string> };
 
 const TRUCK_FIELDS = "id,sequence_no,vehicle_plate,trailer_plate,driver_name,driver_phone,driver_document,vehicle_make,trailer_make";
@@ -34,7 +34,7 @@ export async function loadPlacement(supabase: SupabaseClient, shipmentId: string
     activeTrucks(supabase, shipmentId),
     driveFolders(supabase, shipmentId),
     selectAll<Reading, unknown>((from, to) => supabase.from("shipment_source_extractions")
-      .select("id,document_id,shipment_transport_id,status,source_kind,confirmed_data,plate:extracted_data->>vehicle_plate,trailer:extracted_data->>trailer_plate,plate_confidence:field_evidence->vehicle_plate->>confidence,trailer_confidence:field_evidence->trailer_plate->>confidence")
+      .select("id,document_id,shipment_transport_id,status,source_kind,confirmed_data,plate:extracted_data->>vehicle_plate,trailer:extracted_data->>trailer_plate,plate_confidence:field_evidence->vehicle_plate->>confidence,trailer_confidence:field_evidence->trailer_plate->>confidence,payee:extracted_data->>freight_payee,payee_confidence:field_evidence->freight_payee->>confidence")
       .eq("shipment_id", shipmentId).neq("status", "superseded").order("id").range(from, to) as unknown as PromiseLike<{ data: Reading[] | null; error: unknown }>),
   ]);
   if (error || readings.error || !shipment || shipment.is_locked || ["closed", "cancelled"].includes(shipment.status as string)) return null;
@@ -113,6 +113,37 @@ export async function bindToTrucks(supabase: SupabaseClient, placement: Placemen
   return bound.size;
 }
 
+/** What this run has just read, by document: a confirmed reading keeps its stored data, so a new one is known only here. */
+export type FreshReading = { kind: string; payee: string | null; confidence: number | null };
+
+/**
+ * «Кому платим» of the trucks from their transport orders (freightPayees). A name an employee confirmed in the order wins
+ * over a new reading of it. Returns the number of trucks filled; nothing happens while the database has no such field
+ * (202701010100) or the employee may not change shipments.
+ */
+export async function fillFreightPayees(supabase: SupabaseClient, placement: Placement, placed: ReadonlyMap<string, DocumentTruck>, fresh: ReadonlyMap<string, FreshReading> = new Map()): Promise<number> {
+  const active = new Set(placement.trucks.map(truck => truck.id));
+  const orders: FreightOrder[] = placement.documents.flatMap(document => {
+    const stored = placement.readings.find(row => row.document_id === document.documentId), now = fresh.get(document.documentId);
+    if (document.type !== "transport_order" && (now?.kind ?? stored?.source_kind) !== "transport_order") return [];
+    const linked = document.linkedTrucks.filter(id => active.has(id)), own = placed.get(document.documentId)?.transportId;
+    const trucks = linked.length > 1 ? linked : own ? [own] : active.size === 1 ? [...active] : [];
+    const checked = stored?.status === "confirmed" ? text(stored.confirmed_data?.freight_payee) : null;
+    const score = Number(stored?.payee_confidence ?? NaN);
+    return [{ trucks, payee: checked ?? (now ? now.payee : text(stored?.payee)), confidence: checked ? null : now ? now.confidence : Number.isFinite(score) ? score : null }];
+  });
+  if (!orders.some(order => order.payee && order.trucks.length)) return 0;
+  const { data, error } = await supabase.from("shipment_transports").select("id,freight_payee").eq("shipment_id", placement.shipmentId).neq("status", "cancelled");
+  if (error) return 0;
+  let filled = 0;
+  for (const [transportId, payee] of freightPayees((data ?? []) as { id: string; freight_payee: string | null }[], orders)) {
+    const { error: fillError } = await supabase.rpc("update_shipment_transport", { p_transport_id: transportId, p_changes: { freight_payee: payee } });
+    if (fillError) console.error("[place-documents]", "freight payee not filled");
+    else filled++;
+  }
+  return filled;
+}
+
 /**
  * The same without reading anything: after a truck is added or changed, and before a document is confirmed (`corrected`
  * is what the employee is confirming, with a plate put right). Never breaks the step it accompanies.
@@ -125,7 +156,11 @@ export async function placeDocuments(supabase: SupabaseClient, shipmentId: strin
     if (corrected && (!reading || reading.shipment_transport_id)) return 0;
     const documents = placement.documents.map(document => document.documentId === reading?.document_id
       ? { ...document, plate: text(corrected?.values.vehicle_plate) ?? document.plate, trailer: text(corrected?.values.trailer_plate) ?? document.trailer, confidence: null } : document);
-    return await bindToTrucks(supabase, { ...placement, documents }, documentTrucks(documents, placement.trucks));
+    const placed = documentTrucks(documents, placement.trucks);
+    const bound = await bindToTrucks(supabase, { ...placement, documents }, placed);
+    // A document that is being confirmed writes its own values right after this.
+    if (!corrected) await fillFreightPayees(supabase, placement, placed).catch(() => 0);
+    return bound;
   } catch { console.error("[place-documents]", "failed"); return 0; }
 }
 

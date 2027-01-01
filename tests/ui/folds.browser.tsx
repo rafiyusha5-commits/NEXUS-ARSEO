@@ -132,9 +132,9 @@ function Positions() {
 declare global { interface Window { refuse?: string } }
 const truck = (id: string, sequence_no: number, status: string, more: Partial<PanelTransport> = {}): PanelTransport => ({ id, sequence_no, status, updated_at: "1", planned_loading_date: null, planned_arrival_date: null,
   actual_loading_date: null, actual_arrival_date: null, temperature_setpoint: null, notes: null, driver_name: null, driver_phone: null, driver_document: null, vehicle_plate: null, vehicle_make: null,
-  trailer_plate: null, trailer_make: null, carrier_name: null, purchase_pallet_tare_kg: null, sale_pallet_tare_kg: null, ...more });
+  trailer_plate: null, trailer_make: null, carrier_name: null, freight_payee: params.get("payee") === "no" ? undefined : null, purchase_pallet_tare_kg: null, sale_pallet_tare_kg: null, ...more });
 const fleet = [
-  truck("t1", 1, "unloaded", { carrier_name: "ТОО «Проверочный перевозчик»", driver_name: "Проверкин-Тестовый Проверяй Тестович", driver_phone: "+7 700 000 00 01", driver_document: "паспорт 000000001", vehicle_plate: "TEST 001", vehicle_make: "МАРКА-1",
+  truck("t1", 1, "unloaded", { carrier_name: "ТОО «Проверочный перевозчик»", ...(params.get("payee") === "no" ? {} : { freight_payee: "ТОО «Проверочный экспедитор»" }), driver_name: "Проверкин-Тестовый Проверяй Тестович", driver_phone: "+7 700 000 00 01", driver_document: "паспорт 000000001", vehicle_plate: "TEST 001", vehicle_make: "МАРКА-1",
     trailer_plate: "TEST 901", trailer_make: "МАРКА-2", purchase_pallet_tare_kg: 25, planned_loading_date: "2026-11-02", actual_loading_date: "2026-11-03", actual_arrival_date: "2026-11-14" }),
   truck("t2", 2, "arrived", { vehicle_plate: "TEST 002", carrier_name: "ТОО «Второй перевозчик»", planned_arrival_date: "2026-11-25", temperature_setpoint: "+15…+20 °C", notes: "Проверочное примечание" }),
   truck("t3", 3, "planned"), truck("t4", 4, "cancelled", { vehicle_plate: "TEST 004" }),

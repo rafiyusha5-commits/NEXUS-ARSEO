@@ -213,5 +213,7 @@ describe("run summary wording", () => {
   it("names the four states and always says confirmation is needed", () => {
     const text = describeExtractionSummary({ ready: 2, review: 1, failed: 3, processing: 1, deferred: 2, reused: 4 });
     for (const part of ["Готово к проверке: 2", "нужна проверка: 1", "не прочитано: 3", "обрабатывается: 1", "ожидает следующего запуска: 2", "уже распознано ранее: 4", "только после вашего подтверждения"]) assert.ok(text.includes(part), part);
+    assert.doesNotMatch(text, /Кому платим/);
+    assert.match(describeExtractionSummary({ ready: 1, review: 0, failed: 0, payees: 2 }), /«Кому платим» за перевозку вписано из договор-заявок: 2/);
   });
 });

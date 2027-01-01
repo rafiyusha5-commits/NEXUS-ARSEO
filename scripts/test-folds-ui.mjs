@@ -291,11 +291,11 @@ try {
     assert.deepEqual([await open(page, id(1)), await open(page, id(2)), await open(page, id(3)), await open(page, id(4))], [true, true, true, false], 'trucks open, a cancelled one folded');
     assert.equal(await words(card(1).locator('.truck-head')), 'Автомобиль №1 TEST 001 Разгружен · принят');
     const first = await words(card(1).locator('.truck-body'));
-    for (const text of ['Водитель Проверкин-Тестовый Проверяй Тестович Телефон +7 700 000 00 01 Документ паспорт 000000001', 'Тягач TEST 001 · МАРКА-1', 'Товар 2 поз. · 120 500 шт',
+    for (const text of ['Кому платим ТОО «Проверочный экспедитор» Перевозчик ТОО «Проверочный перевозчик» Водитель', 'Водитель Проверкин-Тестовый Проверяй Тестович Телефон +7 700 000 00 01 Документ паспорт 000000001', 'Тягач TEST 001 · МАРКА-1', 'Товар 2 поз. · 120 500 шт',
       'Места 5 500 кор. · 43 паллеты паллеты по листу приёмки', 'Брутто 12 001 кг', 'С паллетами 13 076 кг паллета 25 кг', 'Погрузка 03.11.2026 Прибытие 14.11.2026 Приёмка 15.11.2026'])
       assert.ok(first.includes(text), `truck 1 says «${text}»: ${first}`);
     const second = await words(card(2).locator('.truck-body'));
-    for (const text of ['Водитель —', 'Температура +15…+20 °C Примечание Проверочное примечание', '≈ 20,5 паллеты паллеты по упаковке', 'С паллетами — нужно целое число паллет', 'Прибытие 25.11.2026 план Приёмка —'])
+    for (const text of ['Кому платим загрузите договор-заявку или впишите через ✎ Перевозчик', 'Водитель —', 'Температура +15…+20 °C Примечание Проверочное примечание', '≈ 20,5 паллеты паллеты по упаковке', 'С паллетами — нужно целое число паллет', 'Прибытие 25.11.2026 план Приёмка —'])
       assert.ok(second.includes(text), `truck 2 says «${text}»: ${second}`);
     assert.match(await words(card(3).locator('.truck-body')), /Груз не закреплён: распределите его на вкладке «Товары»/);
     assert.equal(await page.locator('.truck-card input:visible').count(), 0, 'no open fields before ✎');
@@ -306,13 +306,13 @@ try {
     // The bar folds the truck and then says what is inside; the choice is remembered by the number of the truck.
     await card(1).locator('.truck-head').click({ position: { x: 20, y: 20 } }); await settle(page);
     assert.deepEqual([await open(page, id(1)), await open(page, id(2))], [false, true]);
-    assert.equal(await words(card(1).locator('.truck-head')), 'Автомобиль №1 TEST 001 Разгружен · принят ТОО «Проверочный перевозчик» · 2 поз. · 43 паллеты');
+    assert.equal(await words(card(1).locator('.truck-head')), 'Автомобиль №1 TEST 001 Разгружен · принят платим: ТОО «Проверочный экспедитор» · 2 поз. · 43 паллеты');
     assert.equal(await remembered(context), `${id(1)}:0`);
 
     // ✎ of a folded truck opens it with the form in place of the values; «⋯» folds nothing.
     await card(1).getByRole('button', { name: 'Изменить: автомобиль №1' }).click(); await settle(page);
     assert.equal(await open(page, id(1)), true);
-    await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'carrier_name'); // the first field is ready to type in
+    await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'freight_payee'); // the first field is ready to type in
     assert.equal(await card(1).locator('.truck-groups').count(), 0, 'the form stands in place of the values');
     if (shots) await page.screenshot({ path: join(shots, 'folds-trucks-edit-1440.png'), fullPage: true });
     await card(1).getByLabel('Водитель', { exact: true }).fill('Новый Водитель');
@@ -324,7 +324,7 @@ try {
     await card(1).locator('.truck-groups').waitFor();
     assert.match(await words(card(1).locator('.truck-body')), /Водитель Новый Водитель/, 'saved: the values are back');
     const update = (await sent()).at(-1);
-    assert.deepEqual([update.action, update.transport_id, update.driver_phone, update.planned_loading_date], ['update', 't1', '+7 700 000 00 01', '2026-11-02'], 'the whole form is sent');
+    assert.deepEqual([update.action, update.transport_id, update.driver_phone, update.planned_loading_date, update.freight_payee], ['update', 't1', '+7 700 000 00 01', '2026-11-02', 'ТОО «Проверочный экспедитор»'], 'the whole form is sent');
     await card(1).getByRole('button', { name: 'Изменить: автомобиль №1' }).click();
     await card(1).getByRole('button', { name: 'Отмена' }).click();
     assert.equal(await card(1).locator('.truck-groups').count(), 1);
@@ -362,6 +362,13 @@ try {
 
     await page.goto(`${url}/?view=trucks&edit=no&open=all`); await page.locator('h1').waitFor();
     assert.equal(await page.locator('.truck-tools button, .truck-card select, .transport-add, .truck-pallets button').count(), 0, 'without the right to change there is nothing to press');
+    assert.match(await words(card(2).locator('.truck-body')), /Кому платим — Перевозчик/, 'and no advice to change');
+
+    // Until the database has the field (202701010100) the card works without it, and the form does not send it.
+    await page.goto(`${url}/?view=trucks&payee=no&open=all`); await page.locator('h1').waitFor();
+    assert.equal(await page.getByText('Кому платим').count(), 0);
+    await card(2).getByRole('button', { name: 'Изменить: автомобиль №2' }).click();
+    assert.equal(await page.locator('[name="freight_payee"]').count(), 0);
     await context.close();
   }
   {

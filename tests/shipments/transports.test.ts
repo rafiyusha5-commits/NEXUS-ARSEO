@@ -38,6 +38,15 @@ describe("vehicle form", () => {
     assert.equal(changes.driver_phone, "", "an empty form field clears the stored value");
     assert.equal(changes.vehicle_plate, "222CCC22");
     assert.equal(Object.keys(changes).length, 12, "every vehicle field is part of an edit");
+    assert.ok(!("freight_payee" in changes), "a field the form did not have is not cleared");
+  });
+
+  it("changes and clears «Кому платим за перевозку» when the form has it", () => {
+    const edit = (freight_payee: string) => readTransportForm(key => key === "freight_payee" ? freight_payee : "", true);
+    const written = edit("  ТОО  «Тест» "), cleared = edit("");
+    assert.ok(written.ok && transportChanges(written.values).freight_payee === "ТОО «Тест»");
+    assert.ok(cleared.ok && transportChanges(cleared.values).freight_payee === "");
+    assert.deepEqual(edit("X".repeat(201)), { ok: false, error: "Поле «Кому платим за перевозку» длиннее 200 символов" });
   });
 
   it("describes vehicles and finds duplicate plates the way the database does", () => {
