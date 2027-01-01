@@ -4,6 +4,7 @@ import { createReturn } from "@/lib/agent/shipment-workflow";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth/access";
+import { placeDocuments } from "@/lib/document-extraction/place-documents";
 import { refreshLogistAfterChange } from "@/lib/logist/run";
 import { publicErrorMessage, ruleViolationMessage } from "@/lib/errors/public-message";
 import { createTransportArguments, readTransportForm, transportChanges } from "@/lib/shipments/transport-form";
@@ -83,30 +84,35 @@ export async function setShipmentItemOrder(formData:FormData){
   revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?tab=items&success=${encodeURIComponent("Заказ позиции изменён")}`);
 }
 
+/** Documents loaded before the truck was known find it by its plate or by their Drive folder (document-truck.ts). */
+const placedText=(count:number)=>count?`. Документов привязано к машинам: ${count}`:"";
+
 export async function addShipmentTransport(formData:FormData){
   const {supabase}=await requireUser(); const shipmentId=uuid(formData,"shipment_id");
   const form=readTransportForm(key=>text(formData,key));
-  if(!form.ok)redirect(`/shipments/${shipmentId}?error=${encodeURIComponent(form.error)}#transports`);
+  if(!form.ok)redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent(form.error)}#transports`);
   // One transaction in the database: the vehicle with its driver, plates and carrier, its number and its transport stages.
   const {data:sequenceNo,error}=await supabase.rpc("create_shipment_transport",createTransportArguments(String(shipmentId),form.values));
-  if(error||!sequenceNo)redirect(`/shipments/${shipmentId}?error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось добавить автомобиль."))}#transports`);
-  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?success=${encodeURIComponent(`Автомобиль №${sequenceNo} добавлен`)}#transports`);
+  if(error||!sequenceNo)redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось добавить автомобиль."))}#transports`);
+  const placed=await placeDocuments(supabase,String(shipmentId));
+  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?tab=delivery&success=${encodeURIComponent(`Автомобиль №${sequenceNo} добавлен${placedText(placed)}`)}#transports`);
 }
 
 export async function updateShipmentTransport(formData:FormData){
   const {supabase}=await requireUser(); const shipmentId=uuid(formData,"shipment_id");
   const form=readTransportForm(key=>text(formData,key));
-  if(!form.ok)redirect(`/shipments/${shipmentId}?error=${encodeURIComponent(form.error)}#transports`);
+  if(!form.ok)redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent(form.error)}#transports`);
   const {error}=await supabase.rpc("update_shipment_transport",{p_transport_id:uuid(formData,"transport_id"),p_changes:transportChanges(form.values)});
-  if(error)redirect(`/shipments/${shipmentId}?error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось изменить автомобиль."))}#transports`);
-  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?success=${encodeURIComponent("Данные автомобиля сохранены")}#transports`);
+  if(error)redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось изменить автомобиль."))}#transports`);
+  const placed=await placeDocuments(supabase,String(shipmentId));
+  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?tab=delivery&success=${encodeURIComponent(`Данные автомобиля сохранены${placedText(placed)}`)}#transports`);
 }
 
 export async function removeShipmentTransport(formData:FormData){
   const {supabase}=await requireUser(); const shipmentId=uuid(formData,"shipment_id");
   const {error}=await supabase.rpc("remove_shipment_transport",{p_transport_id:uuid(formData,"transport_id")});
-  if(error)redirect(`/shipments/${shipmentId}?error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось удалить автомобиль."))}#transports`);
-  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?success=${encodeURIComponent("Автомобиль удалён")}#transports`);
+  if(error)redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось удалить автомобиль."))}#transports`);
+  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?tab=delivery&success=${encodeURIComponent("Автомобиль удалён")}#transports`);
 }
 
 export async function allocateShipmentItem(formData:FormData){
@@ -139,11 +145,11 @@ export async function deleteShipmentItem(formData:FormData){
 export async function changeShipmentTransportStatus(formData:FormData){
   const {supabase}=await requireUser(); const shipmentId=uuid(formData,"shipment_id");
   const status=text(formData,"status");
-  if(!["planned","loading","in_transit","at_customs","arrived","unloaded","cancelled"].includes(status))redirect(`/shipments/${shipmentId}?error=${encodeURIComponent("Некорректный статус перевозки")}`);
+  if(!["planned","loading","in_transit","at_customs","arrived","unloaded","cancelled"].includes(status))redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent("Некорректный статус перевозки")}#transports`);
   const {error}=await supabase.rpc("change_shipment_transport_status",{p_transport_id:uuid(formData,"transport_id"),p_status:status});
-  if(error)redirect(`/shipments/${shipmentId}?error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось изменить статус перевозки."))}`);
+  if(error)redirect(`/shipments/${shipmentId}?tab=delivery&error=${encodeURIComponent(ruleViolationMessage(error,"Не удалось изменить статус перевозки."))}#transports`);
   await refreshLogistAfterChange(supabase,shipmentId!);
-  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?success=${encodeURIComponent("Статус перевозки обновлён")}`);
+  revalidatePath(`/shipments/${shipmentId}`); redirect(`/shipments/${shipmentId}?tab=delivery&success=${encodeURIComponent("Статус перевозки обновлён")}#transports`);
 }
 
 export async function changeShipmentOperationalState(formData:FormData){

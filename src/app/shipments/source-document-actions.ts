@@ -13,6 +13,7 @@ import { publicErrorMessage, ruleViolationMessage } from "@/lib/errors/public-me
 import { describeExtractionSummary } from "@/lib/document-extraction/summary";
 import { runDocumentCheckAfterRecognition } from "@/lib/document-check/run";
 import { parseQuantityLines } from "@/lib/shipments/document-quantities";
+import { moveTruckLink, placeDocuments } from "@/lib/document-extraction/place-documents";
 import { acceptAgreedAfterRecognition, acceptOwnValues } from "@/lib/documents/reconcile-service";
 
 // Values the documents agree on are accepted right after reading («Сверка поставки», 2026-12-04); the rest waits on
@@ -85,6 +86,8 @@ export async function confirmShipmentSourceAction(formData: FormData) {
   const { supabase } = await requireUser();
   const permissions=await loadPermissions(supabase,["source_documents.review","shipments.update"] as const);
   if(!permissions["source_documents.review"])redirect(back(formData,"error","Недостаточно прав для подтверждения данных"));
+  // A plate the employee has just put right may name the truck: it is bound first, so the values reach its card.
+  await placeDocuments(supabase, shipmentId, { extractionId, values: confirmedData });
   const { error } = await supabase.rpc("review_shipment_source_extraction", { p_extraction_id: extractionId,p_confirmed_data:confirmedData,p_apply_to_shipment:applyToShipment&&permissions["shipments.update"] });
   if (error) redirect(back(formData, "error", ruleViolationMessage(error,"Не удалось подтвердить распознанные данные.")));
   // «Всё верно» in an open document (22.12.2026) says the same about its card and about «Сверка поставки»: the marks
@@ -176,9 +179,10 @@ export async function assignSourceTransportAction(formData: FormData) {
   const extractionId = value(formData, "extraction_id");
   const transportId = value(formData, "transport_id");
   if (!UUID.test(shipmentId) || !UUID.test(extractionId) || (transportId && !UUID.test(transportId))) redirect("/shipments?error=Некорректные данные");
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const { error } = await supabase.rpc("assign_source_extraction_transport", { p_extraction_id: extractionId, p_transport_id: transportId || null, p_reason: value(formData, "context_reason") });
   if (error) redirect(back(formData, "error", ruleViolationMessage(error, "Не удалось привязать документ к автомобилю.")));
+  await moveTruckLink(supabase, { shipmentId, extractionId, transportId: transportId || null, userId: user.id });
   await runDocumentCheckAfterRecognition(supabase, shipmentId);
   await refreshLogistAfterChange(supabase, shipmentId);
   revalidatePath(`/shipments/${shipmentId}`); revalidatePath(`/assistant/shipments/${shipmentId}`);

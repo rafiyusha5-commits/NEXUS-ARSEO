@@ -10,6 +10,7 @@ import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { shipmentDrive } from "@/lib/google/drive-server";
 import { bindShipmentDriveFolder, checkShipmentDriveFolder, importShipmentDriveFile, importShipmentDriveFiles, checkShipmentDriveContent, linkShipmentDriveDocument } from "@/app/shipments/drive-folder-actions";
 import { suggestDocumentType, suggestTransportNumber } from "@/lib/google/document-classify";
+import { folderTrucks } from "@/lib/document-extraction/document-truck";
 import { reconcileSource, type VisibleDocument } from "@/lib/google/folder-reconciliation";
 import { ShipmentDriveFolderView, type FolderBinding, type FolderFile } from "./shipment-drive-folder-view";
 
@@ -43,7 +44,7 @@ export async function ShipmentDriveFolderPanel({ shipmentId, initialFolder }: { 
         selectAll((from, to) => session.from("documents").select("id,title,document_type_id,status,current_version,original_filename").is("archived_at", null).neq("status", "rejected").order("id").range(from, to)),
         selectAll((from, to) => session.from("document_versions").select("id,document_id,version_number,checksum_sha256").eq("is_current", true).order("id").range(from, to)),
         selectAll((from, to) => session.from("document_links").select("document_id,id").eq("entity_type", "shipment").eq("entity_id", shipmentId).is("removed_at", null).order("id").range(from, to)),
-        selectAll((from, to) => session.from("shipment_source_extractions").select("id,document_id,document_version_id,status,reviewed_at").eq("shipment_id", shipmentId).neq("status", "superseded").order("id").range(from, to)),
+        selectAll((from, to) => session.from("shipment_source_extractions").select("id,document_id,document_version_id,status,reviewed_at,shipment_transport_id").eq("shipment_id", shipmentId).neq("status", "superseded").order("id").range(from, to)),
         session.from("shipment_transports").select("id,sequence_no").eq("shipment_id", shipmentId).neq("status", "cancelled").order("sequence_no"),
         selectAll((from, to) => session.from("documents").select("id").not("archived_at", "is", null).order("id").range(from, to)),
       ]);
@@ -60,13 +61,17 @@ export async function ShipmentDriveFolderPanel({ shipmentId, initialFolder }: { 
       });
       const linkedIds = new Set((linkResult.data ?? []).map(l => l.document_id));
       const deletedIds = new Set((deletedResult.data ?? []).map(d => d.id as string));
+      // The folder of a truck is the one its documents already belong to, whatever number the truck got in Nexus.
+      const readingTrucks = new Map((reviewResult.data ?? []).map(row => [row.document_id as string, row.shipment_transport_id as string | null]));
+      const trucks = folderTrucks((fileResult.data ?? []).map(file => ({ path: file.path, plateTruck: null,
+        knownTruck: transports.find(item => item.id === readingTrucks.get(file.imported_document_id ?? ""))?.id ?? null })), transports);
       files = (fileResult.data ?? []).map(file => {
         const hint = suggestDocumentType(file.path, file.name);
         const type = hint && types.find(item => item.code === hint.code);
         const truck = suggestTransportNumber(file.path);
         return { ...reconcileSource(file, documents, linkedIds, deletedIds), mime_type: file.mime_type, first_seen_at: file.first_seen_at, operation_id: randomUUID(),
           suggested: type ? { id: type.id, name: type.name_ru, reason: hint.reason } : null,
-          truck: truck ? { number: truck, id: transports.find(item => item.sequence_no === truck)?.id ?? null } : null };
+          truck: truck ? { number: truck, id: trucks.get(truck) ?? null } : null };
       });
     }
   } catch { failed = true; }
