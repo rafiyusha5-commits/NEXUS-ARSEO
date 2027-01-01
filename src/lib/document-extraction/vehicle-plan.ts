@@ -37,9 +37,9 @@ export const MAX_NEW_VEHICLES = 6;
 export const MIN_PLATE_CONFIDENCE = 0.65;
 
 /** Confidence of the plate of a reading: none for a reading an employee confirmed, the reading's own otherwise. */
-export function plateConfidence(confirmed: boolean, evidence: Record<string, { confidence?: number }> | null | undefined) {
+export function plateConfidence(confirmed: boolean, evidence: Record<string, { confidence?: number }> | null | undefined, field: "vehicle_plate" | "trailer_plate" = "vehicle_plate") {
   if (confirmed) return null;
-  const value = evidence?.vehicle_plate?.confidence;
+  const value = evidence?.[field]?.confidence;
   return typeof value === "number" ? value : null;
 }
 

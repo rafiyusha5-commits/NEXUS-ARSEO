@@ -219,18 +219,19 @@ export async function runHistoricalForms({chromium,base,email,password,restricte
     }
     step('document quantities explicitly confirmed through existing form; retry kept six history rows');
     const documents=q(`select jsonb_object_agg(file_id,imported_document_id) from public.shipment_drive_files where shipment_id='${shipment}';`);
-    for(const [index,vehicle]of vehicles.entries()){
-      const document=documents[fixtures.files.find(x=>x.key===`cmr${index+1}`).id];
-      await go(`/documents/${document}`);
-      await page.locator('details[data-fold="document-links"]>summary').click();f=buttonForm('Добавить связь');
-      const option=await f.locator('select[name="link"] option').filter({hasText:`Автомобиль №${index+1}`}).first().getAttribute('value');
-      assert.equal(option,`shipment_transport:${vehicle.id}`);await fill(f,{link:option});await submit(f,'Добавить связь');
-      if(index===0){
-        await go(`/shipments/${shipment}/report`);
-        assert.match(await page.locator('body').innerText(),/CMR[^\n]*автомобиль №2/i);
-        evidence.missingSecondCmrDetected=true;
-      }
-    }
+    // Each CMR names the plate of its truck: reading it put it there (01.01.2027). A link taken off by mistake is found missing, then added by the form.
+    const cmr=number=>documents[fixtures.files.find(x=>x.key===`cmr${number}`).id];
+    const cmrTrucks=()=>[1,2].map(number=>q(`select coalesce(jsonb_agg(entity_id),'[]') from public.document_links where document_id='${cmr(number)}' and entity_type='shipment_transport' and removed_at is null;`));
+    assert.deepEqual(cmrTrucks(),vehicles.map(vehicle=>[vehicle.id]),'each CMR is linked to the truck it names');
+    const openLinks=async()=>{await go(`/documents/${cmr(2)}`);const links=page.locator('details[data-fold="document-links"]');if(await links.getAttribute('open')===null)await links.locator(':scope > summary').click();return links;};
+    await submit((await openLinks()).locator('.doc-link-row').filter({hasText:'Автомобиль №2'}).locator('form'),'Снять связь');
+    await go(`/shipments/${shipment}/report`);
+    assert.match(await page.locator('body').innerText(),/CMR[^\n]*автомобиль №2/i);
+    evidence.missingSecondCmrDetected=true;
+    await openLinks();f=buttonForm('Добавить связь');
+    const option=await f.locator('select[name="link"] option').filter({hasText:'Автомобиль №2'}).first().getAttribute('value');
+    assert.equal(option,`shipment_transport:${vehicles[1].id}`);await fill(f,{link:option});await submit(f,'Добавить связь');
+    assert.deepEqual(cmrTrucks(),vehicles.map(vehicle=>[vehicle.id]));
     // The common journal (22.12.2026): a shelf of shipments, a search, the card with the sheet and ✎.
     await go('/documents');const shelf=page.locator('details.journal-shelf').filter({hasText:'Поставки'}).first();
     if(await shelf.getAttribute('open')===null)await shelf.locator('summary').click();

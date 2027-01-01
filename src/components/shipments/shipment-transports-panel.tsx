@@ -1,9 +1,18 @@
 import Link from "next/link";
-import { PalletWeightForm } from "./pallet-weight-form";
-import type { CargoOperation } from "@/lib/shipments/pallet-weight";
+import type { ReactNode } from "react";
+import { DocumentMenu } from "@/components/documents/document-menu";
+import { FoldControls } from "@/components/fold-controls";
+import { PendingSubmitButton } from "@/components/pending-submit-button";
+import { PalletWeight } from "./pallet-weight-form";
+import { TruckCard } from "./truck-card";
 import { addShipmentTransport, changeShipmentTransportStatus, removeShipmentTransport, updateShipmentTransport } from "@/app/shipments/actions";
+import { businessDay } from "@/lib/shipments/date-corrections";
 import { sumShipmentLoadLines, type ShipmentLoadLine } from "@/lib/shipments/load-summary";
-import { describeTransport, duplicatePlates } from "@/lib/shipments/transport-form";
+import { palletWeightColumn, validPalletWeight, type CargoOperation } from "@/lib/shipments/pallet-weight";
+import { duplicatePlates } from "@/lib/shipments/transport-form";
+import { truckCargo } from "@/lib/shipments/truck-card";
+import { plural } from "@/lib/documents/todo-list";
+import { foldOpen, type FoldState } from "@/lib/ui/folds";
 
 export type PanelTransport = {
   purchase_pallet_tare_kg?: number | null;
@@ -13,6 +22,9 @@ export type PanelTransport = {
   status: string;
   planned_loading_date: string | null;
   planned_arrival_date: string | null;
+  actual_loading_date: string | null;
+  actual_arrival_date: string | null;
+  updated_at: string;
   temperature_setpoint: string | null;
   notes: string | null;
   driver_name: string | null;
@@ -30,7 +42,8 @@ const STATUS: Record<string, string> = {
 };
 
 const number = (value: number | null, digits = 0) => value === null ? "—" : value.toLocaleString("ru-RU", { maximumFractionDigits: digits });
-const date = (value: string | null) => value ? new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty" }).format(new Date(value)) : "";
+const day = (value: string | null | undefined) => businessDay(value).split("-").reverse().join(".");
+export const truckFoldId = (sequenceNo: number) => `shipment.delivery.truck-${sequenceNo}`;
 
 function Fields({ transport }: { transport?: PanelTransport }) {
   return <>
@@ -49,59 +62,81 @@ function Fields({ transport }: { transport?: PanelTransport }) {
   </>;
 }
 
-export function ShipmentTransportsPanel({ shipmentId, transports, receivedIds, canEdit, canReceive, loadLines, operation = "purchase" }: {
+function Facts({ rows }: { rows: readonly (readonly [string, ReactNode])[] }) {
+  return <dl className="truck-facts">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}</dl>;
+}
+const joined = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
+const planned = (actual: string | null, plan: string | null) => actual ? day(actual) : plan ? <>{day(plan)} <small>план</small></> : null;
+
+/** The trucks of a shipment (owner decision 01.01.2027, variant 1): a foldable bar per truck in the look of the tab
+ *  «Товары», under it «Перевозка», «Груз», «Даты»; changing by ✎ in place, deleting behind «⋯». `counted` — the pallets
+ *  of the confirmed receiving sheets by truck (src/lib/shipments/truck-card.ts). */
+export function ShipmentTransportsPanel({ shipmentId, transports, receipts, canEdit, canReceive, loadLines, counted, folds, notices, operation = "purchase" }: {
   operation?: CargoOperation;
   shipmentId: string;
   transports: PanelTransport[];
-  receivedIds: string[];
+  /** When each received truck was received, by its id. */
+  receipts: ReadonlyMap<string, string>;
   canEdit: boolean;
   canReceive: boolean;
   loadLines: ShipmentLoadLine[];
+  counted: ReadonlyMap<string, number>;
+  folds: FoldState;
+  /** What the last step on this tab answered: said here, where the person is looking. */
+  notices: { error?: string; success?: string };
 }) {
-  const received = new Set(receivedIds);
   const active = transports.filter(transport => transport.status !== "cancelled");
   const duplicates = duplicatePlates(transports);
   const unallocated = loadLines.filter(line => !line.transportId);
   return <section className="panel admin-section" id="transports">
-    <div className="panel-heading"><div><p className="eyebrow">Логистика</p><h2>Автомобили поставки</h2></div><span className="page-count">{active.length}</span></div>
-    <p className="form-help">В одной поставке может быть несколько автомобилей. У каждого свои водитель, номера, марки и перевозчик. Груз распределяет сотрудник вручную в блоке «Позиции»: система сама ничего не распределяет.</p>
+    <div className="panel-heading"><div><p className="eyebrow">Логистика</p><h2>Автомобили поставки</h2></div>
+      <div className="item-list-tools">{transports.length > 0 && <FoldControls within="#transports"/>}<span className="page-count">{active.length}</span></div></div>
+    {notices.error && <div className="login-error admin-message">{notices.error}</div>}{notices.success && <div className="login-success admin-message">{notices.success}</div>}
     {duplicates.length > 0 && <div className="login-error admin-message">Один и тот же госномер указан у нескольких автомобилей: {duplicates.join(", ")}.</div>}
-    {canEdit && <details className="transport-add">
-      <summary className="primary compact">Добавить автомобиль</summary>
-      <form action={addShipmentTransport} className="shipment-subform transport-subform transport-fields"><input type="hidden" name="shipment_id" value={shipmentId}/><Fields/><button className="primary" type="submit">Добавить автомобиль</button></form>
-    </details>}
-    {active.length > 1 && unallocated.length > 0 && <div className="setup-notice">Не распределено по автомобилям: {unallocated.length} поз. ({number(sumShipmentLoadLines(unallocated).pieces)} шт.). Для документов по автомобилю учитывается только груз, закреплённый за ним.</div>}
-    <div className="compact-list">{transports.map(transport => {
-      const isReceived = received.has(transport.id);
-      const load = sumShipmentLoadLines(loadLines.filter(line => line.transportId === transport.id));
-      const cargo = loadLines.filter(line => line.transportId === transport.id).length;
-      return <article className="transport-card" key={transport.id}>
-        <div className="transport-row">
-          <div><strong>Автомобиль {describeTransport(transport)}</strong><small>{transport.carrier_name || "Перевозчик не указан"}{transport.notes ? ` · ${transport.notes}` : ""}</small></div>
-          <span className={`status transport-${transport.status}`}>{STATUS[transport.status] ?? transport.status}</span>
-          <div><strong>{date(transport.planned_loading_date) || "—"}</strong><small>план загрузки</small></div>
-          <div className="transport-actions">
-            {canReceive && (transport.status === "arrived" || isReceived) && <Link className={isReceived ? "ghost button-link compact" : "primary button-link compact"} href={`/shipments/${shipmentId}/receiving?transport=${transport.id}`}>{isReceived ? "Приёмка завершена" : "Принять товар"}</Link>}
-            {canEdit && !isReceived && <form action={changeShipmentTransportStatus} className="transport-status-form"><input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="transport_id" value={transport.id}/><select name="status" defaultValue={transport.status} aria-label={`Статус автомобиля №${transport.sequence_no}`}>{Object.entries(STATUS).filter(([value]) => value !== "unloaded" || transport.status === "unloaded").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><button className="ghost compact" type="submit">Сохранить</button></form>}
+    {active.length > 1 && unallocated.length > 0 && <div className="setup-notice">Не распределено по автомобилям: {unallocated.length} поз. ({number(sumShipmentLoadLines(unallocated).pieces)} шт.). Распределите их на вкладке «Товары»: в документы автомобиля попадает только его груз.</div>}
+    {transports.map(transport => {
+      const received = receipts.get(transport.id), cancelled = transport.status === "cancelled", name = `автомобиль №${transport.sequence_no}`;
+      const cargo = truckCargo(loadLines.filter(line => line.transportId === transport.id), counted.get(transport.id), validPalletWeight(transport[palletWeightColumn(operation)]));
+      const pallets = cargo.pallets === null ? null : Number.isInteger(cargo.pallets) ? `${number(cargo.pallets)} ${plural(cargo.pallets, "паллета", "паллеты", "паллет")}` : `≈ ${number(cargo.pallets, 1)} паллеты`;
+      const ids = <><input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="transport_id" value={transport.id}/></>;
+      const receiving = `/shipments/${shipmentId}/receiving?transport=${transport.id}`;
+      return <TruckCard key={transport.id} foldId={truckFoldId(transport.sequence_no)} defaultOpen={!cancelled} open={foldOpen(folds, truckFoldId(transport.sequence_no), !cancelled)} name={name} cancelled={cancelled} version={transport.updated_at}
+        head={<span className="truck-title"><h3>Автомобиль №{transport.sequence_no}{transport.vehicle_plate && <span className="item-truck-plate">{transport.vehicle_plate}</span>}</h3>
+          <span className={`status transport-${transport.status}`}>{STATUS[transport.status] ?? transport.status}{received ? " · принят" : ""}</span>
+          <small className="truck-note">{[transport.carrier_name, cargo.items ? `${cargo.items} поз.` : "груз не закреплён", pallets].filter(Boolean).join(" · ")}</small></span>}
+        edit={canEdit && !cancelled ? { action: updateShipmentTransport, fields: <>{ids}<Fields transport={transport}/></> } : undefined}
+        menu={canEdit && <DocumentMenu label="⋯" name={`Другие действия: ${name}`} className="ghost todo-more">
+          {received ? <p className="truck-menu-note">Автомобиль принят на склад, удалить его нельзя.</p>
+            : <form action={removeShipmentTransport}>{ids}<p className="truck-menu-note">Удалить можно, пока за автомобилем нет груза и начатых этапов. Его документы останутся в поставке.</p>
+              <PendingSubmitButton className="danger-text" pendingText="Удаляем…">Удалить автомобиль №{transport.sequence_no}</PendingSubmitButton></form>}
+        </DocumentMenu>}>
+        <div className="truck-groups">
+          <section><h4>Перевозка</h4><Facts rows={[["Перевозчик", transport.carrier_name], ["Водитель", transport.driver_name], ["Телефон", transport.driver_phone], ["Документ", transport.driver_document],
+            ["Тягач", joined(transport.vehicle_plate, transport.vehicle_make)], ["Прицеп", joined(transport.trailer_plate, transport.trailer_make)],
+            ...(transport.temperature_setpoint ? [["Температура", transport.temperature_setpoint]] as const : []), ...(transport.notes ? [["Примечание", transport.notes]] as const : [])]}/></section>
+          <div>
+            <section><h4>Груз</h4>{cargo.items ? <>
+              <Facts rows={[["Товар", `${cargo.items} поз. · ${number(cargo.pieces)} шт`],
+                ["Места", <>{number(cargo.boxes)} кор.{pallets ? ` · ${pallets}` : ""}{pallets && " "}{pallets && <small>{cargo.counted ? "паллеты по листу приёмки" : "паллеты по упаковке"}</small>}</>],
+                ["Брутто", cargo.boxedKg === null ? null : `${number(cargo.boxedKg)} кг`]]}/>
+              <PalletWeight shipmentId={shipmentId} transportId={transport.id} operation={operation} purchase={transport.purchase_pallet_tare_kg ?? null} sale={transport.sale_pallet_tare_kg ?? null}
+                boxedKg={cargo.boxedKg} pallets={cargo.pallets} canEdit={canEdit && !cancelled}/>
+            </> : <p className="form-help">Груз не закреплён: распределите его на вкладке <Link href="?tab=items" prefetch={false}>«Товары»</Link>.</p>}</section>
+            <section><h4>Даты</h4><Facts rows={[["Погрузка", planned(transport.actual_loading_date, transport.planned_loading_date)], ["Прибытие", planned(transport.actual_arrival_date, transport.planned_arrival_date)],
+              ["Приёмка", received ? canReceive ? <Link href={receiving}>{day(received)}</Link> : day(received) : null]]}/></section>
           </div>
         </div>
-        <PalletWeightForm shipmentId={shipmentId} transportId={transport.id} operation={operation} purchase={transport.purchase_pallet_tare_kg??null} sale={transport.sale_pallet_tare_kg??null} boxedKg={load.boxedGrossWeightKg} pallets={load.pallets} canEdit={canEdit&&transport.status!=="cancelled"}/>
-        <dl className="transport-facts">
-          <div><dt>Водитель</dt><dd>{transport.driver_name || "—"}{transport.driver_phone ? `, ${transport.driver_phone}` : ""}</dd></div>
-          <div><dt>Документ водителя</dt><dd>{transport.driver_document || "—"}</dd></div>
-          <div><dt>Автомобиль</dt><dd>{[transport.vehicle_plate, transport.vehicle_make].filter(Boolean).join(" · ") || "—"}</dd></div>
-          <div><dt>Прицеп</dt><dd>{[transport.trailer_plate, transport.trailer_make].filter(Boolean).join(" · ") || "—"}</dd></div>
-          <div><dt>Груз</dt><dd>{cargo ? `${cargo} поз. · ${number(load.pieces)} шт. · ${number(load.boxes)} кор. · ${number(load.pallets, 1)} пал. · брутто ${number(load.grossWithPalletsKg, 1)} кг` : "Груз не закреплён"}</dd></div>
-        </dl>
-        {canEdit && transport.status !== "cancelled" && <details className="transport-edit">
-          <summary className="ghost compact">Изменить данные</summary>
-          <form action={updateShipmentTransport} className="shipment-subform transport-subform transport-fields"><input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="transport_id" value={transport.id}/><Fields transport={transport}/><button className="primary" type="submit">Сохранить</button></form>
-        </details>}
-        {canEdit && <details className="transport-remove">
-          <summary className="ghost compact">Удалить</summary>
-          <form action={removeShipmentTransport} className="transport-remove-form"><input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="transport_id" value={transport.id}/><p className="form-help">Автомобиль можно удалить, пока за ним нет груза, приёмки и начатых этапов. Иначе верните груз в нераспределённые или отмените автомобиль. Документы автомобиля останутся в поставке.</p><button className="danger compact" type="submit">Удалить автомобиль №{transport.sequence_no}</button></form>
-        </details>}
-      </article>;
-    })}{!transports.length && <div className="empty-state">Добавьте первый автомобиль, чтобы закрепить за ним груз и документы.</div>}</div>
+        {!received && (canEdit || canReceive && transport.status === "arrived") && <div className="truck-next">
+          {canEdit && <form action={changeShipmentTransportStatus} className="transport-status-form">{ids}<label>Статус<select name="status" defaultValue={transport.status} key={transport.status} aria-label={`Статус: ${name}`}>{Object.entries(STATUS).filter(([value]) => value !== "unloaded" || transport.status === "unloaded").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button className="ghost compact" type="submit">Сохранить</button></form>}
+          {canReceive && transport.status === "arrived" && <Link className="primary button-link compact" href={receiving}>Принять товар</Link>}
+        </div>}
+      </TruckCard>;
+    })}
+    {!transports.length && <div className="empty-state">Добавьте первый автомобиль, чтобы закрепить за ним груз и документы.</div>}
+    {canEdit && <details className="transport-add">
+      <summary className={`${transports.length ? "ghost" : "primary"} button-link compact`}>+ Добавить автомобиль</summary>
+      <form action={addShipmentTransport} className="truck-form"><input type="hidden" name="shipment_id" value={shipmentId}/><Fields/>
+        <div className="truck-form-buttons"><button className="primary compact" type="submit">Добавить автомобиль</button></div></form>
+    </details>}
   </section>;
 }

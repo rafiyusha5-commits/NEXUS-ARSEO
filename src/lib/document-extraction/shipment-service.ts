@@ -14,7 +14,10 @@ import { extractDocumentText } from "./text";
 import { comparisonTransport } from "./comparison-scope";
 import { cardValues } from "./card-fields";
 import { WAREHOUSE_RECEIPT } from "./receiving-lots";
-import { planVehicles, plateConfidence, plateKey, type ActiveTruck, type PlateDocument } from "./vehicle-plan";
+import { planVehicles, plateConfidence, type PlateDocument } from "./vehicle-plan";
+import { documentTrucks, type DocumentTruck } from "./document-truck";
+import { activeTrucks, bindToTrucks, loadPlacement, type Placement } from "./place-documents";
+import { suggestTransportNumber } from "@/lib/google/document-classify";
 
 const one = <T,>(value: T | T[] | null | undefined) => Array.isArray(value) ? value[0] : value ?? undefined;
 
@@ -85,12 +88,13 @@ export async function extractShipmentSources(
   const { data: contexts, error: contextError, count: contextCount } = await supabase.from("shipment_source_extractions")
     .select("document_id,document_version_id,shipment_transport_id,source_kind,status,extracted_data,confirmed_data,field_evidence", { count: "exact" }).eq("shipment_id", shipmentId).neq("status", "superseded").in("document_id", documentIds);
   if (contextError || contextCount !== contexts?.length) throw new Error("Не удалось прочитать полный список контекстов документов");
-  // A document without a vehicle goes to the vehicle of its tractor plate (placeVehicles, before the comparison).
-  let placedTruck = new Map<string, string>();
+  // A document without a vehicle goes to the vehicle named by its plate or its Drive folder (document-truck.ts), before
+  // the comparison: another truck's weights and plates are not its mistakes.
+  let placedTruck = new Map<string, DocumentTruck>();
   const transportFor = (documentId: string, versionId: string) => comparisonTransport(
     contexts.find(row => row.document_id === documentId && row.document_version_id === versionId),
     (links ?? []).filter(link => link.document_id === documentId && link.entity_type === "shipment_transport").map(link => link.entity_id as string), transportIds,
-  ) ?? placedTruck.get(documentId) ?? null;
+  ) ?? placedTruck.get(documentId)?.transportId ?? null;
 
   // Claude reads the documents of a shipment when it is switched on (owner decision 13.12.2026); otherwise the OCR
   // service reads the scans. With Claude a PDF whose text the rules could not use is read by Claude too (its text only).
@@ -186,10 +190,20 @@ export async function extractShipmentSources(
   for (const { scan, outcome } of outcomes) if (outcome.state === "recognized" && outcome.proposal.status !== "failed") {
     read.set(scan.documentId, { kind: outcome.proposal.sourceKind, data: outcome.proposal.result.data, evidence: outcome.proposal.result.evidence, confirmed: false, transportId: transportFor(scan.documentId, scan.versionId) });
   }
+  const placement = await loadPlacement(supabase, shipmentId).catch(() => null);
+  if (placement) for (const document of placement.documents) {
+    const item = read.get(document.documentId);
+    if (!item || item.confirmed) continue;
+    document.plate = text(item.data.vehicle_plate); document.trailer = text(item.data.trailer_plate);
+    document.confidence = plateConfidence(false, item.evidence, document.plate ? "vehicle_plate" : "trailer_plate");
+  }
   const vehicles = await placeVehicles(supabase, shipmentId, [...read].map(([documentId, item]) => ({
     documentId, kind: item.kind, plate: text(item.data.vehicle_plate), trailer: text(item.data.trailer_plate), confidence: plateConfidence(item.confirmed, item.evidence), transportId: item.transportId,
-  }))).catch(() => null);
-  if (vehicles) { transportIds = vehicles.transportIds; placedTruck = vehicles.truckOfDocument; }
+  })), placement).catch(() => null);
+  if (placement) {
+    if (vehicles) { placement.trucks = vehicles.trucks; transportIds = vehicles.trucks.map(truck => truck.id); }
+    placedTruck = documentTrucks(placement.documents, placement.trucks);
+  }
 
   // Phase 3: disagreements between documents (text and OCR alike), then write everything.
   const successful = [
@@ -243,10 +257,8 @@ export async function extractShipmentSources(
     else if (stored.status === "needs_review") summary.review++;
     else summary.failed++;
   }
-  if (vehicles) {
-    const bound = await bindDocuments(supabase, shipmentId, vehicles).catch(() => 0);
-    if (vehicles.created || vehicles.filled || bound) summary.vehicles = { created: vehicles.created, filled: vehicles.filled, bound };
-  }
+  const bound = placement ? await bindToTrucks(supabase, placement, placedTruck).catch(() => 0) : 0;
+  if (vehicles?.created || vehicles?.filled || bound) summary.vehicles = { created: vehicles?.created ?? 0, filled: vehicles?.filled ?? 0, bound };
   summary.autofilled = await autofillCards(supabase, shipmentId, sourceDocuments).catch(() => 0);
   return summary;
 }
@@ -261,20 +273,20 @@ async function documentReader(supabase: SupabaseClient, config: DocumentReaderCo
 }
 
 const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;
-type Placement = { transportIds: string[]; truckOfDocument: Map<string, string>; trucks: Map<string, ActiveTruck>; plates: Map<string, string>; created: number; filled: number };
 
 // One vehicle per tractor of the carrier's documents (vehicle-plan.ts), through the same functions as «Добавить автомобиль»
 // and the card of a vehicle: rights, the status of the shipment and duplicate plates are checked there. Only empty
 // fields of a vehicle are written. Without the right to change shipments nothing happens.
-async function placeVehicles(supabase: SupabaseClient, shipmentId: string, documents: PlateDocument[]): Promise<Placement | null> {
+async function placeVehicles(supabase: SupabaseClient, shipmentId: string, documents: PlateDocument[], placement: Placement | null) {
   if (!documents.some(document => document.plate)) return null;
-  const load = async () => {
-    const { data, error } = await supabase.from("shipment_transports").select("id,sequence_no,vehicle_plate,trailer_plate").eq("shipment_id", shipmentId).neq("status", "cancelled").order("sequence_no");
-    if (error) throw error;
-    return (data ?? []) as ActiveTruck[];
-  };
-  const before = await load();
-  const plan = planVehicles(documents, before);
+  const before = await activeTrucks(supabase, shipmentId);
+  // «1 машина» is read before «2 машина», so new vehicles get the numbers of their folders; an empty vehicle waits for
+  // the tractor of its own folder.
+  const paths = new Map(placement?.documents.map(document => [document.documentId, document.path]));
+  const folder = (document: PlateDocument) => suggestTransportNumber(paths.get(document.documentId) ?? "") ?? Number.MAX_SAFE_INTEGER;
+  const hints = placement ? documentTrucks(placement.documents, before) : new Map<string, DocumentTruck>();
+  const plan = planVehicles([...documents].sort((a, b) => folder(a) - folder(b))
+    .map(document => ({ ...document, transportId: document.transportId ?? hints.get(document.documentId)?.transportId ?? null })), before);
   if (!plan.documentKey.size) return null;
   let created = 0, filled = 0;
   for (const tractor of plan.tractors) {
@@ -292,35 +304,7 @@ async function placeVehicles(supabase: SupabaseClient, shipmentId: string, docum
     const { error } = await supabase.rpc("update_shipment_transport", { p_transport_id: truck?.id, p_changes: changes });
     if (!error && changes.vehicle_plate) filled++;
   }
-  const after = created || filled ? await load() : before;
-  const byPlate = new Map(after.filter(truck => truck.vehicle_plate).map(truck => [plateKey(truck.vehicle_plate), truck]));
-  const trucks = new Map(after.map(truck => [truck.id, truck]));
-  const truckOfDocument = new Map<string, string>(), plates = new Map<string, string>();
-  for (const [documentId, key] of plan.documentKey) {
-    const truck = key.startsWith("truck:") ? trucks.get(key.slice(6)) : byPlate.get(key);
-    if (!truck) continue;
-    truckOfDocument.set(documentId, truck.id);
-    plates.set(documentId, documents.find(document => document.documentId === documentId)?.plate ?? "");
-  }
-  return { transportIds: after.map(truck => truck.id), truckOfDocument, trucks, plates, created, filled };
-}
-
-// Readings without a vehicle are bound to the vehicle of their tractor, with the reason in the context history, as an
-// employee would do it with «Сохранить контекст». A reading bound to another vehicle by hand is never moved.
-async function bindDocuments(supabase: SupabaseClient, shipmentId: string, placement: Placement) {
-  if (!placement.truckOfDocument.size) return 0;
-  const { data: rows, error } = await supabase.from("shipment_source_extractions").select("id,document_id,shipment_transport_id,status")
-    .eq("shipment_id", shipmentId).in("status", ["extracted", "needs_review", "failed"]).is("shipment_transport_id", null).in("document_id", [...placement.truckOfDocument.keys()]);
-  if (error) return 0;
-  let bound = 0;
-  for (const row of rows ?? []) {
-    const truckId = placement.truckOfDocument.get(row.document_id as string), truck = truckId ? placement.trucks.get(truckId) : undefined;
-    if (!truck) continue;
-    const reason = `Nexus: госномер ${placement.plates.get(row.document_id as string) || truck.vehicle_plate} в документе совпадает с автомобилем №${truck.sequence_no}`;
-    const { error: bindError } = await supabase.rpc("assign_source_extraction_transport", { p_extraction_id: row.id, p_transport_id: truck.id, p_reason: reason.slice(0, 500) });
-    if (!bindError) bound++;
-  }
-  return bound;
+  return { trucks: created || filled ? await activeTrucks(supabase, shipmentId) : before, created, filled };
 }
 
 // The card of each read document gets its number, date, validity, amount and language — only into empty fields, with

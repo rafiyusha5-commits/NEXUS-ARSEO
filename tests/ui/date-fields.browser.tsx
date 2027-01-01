@@ -44,7 +44,7 @@ const kinds: Kind[] = [
       <label>Готовность товара<input name="planned_ready_date" type="date"/></label><label>Прибытие в Казахстан<input name="planned_arrival_date" type="date"/></label>
       <button className="primary" type="submit">Создать</button></form> },
   { name: "Автомобиль поставки", sources: ["src/components/shipments/shipment-transports-panel.tsx"],
-    body: <form className="shipment-subform transport-subform transport-fields" onSubmit={event => event.preventDefault()}><label>Водитель<input name="driver_name"/></label>
+    body: <form className="truck-form" onSubmit={event => event.preventDefault()}><label>Водитель<input name="driver_name"/></label>
       <label>План загрузки<input name="planned_loading_date" type="date"/></label><label>План прибытия<input name="planned_arrival_date" type="date"/></label>
       <label>Температура<input name="temperature_setpoint" placeholder="+15…+25 °C"/></label><button className="primary" type="submit">Добавить автомобиль</button></form> },
   { name: "Приход на склад", sources: ["src/app/inventory/page.tsx"],

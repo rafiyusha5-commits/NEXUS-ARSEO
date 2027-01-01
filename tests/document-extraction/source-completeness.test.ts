@@ -17,6 +17,8 @@ new Function("require","module","exports",compiled)((id:string)=>{
   if(id==="./comparison-scope")return requireNative("../../src/lib/document-extraction/comparison-scope.ts");
   if(id==="./receiving-lots")return requireNative("../../src/lib/document-extraction/receiving-lots.ts");
   if(id==="./vehicle-plan")return requireNative("../../src/lib/document-extraction/vehicle-plan.ts");
+  if(id==="./document-truck")return requireNative("../../src/lib/document-extraction/document-truck.ts");
+  if(id==="./place-documents")return {loadPlacement:async()=>null,activeTrucks:async()=>[],bindToTrucks:async()=>0};
   if(id==="@/lib/documents/reconcile")return requireNative("../../src/lib/documents/reconcile.ts");
   if(id.startsWith("@/")||id==="./text")return {};
   return requireNative(id);

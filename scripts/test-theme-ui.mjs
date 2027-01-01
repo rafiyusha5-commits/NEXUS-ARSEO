@@ -29,7 +29,7 @@ const fixtures = {
   mobile: { entry: 'tests/ui/mobile-operations.browser.tsx', alias: { ...link, ...navigation } },
   scan: { entry: 'tests/ui/mobile-scan.browser.tsx', alias: { ...navigation } },
   replenishment: { entry: 'tests/ui/replenishment.browser.tsx', alias: {} },
-  folds: { entry: 'tests/ui/folds.browser.tsx', alias: { ...link }, plugins: [sidebar()] },
+  folds: { entry: 'tests/ui/folds.browser.tsx', alias: { ...link }, plugins: [sidebar(), new webpack.NormalModuleReplacementPlugin(/^@\/app\/shipments\/actions$/, join(root, 'tests/ui/shipment-actions.mock.ts'))] },
   dates: { entry: 'tests/ui/date-fields.browser.tsx', alias: { ...link } },
 };
 const phone = (() => { const options = { ...devices['Pixel 7'] }; delete options.defaultBrowserType; return options; })();
@@ -43,6 +43,8 @@ const screens = [
   ['batch-card', 'folds', 'view=batch&open=all', desktop, true],
   ['batch-card-phone', 'folds', 'view=batch&open=all', phone, false],
   ['positions', 'folds', 'view=positions&open=all', desktop, true],
+  ['trucks', 'folds', 'view=trucks&open=all', desktop, true],
+  ['trucks-phone', 'folds', 'view=trucks&open=all', phone, false],
   ['date-fields', 'dates', '', desktop, false],
   ['date-fields-phone', 'dates', '', phone, false],
   ['shipment-batches', 'mobile', 'view=shipment-batches', desktop, true],

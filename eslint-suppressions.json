@@ -570,11 +570,6 @@
       "count": 3
     }
   },
-  "src/components/shipments/pallet-weight-form.tsx": {
-    "nexus/form-keeps-input": {
-      "count": 1
-    }
-  },
   "src/components/shipments/shipment-actual-dates-panel.tsx": {
     "nexus/form-keeps-input": {
       "count": 1

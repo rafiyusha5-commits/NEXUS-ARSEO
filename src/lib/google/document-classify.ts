@@ -55,14 +55,16 @@ export function suggestDocumentType(path: string, name: string): TypeSuggestion 
  * The truck of a file from its folders: «1 машина ЗАКУП», «Машина 2», «2-я машина», «Truck 3», «Авто 1» (owner decision of
  * 09.12.2026: the order folder keeps the documents of each truck in its own subfolder). The innermost such folder wins.
  */
-export function suggestTransportNumber(path: string): number | null {
-  for (const folder of folders(path)) {
+export function transportFolder(path: string): { number: number; folder: string } | null {
+  for (const raw of path.split(" / ").slice(0, -1).reverse()) {
+    const folder = normalize(raw.trim());
     const match = folder.match(/(?:^|[\s_(-])(\d{1,2})\s*(?:-?\s*(?:я|ая|ой|th|st|nd|rd))?\s*(?:машин|авто|фур|truck|trailer)\p{L}*/u)
       ?? folder.match(/(?:машин|авто|фур|truck)\p{L}*\s*(?:№|n|no\.?|#)?\s*(\d{1,2})(?!\d)/u);
-    if (match) { const number = Number(match[1]); if (number >= 1 && number <= 50) return number; }
+    if (match) { const number = Number(match[1]); if (number >= 1 && number <= 50) return { number, folder: raw.trim() }; }
   }
   return null;
 }
+export const suggestTransportNumber = (path: string): number | null => transportFolder(path)?.number ?? null;
 
 // What a page says it is, by its title. Each rule is looked for in the text; the one found nearest to the top wins, since
 // the title of a document stands above any mention of the other documents (an invoice names its CMR further down).

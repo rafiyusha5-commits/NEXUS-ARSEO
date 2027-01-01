@@ -323,7 +323,7 @@ h1,h2,p { margin:0; } h1 { font-size:34px; font-weight:700; line-height:1.1; let
 /* Quantities from a confirmed source document */
 .document-quantities{padding-top:16px}.document-quantities>.eyebrow{margin:0}.document-quantities .data-table td small{display:block;margin-top:5px;color:var(--muted);font-size:11px;line-height:1.4}.document-quantity-input{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--muted);font-size:12px}.document-quantity-input input{width:120px;min-height:36px;padding:7px 9px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}.document-quantity-input input:focus{outline:3px solid var(--focus-ring);border-color:var(--green)}.document-quantities .source-review-actions label:not(.check-label){display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700}.document-quantities .source-review-actions select{min-height:38px;padding:8px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:12px}
 
-.transport-card{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.transport-card .transport-row{border:0;padding:0}.transport-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin:0}.transport-facts div{display:grid;gap:2px}.transport-facts dt{font-size:12px;color:var(--muted)}.transport-facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}.transport-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:end}.transport-add>summary,.transport-edit>summary,.transport-remove>summary{cursor:pointer;display:inline-block}.transport-remove-form{display:grid;gap:8px;margin-top:8px}.source-vehicle-binding{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 0}.bulk-transport-choice{display:grid;gap:4px;max-width:520px;margin:8px 0}
+.transport-card{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.transport-card .transport-row{border:0;padding:0}.transport-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin:0}.transport-facts div{display:grid;gap:2px}.transport-facts dt{font-size:12px;color:var(--muted)}.transport-facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}.transport-add{margin-top:14px}.transport-add>summary{display:inline-flex;list-style:none;cursor:pointer}.transport-add>summary::-webkit-details-marker{display:none}.transport-add>.truck-form{margin-top:12px}.source-vehicle-binding{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 0}.bulk-transport-choice{display:grid;gap:4px;max-width:520px;margin:8px 0}
 .assistant-stages{margin:16px 0 0;padding-left:20px;color:var(--muted);font-size:14px;line-height:1.7}
 .assistant-progress{margin:16px 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
 .assistant-progress p{margin:0 0 10px;color:var(--ink);font-weight:600;font-size:14px}
@@ -1015,7 +1015,6 @@ a.related-step:hover{border-color:var(--primary);background:var(--surface-2)}
 .items-compact summary.item-row.item-truck-head{min-height:52px;margin-top:12px;border:1px solid var(--line-strong);border-left:5px solid var(--primary);border-radius:10px;background:var(--truck-soft)}
 .items-compact .item-truck-none>summary.item-row.item-truck-head{border-left-color:var(--line-strong);background:var(--neutral-soft)}
 .items-compact .item-truck-head h3{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0;font-size:17px;font-weight:700}
-.items-compact .item-truck-plate{padding:1px 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink);font:700 13px var(--font-body),sans-serif;letter-spacing:.04em}
 .items-compact .item-truck-head small,.items-compact .item-order-head small{color:var(--muted);font-size:12px}
 .items-compact :is(.item-truck-head,.item-order-head) .num{font-weight:700}
 .items-compact .item-truck-head .num{font-size:14px}
@@ -1044,6 +1043,54 @@ details[open]>summary>.item-fold-mark::before{transform:translateY(-2px) rotate(
   .items-compact .item-row>[data-label]::before{content:attr(data-label) " ";color:var(--muted);font-size:11px}
   .items-compact .item-edit-panel{padding-left:10px}
   .items-compact .item-group-blank{display:none}
+}
+/* The trucks on the tab «Доставка» (owner decision 01.01.2027): the bar of a truck as on the tab «Товары», under it the
+   groups, and on ✎ the form in their place. The buttons stand over the bar: a press on them does not fold it. */
+.truck-card{position:relative;margin-top:12px;border:1px solid var(--line-strong);border-left:5px solid var(--primary);border-radius:10px;background:var(--surface)}
+.truck-card-cancelled{border-left-color:var(--line-strong)}
+.truck-head{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 108px 8px 12px;border-radius:4px 9px 9px 4px;background:var(--truck-soft);list-style:none;cursor:pointer}
+.truck-head::-webkit-details-marker{display:none}
+.truck-card-cancelled .truck-head{background:var(--neutral-soft)}
+details[open]>.truck-head{border-bottom:1px solid var(--line);border-radius:4px 9px 0 0}
+.truck-head:hover .item-fold-mark{color:var(--ink)}
+.truck-head:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+.truck-head .item-fold-mark{flex:none}
+.truck-title{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-width:0}
+.truck-title h3{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0;font-size:17px;font-weight:700}
+.item-truck-plate{padding:1px 8px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--ink);font:700 13px var(--font-body),sans-serif;letter-spacing:.04em}
+.truck-head .status{background:var(--surface)}
+/* The folded bar says what is inside; unfolded, the groups below say it. */
+.truck-note{color:var(--muted);font-size:13px}details[open]>.truck-head .truck-note{display:none}
+.truck-tools{position:absolute;top:4px;right:8px;display:flex;align-items:center;gap:2px}
+.truck-tools .review-pen{width:44px;height:44px;color:var(--ink)}.truck-tools .review-pen:hover,.truck-tools .todo-more:hover{background:var(--surface)}
+.review-pen[aria-pressed=true]{background:var(--neutral-soft);color:var(--ink)}
+.truck-tools .todo-more{border-color:transparent;background:none}
+.truck-menu-note{margin:0;padding:10px 12px;color:var(--muted);font-size:13px;line-height:1.45}
+.truck-body{padding:16px 18px 18px}
+.truck-groups{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 40px}
+.truck-groups>div{display:grid;align-content:start;gap:18px}
+.truck-groups h4{margin:0 0 6px;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.truck-facts{display:grid;margin:0}
+.truck-facts>div{display:grid;grid-template-columns:108px minmax(0,1fr);gap:12px;align-items:baseline;padding:5px 0;font-size:14px}
+.truck-facts dt{color:var(--muted)}.truck-facts dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.truck-facts dd small{display:inline-block;margin-left:4px;color:var(--muted);font-size:12px;font-weight:400}
+.truck-pallets{display:flex;align-items:flex-start}.truck-pallets>.truck-facts{flex:1;min-width:0}.truck-pallets>.review-pen{flex:none;margin:-6px 0}
+.truck-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px;align-items:end}
+.truck-form label{display:grid;gap:6px;min-width:0;color:var(--muted);font-size:12px;font-weight:700}
+.truck-form :is(input,select){width:100%;min-width:0;min-height:42px;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:400}
+.truck-form>.form-help{grid-column:1/-1;margin:0}
+.truck-form-buttons{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.truck-form-buttons button{min-height:42px}
+.truck-pallet-form{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.truck-next{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.truck-next .transport-status-form{grid-template-columns:minmax(150px,220px) auto;align-items:end}
+.truck-next label{display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
+.truck-next :is(select,button,.button-link){min-height:42px;font-size:14px}
+@media(max-width:900px){.truck-groups{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){
+  .truck-body{padding:12px 14px 16px}
+  .truck-facts>div{grid-template-columns:94px minmax(0,1fr)}
+  .truck-tools .todo-menu{position:relative}.truck-tools .todo-pop{right:0;left:auto;width:min(290px,calc(100vw - 72px))}
+  .truck-form-buttons .ghost,.truck-next .ghost,.transport-add>.ghost,.truck-tools .ghost{display:inline-flex;align-items:center;justify-content:center}
 }
 /* Documents as a list of things to do (owner decision 22.12.2026, document-todo-list.tsx): one line per document, what
    needs an employee on top, the rest folded under «Готово»; a document opens on the right (document-drawer.tsx). */

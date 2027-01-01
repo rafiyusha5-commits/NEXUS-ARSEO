@@ -23,7 +23,7 @@ export function describeExtractionSummary(summary: ExtractionSummaryCounts) {
   if (summary.reused) parts.push(`уже распознано ранее: ${summary.reused}`);
   const v = summary.vehicles;
   const vehicles = v && (v.created || v.filled || v.bound)
-    ? ` Автомобили по документам перевозчика: ${[v.created && `добавлено ${v.created}`, v.filled && `госномер вписан ${v.filled}`, v.bound && `документов привязано ${v.bound}`].filter(Boolean).join(", ")} — проверьте во вкладке «Доставка».`
+    ? ` Автомобили по госномерам и папкам: ${[v.created && `добавлено ${v.created}`, v.filled && `госномер вписан ${v.filled}`, v.bound && `документов привязано ${v.bound}`].filter(Boolean).join(", ")} — проверьте во вкладке «Доставка».`
     : "";
   const cards = summary.autofilled ? ` В пустые поля карточек документов вписано: ${summary.autofilled} — они отмечены «проверьте».` : "";
   return `${parts.join("; ")}. Данные попадут в поставку только после вашего подтверждения.${vehicles}${cards}`;
