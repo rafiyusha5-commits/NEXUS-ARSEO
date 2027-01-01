@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AppSidebar } from "../../src/components/app-sidebar";
 import { OperationTabs } from "../../src/components/operation-tabs";
@@ -6,12 +6,15 @@ import { Fold, KeyFigures } from "../../src/components/fold";
 import { FoldControls } from "../../src/components/fold-controls";
 import { ItemOrder, ItemTruck, itemFoldId } from "../../src/components/shipments/item-groups";
 import { trucksOfLines } from "../../src/lib/shipments/order-codes";
+import { ShipmentTransportsPanel, type PanelTransport } from "../../src/components/shipments/shipment-transports-panel";
+import type { ShipmentLoadLine } from "../../src/lib/shipments/load-summary";
 import { ExpiryRegradePanel } from "../../src/components/inventory/expiry-regrade-panel";
 import { DashboardBoard } from "../../src/components/dashboard-board";
 import { DASHBOARD_COOKIE, parseLayout, serializeLayout } from "../../src/lib/dashboard/layout";
 import { otherExpiries, regradeSummary, type BatchRegrades } from "../../src/lib/inventory/expiry-regrade";
 import { FOLDS_COOKIE, foldOpen, parseFolds, serializeFolds } from "../../src/lib/ui/folds";
 import type { AccessProfile } from "../../src/lib/auth/access";
+import "./shipment-actions.mock";
 import { tiles } from "./dashboard-tiles";
 
 // Folding blocks (design step 2) and the arranged dashboard (step 3) on real components, composed as the batch card
@@ -23,7 +26,7 @@ const record = (data: FormData) => { window.submitted.push([...data.entries()].m
 // ?open=all opens every block (the contrast check of scripts/test-theme-ui.mjs measures what is inside).
 const params = new URLSearchParams(location.search);
 const cookie = (name: string) => document.cookie.split("; ").find(item => item.startsWith(`${name}=`))?.slice(name.length + 1);
-const folds = params.get("open") === "all" ? new Map(["batch.main", "batch.status", "batch.regrades", ...[1, 2].flatMap(truck => [1, 2, 3, 4, 5, 6].map(order => `shipment.items.truck-${truck}.order-${order}`))].map(id => [id, true] as const)) : parseFolds(cookie(FOLDS_COOKIE));
+const folds = params.get("open") === "all" ? new Map(["batch.main", "batch.status", "batch.regrades", "shipment.delivery.truck-4", ...[1, 2].flatMap(truck => [1, 2, 3, 4, 5, 6].map(order => `shipment.items.truck-${truck}.order-${order}`))].map(id => [id, true] as const)) : parseFolds(cookie(FOLDS_COOKIE));
 const profile: AccessProfile = { id: "00000000-0000-4000-8000-000000000001", full_name: "Проверочный пользователь", job_title: null, locale: "ru", is_active: true,
   user_type: "employee", counterparty_id: null, phone: null };
 
@@ -125,5 +128,39 @@ function Positions() {
   </main>;
 }
 
+// The trucks of a shipment on the tab «Доставка» (owner 01.01.2027). `window.refuse` — the next answer is a refusal.
+declare global { interface Window { refuse?: string } }
+const truck = (id: string, sequence_no: number, status: string, more: Partial<PanelTransport> = {}): PanelTransport => ({ id, sequence_no, status, updated_at: "1", planned_loading_date: null, planned_arrival_date: null,
+  actual_loading_date: null, actual_arrival_date: null, temperature_setpoint: null, notes: null, driver_name: null, driver_phone: null, driver_document: null, vehicle_plate: null, vehicle_make: null,
+  trailer_plate: null, trailer_make: null, carrier_name: null, purchase_pallet_tare_kg: null, sale_pallet_tare_kg: null, ...more });
+const fleet = [
+  truck("t1", 1, "unloaded", { carrier_name: "ТОО «Проверочный перевозчик»", driver_name: "Проверкин-Тестовый Проверяй Тестович", driver_phone: "+7 700 000 00 01", driver_document: "паспорт 000000001", vehicle_plate: "TEST 001", vehicle_make: "МАРКА-1",
+    trailer_plate: "TEST 901", trailer_make: "МАРКА-2", purchase_pallet_tare_kg: 25, planned_loading_date: "2026-11-02", actual_loading_date: "2026-11-03", actual_arrival_date: "2026-11-14" }),
+  truck("t2", 2, "arrived", { vehicle_plate: "TEST 002", carrier_name: "ТОО «Второй перевозчик»", planned_arrival_date: "2026-11-25", temperature_setpoint: "+15…+20 °C", notes: "Проверочное примечание" }),
+  truck("t3", 3, "planned"), truck("t4", 4, "cancelled", { vehicle_plate: "TEST 004" }),
+];
+const cargo = (itemId: string, transportId: string | null, pieces: number, boxes: number, pallets: number, boxedGrossWeightKg: number): ShipmentLoadLine => ({ itemId, productId: itemId, transportId, quantity: pieces, uom: "piece", pieces, boxes, pallets,
+  netWeightKg: null, grossWeightKg: null, boxedGrossWeightKg, grossWithPalletsKg: null, warnings: [] });
+const loadLines = [cargo("1", "t1", 100000, 4000, 30.5, 9000.5), cargo("2", "t1", 20500, 1500, 11.7, 3000.2), cargo("3", "t2", 30300, 2100, 20.5, 5000), cargo("4", null, 200, 10, 1, 30)];
+function Trucks() {
+  const [trucks, setTrucks] = useState(fleet), [notices, setNotices] = useState<{ error?: string; success?: string }>({});
+  const canEdit = params.get("edit") !== "no";
+  useEffect(() => { window.act = async (name, data) => {
+    window.submitted.push([["action", name], ...[...data.entries()].map(([key, value]) => [key, String(value)] as [string, string])]);
+    await new Promise(done => setTimeout(done, 30));
+    if (window.refuse) { setNotices({ error: window.refuse }); window.refuse = undefined; return; }
+    setNotices({ success: "Сохранено" });
+    setTrucks(all => all.map(item => item.id !== data.get("transport_id") ? item : { ...item, updated_at: `${item.updated_at}1`, ...(name === "update" ? { driver_name: String(data.get("driver_name")) } : {}),
+      ...(name === "status" ? { status: String(data.get("status")) } : {}), ...(name === "weight" ? { purchase_pallet_tare_kg: Number(data.get("pallet_tare_kg")) } : {}) }));
+  }; }, []);
+  return <main className="app-shell">
+    <AppSidebar active="shipments" roles={[{ id: profile.id, code: "director", name: "Директор" }]} profile={profile}/>
+    <section className="workspace admin-workspace">
+      <header className="topbar"><div><p className="eyebrow">Поставка</p><h1>Проверочная поставка</h1></div></header>
+      <ShipmentTransportsPanel shipmentId="s1" transports={trucks} receipts={new Map([["t1", "2026-11-14T20:30:00Z"]])} counted={new Map([["t1", 43]])} loadLines={loadLines} folds={folds} notices={notices} canEdit={canEdit} canReceive/>
+    </section>
+  </main>;
+}
+
 const view = params.get("view") ?? "batch";
-createRoot(document.getElementById("root")!).render(view === "dashboard" ? <Dashboard/> : view === "positions" ? <Positions/> : <Batch/>);
+createRoot(document.getElementById("root")!).render(view === "dashboard" ? <Dashboard/> : view === "positions" ? <Positions/> : view === "trucks" ? <Trucks/> : <Batch/>);

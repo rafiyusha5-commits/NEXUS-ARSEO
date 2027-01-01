@@ -1,28 +1,40 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { updateTransportPalletWeight } from "@/app/shipments/actions";
+import { EnteredForm } from "@/components/entered-form";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { fullCargoGross, operationLabel, validPalletWeight, type CargoOperation } from "@/lib/shipments/pallet-weight";
 
-export function PalletWeightForm({ shipmentId, transportId, operation, purchase, sale, boxedKg, pallets, canEdit }: {
+const kg = (value: number) => `${value.toLocaleString("ru-RU", { maximumFractionDigits: 0 })} кг`;
+
+/** The weight of the cargo with its pallets, and on ✎ the weight of an empty pallet it is counted from. */
+export function PalletWeight({ shipmentId, transportId, operation, purchase, sale, boxedKg, pallets, canEdit }: {
   shipmentId: string; transportId: string; operation: CargoOperation; purchase: number | null; sale: number | null;
   boxedKg: number | null; pallets: number | null; canEdit: boolean;
 }) {
-  const [selected, setSelected] = useState(operation);
-  const [weight, setWeight] = useState(String((operation === "purchase" ? purchase : sale) ?? ""));
-  const gross = fullCargoGross(boxedKg, pallets, validPalletWeight(weight));
-  const kg = (n: number | null) => n === null ? "не рассчитано" : `${n.toLocaleString("ru-RU", { maximumFractionDigits: 3 })} кг`;
-  return <form action={updateTransportPalletWeight} className="shipment-subform transport-fields">
-    <input type="hidden" name="shipment_id" value={shipmentId}/>
-    <input type="hidden" name="transport_id" value={transportId}/>
-    <label>Операция расчёта<select name="cargo_operation" value={selected} onChange={e => {
-      const next = e.target.value as CargoOperation;
-      setSelected(next); setWeight(String((next === "purchase" ? purchase : sale) ?? ""));
-    }}>{Object.entries(operationLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    <label>Вес одной пустой паллеты, кг<input name="pallet_tare_kg" type="number" min={20} max={25} step="0.01" required value={weight} onChange={e => setWeight(e.target.value)} readOnly={!canEdit}/></label>
-    <p className="form-help">Брутто в коробах: {kg(boxedKg)}. Паллет по упаковке: {pallets ?? "не рассчитано"}. С паллетами: <strong>{kg(gross)}</strong>.</p>
-    <p className="form-help">Вес сохраняется только для выбранной операции этого автомобиля. Расчёт продажи здесь — предварительный по его грузу; фактический груз и машину отправки клиенту оформляют отдельно. Подтверждённые документы не переписываются.</p>
-    {canEdit && <PendingSubmitButton className="ghost compact" pendingText="Сохраняем…">Сохранить вес паллеты</PendingSubmitButton>}
-  </form>;
+  const saved = (item: CargoOperation) => item === "purchase" ? purchase : sale;
+  const version = `${purchase}|${sale}`;
+  const [opened, setOpened] = useState<string | null>(null), pen = useRef<HTMLButtonElement>(null);
+  const [selected, setSelected] = useState(operation), [weight, setWeight] = useState("");
+  const editing = canEdit && opened === version;
+  const choose = (item: CargoOperation) => { setSelected(item); setWeight(String(saved(item) ?? "")); };
+  const tare = validPalletWeight(saved(operation)), gross = fullCargoGross(boxedKg, pallets, tare);
+  const preview = fullCargoGross(boxedKg, pallets, validPalletWeight(weight));
+  const why = boxedKg === null ? "не у всех товаров указан вес короба" : pallets === null || !Number.isInteger(pallets) ? "нужно целое число паллет: его даёт подтверждённый лист приёмки" : "укажите вес пустой паллеты";
+  return <>
+    <div className="truck-pallets"><dl className="truck-facts"><div><dt>С паллетами</dt><dd>{gross === null ? "—" : kg(gross)}{" "}
+      <small>{gross === null ? why : `паллета ${tare!.toLocaleString("ru-RU")} кг`}</small></dd></div></dl>
+      {canEdit && <button type="button" ref={pen} className="review-pen" aria-pressed={editing} aria-label="Изменить вес пустой паллеты" title="Изменить вес пустой паллеты"
+        onClick={() => { choose(operation); setOpened(editing ? null : version); }}>✎</button>}</div>
+    {editing && <EnteredForm action={updateTransportPalletWeight} className="truck-form truck-pallet-form">
+      <input type="hidden" name="shipment_id" value={shipmentId}/><input type="hidden" name="transport_id" value={transportId}/>
+      <label>Операция расчёта<select name="cargo_operation" value={selected} onChange={event => choose(event.target.value as CargoOperation)}>
+        {Object.entries(operationLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label>Вес пустой паллеты, кг<input name="pallet_tare_kg" type="number" min={20} max={25} step="0.01" required value={weight} onChange={event => setWeight(event.target.value)}/></label>
+      <p className="form-help">{preview === null ? "От 20 до 25 кг." : <>С паллетами будет <strong>{kg(preview)}</strong>.</>} Вес сохраняется только для этого автомобиля и выбранной операции; документы не меняются.</p>
+      <div className="truck-form-buttons"><PendingSubmitButton className="primary compact" pendingText="Сохраняем…" disabled={validPalletWeight(weight) === saved(selected)}>Сохранить</PendingSubmitButton>
+        <button type="button" className="ghost compact" onClick={() => { setOpened(null); pen.current?.focus(); }}>Отмена</button></div>
+    </EnteredForm>}
+  </>;
 }

@@ -21,7 +21,8 @@ let browser, server;
 try {
   await new Promise((done, fail) => webpack({ mode: 'development', devtool: false, entry: join(root, 'tests/ui/folds.browser.tsx'), output: { path: output, filename: 'app.js' },
     plugins: [new webpack.DefinePlugin({ 'process.env': JSON.stringify({ NODE_ENV: 'development' }) }),
-      new webpack.NormalModuleReplacementPlugin(/^(@\/app\/login\/actions|@\/lib\/auth\/access|\.\/notifications-badge)$/, join(root, 'tests/ui/sidebar-dependencies.tsx'))],
+      new webpack.NormalModuleReplacementPlugin(/^(@\/app\/login\/actions|@\/lib\/auth\/access|\.\/notifications-badge)$/, join(root, 'tests/ui/sidebar-dependencies.tsx')),
+      new webpack.NormalModuleReplacementPlugin(/^@\/app\/shipments\/actions$/, join(root, 'tests/ui/shipment-actions.mock.ts'))],
     resolve: { extensions: ['.tsx', '.ts', '.js'], alias: { '@': join(root, 'src'), 'next/link$': join(root, 'tests/ui/next-link.mock.tsx') } },
     module: { rules: [{ test: /\.tsx?$/, exclude: /node_modules/, use: join(root, 'scripts/test-tsx-loader.mjs') }] },
   }, (error, stats) => error || stats.hasErrors() ? fail(error || Error(stats.toString({ all: false, errors: true }))) : done()));
@@ -276,7 +277,115 @@ try {
     if (shots) await page.screenshot({ path: join(shots, 'folds-positions-390.png'), fullPage: true });
     await context.close();
   }
-  console.log('PASS folds UI: defaults, warnings visible while folded, remembered per device, all at once, keyboard, sticky key figures, phone; dashboard arranged per device; positions under trucks and orders');
+  // The trucks of a shipment on the tab «Доставка» (owner 01.01.2027): the bar folds the truck, ✎ and «⋯» stand over it.
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: Number(process.env.NEXUS_SCREENSHOT_SCALE ?? 1) });
+    const page = await context.newPage();
+    const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
+    await page.goto(`${url}/?view=trucks`); await page.locator('h1').waitFor();
+    const id = number => `shipment.delivery.truck-${number}`;
+    const card = number => page.locator('.truck-card').filter({ has: page.locator(`details[data-fold="${id(number)}"]`) });
+    const words = async locator => (await locator.innerText()).replace(/\s+/g, ' ').trim();
+    const sent = () => page.evaluate(() => window.submitted.map(entries => Object.fromEntries(entries)));
+    assert.deepEqual([await open(page, id(1)), await open(page, id(2)), await open(page, id(3)), await open(page, id(4))], [true, true, true, false], 'trucks open, a cancelled one folded');
+    assert.equal(await words(card(1).locator('.truck-head')), 'Автомобиль №1 TEST 001 Разгружен · принят');
+    const first = await words(card(1).locator('.truck-body'));
+    for (const text of ['Водитель Проверкин-Тестовый Проверяй Тестович Телефон +7 700 000 00 01 Документ паспорт 000000001', 'Тягач TEST 001 · МАРКА-1', 'Товар 2 поз. · 120 500 шт',
+      'Места 5 500 кор. · 43 паллеты паллеты по листу приёмки', 'Брутто 12 001 кг', 'С паллетами 13 076 кг паллета 25 кг', 'Погрузка 03.11.2026 Прибытие 14.11.2026 Приёмка 15.11.2026'])
+      assert.ok(first.includes(text), `truck 1 says «${text}»: ${first}`);
+    const second = await words(card(2).locator('.truck-body'));
+    for (const text of ['Водитель —', 'Температура +15…+20 °C Примечание Проверочное примечание', '≈ 20,5 паллеты паллеты по упаковке', 'С паллетами — нужно целое число паллет', 'Прибытие 25.11.2026 план Приёмка —'])
+      assert.ok(second.includes(text), `truck 2 says «${text}»: ${second}`);
+    assert.match(await words(card(3).locator('.truck-body')), /Груз не закреплён: распределите его на вкладке «Товары»/);
+    assert.equal(await page.locator('.truck-card input:visible').count(), 0, 'no open fields before ✎');
+    assert.equal(await card(1).locator('.truck-next').count(), 0, 'a received truck has nothing left to do');
+    assert.ok(await card(2).getByRole('link', { name: 'Принять товар' }).isVisible() && await card(3).getByRole('link', { name: 'Принять товар' }).count() === 0);
+    if (shots) await page.screenshot({ path: join(shots, 'folds-trucks-1440.png'), fullPage: true });
+
+    // The bar folds the truck and then says what is inside; the choice is remembered by the number of the truck.
+    await card(1).locator('.truck-head').click({ position: { x: 20, y: 20 } }); await settle(page);
+    assert.deepEqual([await open(page, id(1)), await open(page, id(2))], [false, true]);
+    assert.equal(await words(card(1).locator('.truck-head')), 'Автомобиль №1 TEST 001 Разгружен · принят ТОО «Проверочный перевозчик» · 2 поз. · 43 паллеты');
+    assert.equal(await remembered(context), `${id(1)}:0`);
+
+    // ✎ of a folded truck opens it with the form in place of the values; «⋯» folds nothing.
+    await card(1).getByRole('button', { name: 'Изменить: автомобиль №1' }).click(); await settle(page);
+    assert.equal(await open(page, id(1)), true);
+    await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'carrier_name'); // the first field is ready to type in
+    assert.equal(await card(1).locator('.truck-groups').count(), 0, 'the form stands in place of the values');
+    if (shots) await page.screenshot({ path: join(shots, 'folds-trucks-edit-1440.png'), fullPage: true });
+    await card(1).getByLabel('Водитель', { exact: true }).fill('Новый Водитель');
+    await page.evaluate(() => { window.refuse = 'Отказ базы'; });
+    await card(1).getByRole('button', { name: 'Сохранить' }).click();
+    await page.locator('#transports .login-error', { hasText: 'Отказ базы' }).waitFor();
+    assert.equal(await card(1).getByLabel('Водитель', { exact: true }).inputValue(), 'Новый Водитель', 'after a refusal the form stays as it was filled in');
+    await card(1).getByRole('button', { name: 'Сохранить' }).click();
+    await card(1).locator('.truck-groups').waitFor();
+    assert.match(await words(card(1).locator('.truck-body')), /Водитель Новый Водитель/, 'saved: the values are back');
+    const update = (await sent()).at(-1);
+    assert.deepEqual([update.action, update.transport_id, update.driver_phone, update.planned_loading_date], ['update', 't1', '+7 700 000 00 01', '2026-11-02'], 'the whole form is sent');
+    await card(1).getByRole('button', { name: 'Изменить: автомобиль №1' }).click();
+    await card(1).getByRole('button', { name: 'Отмена' }).click();
+    assert.equal(await card(1).locator('.truck-groups').count(), 1);
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Изменить: автомобиль №1'); // the keyboard is back at ✎
+
+    // The weight of an empty pallet by its own ✎: the total is counted while typing.
+    await card(1).getByRole('button', { name: 'Изменить вес пустой паллеты' }).click();
+    assert.equal(await card(1).getByLabel('Вес пустой паллеты, кг').inputValue(), '25');
+    assert.ok(await card(1).getByRole('button', { name: 'Сохранить' }).isDisabled(), 'nothing changed, nothing to save');
+    await card(1).getByLabel('Вес пустой паллеты, кг').fill('22');
+    assert.match(await words(card(1).locator('.truck-pallet-form')), /С паллетами будет 12 947 кг/);
+    await card(1).getByRole('button', { name: 'Сохранить' }).click();
+    await card(1).locator('.truck-pallet-form').waitFor({ state: 'detached' });
+    assert.match(await words(card(1).locator('.truck-pallets')), /С паллетами 12 947 кг паллета 22 кг/);
+
+    // «⋯»: a received truck cannot be deleted; another one is deleted from there.
+    await card(1).getByRole('button', { name: 'Другие действия: автомобиль №1' }).click(); await settle(page);
+    assert.match(await words(card(1).locator('.todo-pop')), /Автомобиль принят на склад, удалить его нельзя/);
+    assert.equal(await open(page, id(1)), true, 'the menu folds nothing');
+    await page.keyboard.press('Escape');
+    await card(3).getByRole('button', { name: 'Другие действия: автомобиль №3' }).click();
+    await card(3).getByRole('button', { name: 'Удалить автомобиль №3' }).click();
+    await page.waitForFunction(() => window.submitted.at(-1)[0][1] === 'remove');
+    assert.equal((await sent()).at(-1).transport_id, 't3');
+    await page.keyboard.press('Escape');
+    await card(3).getByLabel('Статус: автомобиль №3').selectOption('loading');
+    await card(3).locator('.truck-next').getByRole('button', { name: 'Сохранить' }).click();
+    await card(3).locator('.truck-head .status', { hasText: 'На загрузке' }).waitFor();
+    assert.equal(await card(4).getByRole('button', { name: /Изменить/ }).count(), 0, 'a cancelled truck is not edited');
+    await page.getByRole('button', { name: 'Свернуть всё' }).click(); await settle(page);
+    assert.equal(await page.locator('#transports details[data-fold][open]').count(), 0);
+    await card(2).locator('.truck-head').focus(); await page.keyboard.press('Enter'); await settle(page);
+    assert.equal(await open(page, id(2)), true, 'a truck opens from the keyboard');
+    assert.deepEqual(errors, []);
+
+    await page.goto(`${url}/?view=trucks&edit=no&open=all`); await page.locator('h1').waitFor();
+    assert.equal(await page.locator('.truck-tools button, .truck-card select, .transport-add, .truck-pallets button').count(), 0, 'without the right to change there is nothing to press');
+    await context.close();
+  }
+  {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(process.env.NEXUS_SCREENSHOT_SCALE ?? 1) });
+    const page = await context.newPage();
+    await page.route('**/*', r => r.request().url().startsWith(url) ? r.continue() : r.abort());
+    await page.goto(`${url}/?view=trucks`); await page.locator('h1').waitFor();
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    assert.ok(await fits(), 'the trucks fit a phone');
+    if (shots) await page.screenshot({ path: join(shots, 'folds-trucks-390.png'), fullPage: true });
+    const first = page.locator('.truck-card').first();
+    for (const name of ['Изменить: автомобиль №1', 'Другие действия: автомобиль №1']) {
+      const box = await first.getByRole('button', { name }).boundingBox();
+      assert.ok(box && box.width >= 44 && box.height >= 44, `${name} is easy to press`);
+    }
+    await first.getByRole('button', { name: 'Другие действия: автомобиль №1' }).click();
+    const menu = await first.locator('.todo-pop').boundingBox();
+    assert.ok(menu.x >= 0 && menu.x + menu.width <= 390 && menu.width > 200, 'the menu is on the screen');
+    await page.keyboard.press('Escape');
+    await first.getByRole('button', { name: 'Изменить: автомобиль №1' }).click();
+    assert.ok(await first.getByRole('button', { name: 'Отмена' }).isVisible() && await fits(), 'the form fits a phone with both buttons');
+    await context.close();
+  }
+  console.log('PASS folds UI: defaults, warnings visible while folded, remembered per device, all at once, keyboard, sticky key figures, phone; dashboard arranged per device; positions under trucks and orders; trucks of the delivery tab');
 } finally {
   await browser?.close();
   server?.close();
