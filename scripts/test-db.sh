@@ -415,6 +415,8 @@ echo "re-applying document migrations (idempotency check)"
 # The rate by a loaded declaration (202701010300) replaces shipment_item_rate_date of 202609279100 and approve_shipment_cost
 # of 202611160100 re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202701010300_rate_by_loaded_declaration.sql" >/dev/null
+# Shelf life by the product card (202701010400) replaces the stock view of 202609278300 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202701010400_stock_shelf_life_from_product.sql" >/dev/null
 
 # The requests of the application against this schema (docs/regression-guards.md). Needs the packages of the project:
 # without them, as in the Docker runner, the check is left out; CI must run it.

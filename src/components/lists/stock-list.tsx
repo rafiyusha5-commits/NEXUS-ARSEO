@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { ListSearch, type ListRow } from "@/components/lists/list-search";
 import { BUSINESS_TIME_ZONE } from "@/lib/dates/business-day";
+import { BY_PRODUCT_CARD, byProductCard, shelfLifeText } from "@/lib/shelf-life/percent";
 import { dayText } from "@/lib/ui/format";
 import { searchText, type ListFilter } from "@/lib/ui/list-search";
 
@@ -12,7 +13,7 @@ const STATES: Record<string, string> = { normal: "Норма", warning: "Мен�
 const FILTERS: readonly ListFilter[] = ["expired", "critical", "warning", "quarantine", "blocked"].map(code => ({ code, label: STATES[code] }));
 
 /** A row of the view inventory_fifo_status: the balance of a batch in a place. */
-export type StockBalance = { balance_id: string; batch_id: string; batch_number: string; received_at: string | null; expiry_date: string | null; status_reason: string | null; internal_sku: string; product_name: unknown; brand: string | null;
+export type StockBalance = { balance_id: string; batch_id: string; batch_number: string; received_at: string | null; manufacture_date: string | null; expiry_date: string | null; status_reason: string | null; internal_sku: string; product_name: unknown; brand: string | null;
   warehouse_id: string; warehouse_code: string; warehouse_name: unknown; location_code: string | null; uom: string; quantity_on_hand: number | string; quantity_available: number | string; days_remaining: number | null;
   shelf_life_percent: number | string | null; shelf_life_state: string; fifo_rank: number | null };
 
@@ -33,7 +34,7 @@ export function StockList({ balances }: { balances: readonly StockBalance[] }) {
       <td><Link className="inventory-batch-link" href={`/warehouses/${row.warehouse_id}`} prefetch={false}><strong>{row.warehouse_code}</strong><small>{row.location_code || "Без зоны"}</small></Link></td>
       <td><strong>{quantity(row.quantity_available)} {UNITS[row.uom] ?? row.uom}</strong><small>Всего: {quantity(row.quantity_on_hand)}</small></td>
       <td><strong>{day(row.expiry_date)}</strong><small>{row.days_remaining} дней</small></td>
-      <td><strong>{row.shelf_life_percent === null ? "—" : `${row.shelf_life_percent}%`}</strong></td>
+      <td><strong>{shelfLifeText(row)}</strong>{byProductCard(row) && <small>{BY_PRODUCT_CARD}</small>}</td>
       <td><span className="status">{STATES[row.shelf_life_state] ?? row.shelf_life_state}</span>{row.status_reason && <small>{row.status_reason}</small>}</td></tr>,
   })), [balances]);
   return <ListSearch label="Найти остаток" placeholder="Артикул, товар, партия или склад" nouns={["строка", "строки", "строк"]} all="Показать все остатки" filters={FILTERS} rows={rows}

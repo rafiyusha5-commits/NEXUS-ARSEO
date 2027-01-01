@@ -23,7 +23,7 @@ const ORDERS = 1205;
 const sales = Array.from({ length: ORDERS }, (_, i) => ORDERS - i).map(n => ({ id: uuid("d1", n), sale_number: `SO-2026-${String(n).padStart(4, "0")}`, planned_shipment_date: `2026-${n % 2 ? "12" : "11"}-${String(n % 28 + 1).padStart(2, "0")}`,
   status: n > 1200 ? "draft" : n > 1190 ? "confirmed" : "shipped", customer: customers[n % 3], warehouse: warehouses[n % 2], remainder_of_sale_id: n === 1204 ? uuid("d1", 1195) : null }));
 const states = ["normal", "normal", "warning", "critical", "expired", "blocked"];
-const balances = Array.from({ length: 240 }, (_, i) => { const state = states[i % 6]; return { balance_id: uuid("b1", i), batch_id: uuid("b2", i), batch_number: `LOT-${1000 + i}`, received_at: "2026-12-01T20:30:00+00:00",
+const balances = Array.from({ length: 240 }, (_, i) => { const state = states[i % 6]; return { balance_id: uuid("b1", i), batch_id: uuid("b2", i), batch_number: `LOT-${1000 + i}`, received_at: "2026-12-01T20:30:00+00:00", manufacture_date: i % 2 ? "2026-10-15" : null,
   expiry_date: "2027-05-31", status_reason: state === "blocked" ? "Повреждена упаковка" : null, internal_sku: `EX-${100 + i % 40}`, product_name: { ru: `Печенье образец ${i % 40}`, en: `Sample biscuit ${i % 40}` }, brand: i % 2 ? "Пример" : "Образец",
   warehouse_id: warehouses[i % 2].id, warehouse_code: warehouses[i % 2].code, warehouse_name: warehouses[i % 2].name, location_code: i % 3 ? `A-${i % 9}` : null, uom: "piece", quantity_on_hand: 1200 + i, quantity_available: 1000 + i,
   days_remaining: 160, shelf_life_percent: 71.5, shelf_life_state: state, fifo_rank: state === "blocked" ? null : 1 }; });
