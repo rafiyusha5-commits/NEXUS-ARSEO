@@ -62,6 +62,19 @@ try {
     assert.ok(box.x + box.width <= width - 15 && box.y + box.height <= height - 15 && box.height >= 44, `${width}px: the button sits at the bottom right, large enough`);
     assert.equal(await page.locator('#assistant-dock').isVisible(), false, 'closed until asked');
 
+    // At the end of a page the button does not lie on the last button of a form, reached by scrolling or by the keyboard.
+    const last = page.getByRole('button', { name: 'Последняя кнопка' });
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // the page moves at once, not smoothly
+    for (const reach of ['scroll', 'focus']) {
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+      if (reach === 'scroll') await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+      else await last.focus();
+      const under = await last.boundingBox(), over = await launcher.boundingBox();
+      assert.ok(under.y >= 0 && under.y + under.height <= over.y, `${width}px, ${reach}: the last button of the page is above the assistant button`);
+    }
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await page.emulateMedia({ reducedMotion: null });
+
     // Ctrl + / opens the panel with the question field ready; the panel says which page it knows.
     await page.keyboard.press('Control+Slash');
     const dock = page.getByRole('complementary', { name: 'Ассистент' });
