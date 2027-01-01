@@ -409,6 +409,9 @@ echo "re-applying document migrations (idempotency check)"
 # «Кому платим» of a truck (202701010100) replaces update_shipment_transport of 202610280100, the confirmation of a reading of
 # 202609279200 and the reconciliation RPC of 202612040600 re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202701010100_truck_freight_payee.sql" >/dev/null
+# Spreading an expense paid in advance (202701010200) replaces save_exact_expense_allocation of 202611050100 and the allocation
+# check of the assistant of 202610240700 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202701010200_allocation_of_prepaid_expense.sql" >/dev/null
 
 # The requests of the application against this schema (docs/regression-guards.md). Needs the packages of the project:
 # without them, as in the Docker runner, the check is left out; CI must run it.

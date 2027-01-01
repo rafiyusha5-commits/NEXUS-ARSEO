@@ -149,6 +149,22 @@ do $$declare c eal;rid uuid:=gen_random_uuid();v jsonb;begin
  perform public.add_exchange_rate((select id from public.currencies where code='EUR'),(select id from public.currencies where code='KZT'),2,'bank','New rate','2026-10-23');
  perform pg_temp.fails(format('select public.confirm_assistant_operation(%L,%L)',rid,v->>'review_token'),'ASSISTANT_OPERATION_STALE');
 end $$;
+-- Paid before it is spread (202701010200): in full — confirmed, and the expense becomes paid; in part — only allocated.
+do $$declare eid uuid;part numeric;rid uuid;v jsonb;eur uuid:=(select id from public.currencies where code='EUR');begin
+ foreach part in array array[123.45,100.00] loop
+  eid:=public.create_expense('b6430000-0000-4000-8000-000000000001','transport',null,123.45,eur,'2026-10-24',false,null,'Prepaid transport');
+  perform public.confirm_expense(eid);
+  perform public.record_expense_payment(gen_random_uuid(),eid,part,'2026-10-20',null,'Paid in advance');
+  rid:=gen_random_uuid();
+  perform public.prepare_assistant_operation(rid,'expense_allocate',jsonb_build_object('expense_id',eid,'method','by_quantity','target_currency_id',eur));
+  v:=public.review_assistant_operation(rid);
+  v:=public.confirm_assistant_operation(rid,(v->>'review_token')::uuid);
+  assert v->>'status'='completed';
+  assert (select sum(allocated_amount)=123.45 from public.expense_allocations where expense_id=eid);
+  assert (select case when part=123.45 then status='paid' and paid_at is not null and paid_by=auth.uid() else status='allocated' and paid_at is null end from public.expenses where id=eid),
+   format('%s of 123.45 paid',part);
+ end loop;
+end $$;
 insert into public.user_permission_overrides(user_id,permission_id,effect,reason,granted_by)
 select auth.uid(),id,'deny','Receipt access revoked',auth.uid() from public.permissions where code='costing.calculate';
 select pg_temp.fails(format('select public.review_assistant_operation(%L)',id),'ASSISTANT_OPERATION_DENIED') from eal where n=1;
