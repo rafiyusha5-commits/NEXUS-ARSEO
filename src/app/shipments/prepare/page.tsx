@@ -11,6 +11,7 @@ import { shipmentDriveGateway } from "@/lib/google/shipment-gateway";
 import { shipmentDrive } from "@/lib/google/drive-server";
 import { isUuid } from "@/lib/documents/rules";
 import { usableSourceContext } from "@/lib/document-extraction/source-context";
+import { withFiledKind } from "@/lib/document-extraction/filed-kind";
 import { preparationSourceValues, type PreparationChoice, type PreparationInput, type PreparationSource } from "@/lib/shipments/historical-preparation";
 import { saveHistoricalPreparation } from "./actions";
 
@@ -49,13 +50,13 @@ export default async function HistoricalPreparationPage({ searchParams }: { sear
         choices = draft.data.choices; revision = draft.data.revision; prepareNew = draft.data.prepare_new;
       }
       const [sources, transports, items] = await Promise.all([
-        selectAll((from, to) => supabase.from("shipment_source_extractions").select("id,document_id,document_version_id,shipment_transport_id,status,updated_at,reviewed_at,source_kind,extracted_data,confirmed_data,document:documents(title,archived_at,status,current_version,versions:document_versions!document_versions_document_id_fkey(id,is_current,version_number),links:document_links(entity_type,entity_id,removed_at))").eq("shipment_id", shipmentId).order("id").range(from, to)),
+        selectAll((from, to) => supabase.from("shipment_source_extractions").select("id,document_id,document_version_id,shipment_transport_id,status,updated_at,reviewed_at,source_kind,extracted_data,confirmed_data,document:documents(title,archived_at,status,current_version,type:document_types(code),versions:document_versions!document_versions_document_id_fkey(id,is_current,version_number),links:document_links(entity_type,entity_id,removed_at))").eq("shipment_id", shipmentId).order("id").range(from, to)),
         selectAll((from, to) => supabase.from("shipment_transports").select("id").eq("shipment_id", shipmentId).neq("status", "cancelled").order("sequence_no").order("id").range(from, to)),
         selectAll((from, to) => supabase.from("shipment_items").select("id,uom,shipment_transport_id,product:products(internal_sku,name,hs_code)").eq("shipment_id", shipmentId).order("id").range(from, to)),
       ]);
       if (sources.error || transports.error || items.error) throw new Error("unavailable");
       const transportIds = (transports.data ?? []).map(t => t.id);
-      const currentSources = (sources.data as unknown as PreparationSource[] ?? []).filter(s => usableSourceContext(s, shipmentId, transportIds)).map(preparationSourceValues);
+      const currentSources = (sources.data as unknown as PreparationSource[] ?? []).filter(s => usableSourceContext(s, shipmentId, transportIds)).map(source => preparationSourceValues(withFiledKind(source)));
       // Do not serialize archived, stale, detached or RLS-hidden source records/IDs.
       changed = choices.some(c => !currentSources.some(s => s.id === c.id));
       choices = choices.filter(c => currentSources.some(s => s.id === c.id));

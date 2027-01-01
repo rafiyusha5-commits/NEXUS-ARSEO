@@ -24,6 +24,7 @@ import { describeOcrConfig, loadDocumentReaderConfig, loadOcrConfig } from "@/li
 import { LOW_CONFIDENCE } from "@/lib/ocr/recognize";
 import { BulkDocumentUpload } from "./bulk-document-upload";
 import { hasReviewTables, reviewDefinitions } from "@/lib/document-extraction/review-definitions";
+import { withFiledKind } from "@/lib/document-extraction/filed-kind";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { DocumentQuantitiesForm, type QuantityFormItem, type QuantityHistoryRow } from "./document-quantities-form";
 import { QUANTITY_SOURCE_KINDS, type DocumentLine } from "@/lib/shipments/document-quantities";
@@ -63,7 +64,7 @@ export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readine
   const matchesRequest=permissions["products.view"] ? Promise.resolve(supabase.from("shipment_customs_matches").select("*,source:shipment_source_extractions!shipment_customs_matches_extraction_id_fkey!inner(shipment_id)",{count:"exact"}).eq("source.shipment_id",shipmentId).order("created_at",{ascending:false}).order("id",{ascending:false})) : Promise.resolve({data:[],error:null,count:0});
   const [{ data, error, count: sourceCount }, { data: types }, { data: transportRows, error: transportsError, count: transportCount }, { data: itemRows, error: itemsError, count: itemCount }, { data: quantityHistory, error: historyError, count: historyCount }, { data: shipmentContext }, { data: contextHistory, error: contextError, count: contextCount }] = await Promise.all([
     supabase.from("shipment_source_extractions")
-      .select("id,document_id,document_version_id,shipment_transport_id,source_kind,status,extracted_data,field_evidence,confirmed_data,conflicts,error_message,updated_at,reviewed_at,extraction_method,extractor_version,ocr_provider,ocr_provider_version,ocr_confidence,ocr_page_count,processing_ms,processing_started_at,ocr_lease_until,attempt_count,document:documents(title,original_filename,archived_at,status,current_version,versions:document_versions!document_versions_document_id_fkey(id,is_current,version_number),links:document_links(entity_type,entity_id,removed_at))", { count: "exact" })
+      .select("id,document_id,document_version_id,shipment_transport_id,source_kind,status,extracted_data,field_evidence,confirmed_data,conflicts,error_message,updated_at,reviewed_at,extraction_method,extractor_version,ocr_provider,ocr_provider_version,ocr_confidence,ocr_page_count,processing_ms,processing_started_at,ocr_lease_until,attempt_count,document:documents(title,original_filename,archived_at,status,current_version,type:document_types(code),versions:document_versions!document_versions_document_id_fkey(id,is_current,version_number),links:document_links(entity_type,entity_id,removed_at))", { count: "exact" })
       .eq("shipment_id", shipmentId).neq("status", "superseded").order("updated_at", { ascending: false }),
     permissions["documents.create"]
       ? supabase.from("document_types").select("id,code,name_ru,category").eq("is_active", true).order("sort_order")
@@ -83,11 +84,11 @@ export async function ShipmentSourceDocumentsPanel({ shipmentId, notice, readine
   const canApplyQuantities = Boolean(permissions["source_documents.review"] && permissions["shipments.update"]);
   const vehicles = (transportRows ?? []) as Array<{ id: string; sequence_no: number; status: string; vehicle_plate: string | null; driver_name: string | null }>;
   const vehicleById = new Map(vehicles.map(vehicle => [vehicle.id, vehicle]));
-  const rows = (data ?? []) as Array<{
+  const rows = ((data ?? []) as Array<{
     id: string; document_id: string; document_version_id: string; shipment_transport_id: string | null; source_kind: string; status: string; extracted_data: Record<string, unknown>;field_evidence:Record<string,{confidence?:number}>;confirmed_data:Record<string,unknown>;
     extraction_method: string; extractor_version: string | null; ocr_provider: string | null; ocr_provider_version: string | null; ocr_confidence: number | null; ocr_page_count: number | null; processing_ms: number | null; attempt_count: number;
     updated_at: string; reviewed_at: string | null; processing_started_at: string | null; ocr_lease_until: string | null; conflicts: unknown[]; error_message: string | null; document: CommodityDocument | CommodityDocument[] | null;
-  }>;
+  }>).map(withFiledKind);
   type CommodityDocument = { title: string; original_filename: string | null; archived_at: string | null; status: string; current_version: number; versions: Array<{ id: string; is_current: boolean; version_number: number }>; links: Array<{ entity_type: string; entity_id: string; removed_at: string | null }> };
   const completeComparison = !itemsError && !error && !transportsError && transportCount === vehicles.length && !historyError && historyCount === (quantityHistory ?? []).length && itemCount === quantityItems.length && sourceCount === rows.length;
   const current = (row: typeof rows[number]) => completeComparison && currentCommoditySource(row, one(row.document), shipmentId, vehicles.map(vehicle => vehicle.id));

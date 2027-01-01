@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { currentCommoditySource } from "@/lib/document-extraction/commodity-evidence";
+import { filedKind } from "@/lib/document-extraction/filed-kind";
 import { PublicError, ruleViolationMessage } from "@/lib/errors/public-message";
 import { selectAll } from "@/lib/supabase/select-all";
 import { agreedDecisions, confirmationPlan, isInternalTable, isOutsideReconciliation, ownDecisions, reconcileRows, type ReconcileDecision, type ReconcileRow, type ReconcileSource } from "./reconcile";
@@ -46,11 +47,12 @@ export async function loadReconciliation(supabase: SupabaseClient, shipmentId: s
     const version = document?.versions?.find(item => item.id === row.document_version_id);
     const current = currentCommoditySource(row, document, shipmentId, transportIds);
     const title = type?.name_ru ?? document?.title ?? "Документ";
+    const kind = filedKind(row.source_kind, type?.code);
     const sticker = isOutsideReconciliation(type?.code);
     documents.push({ id: row.id, documentId: row.document_id, title: document?.title ?? title, typeName: title, status: row.status, current, sticker,
-      internal: !sticker && isInternalTable({ status: row.status, kind: row.source_kind, mimeType: version?.mime_type }) });
+      internal: !sticker && isInternalTable({ status: row.status, kind, mimeType: version?.mime_type }) });
     // Stickers read before 16.12.2026 keep their rows; they are listed, never compared or confirmed by the reconciliation.
-    if (current && !sticker) sources.push({ id: row.id, title, kind: row.source_kind, transportId: row.shipment_transport_id, status: row.status,
+    if (current && !sticker) sources.push({ id: row.id, title, kind, transportId: row.shipment_transport_id, status: row.status,
       extracted: row.extracted_data ?? {}, confirmed: row.confirmed_data ?? {}, fileTitle: document?.title ?? document?.original_filename ?? "" });
   }
   // Two documents of one type («Инвойс», «Инвойс») are told apart by their file title.
