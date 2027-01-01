@@ -263,6 +263,27 @@ describe("assistant run", () => {
     assert.deepEqual(d.ledger.finished[0].tools[1].params, {});
   });
 
+  it("finds an order by its full number: the number reaches the search and the answer, the driver's numbers do not", async () => {
+    const number = "SO-2026-900123", asked: unknown[] = [];
+    const provider = new ScriptedProvider([
+      toolCall("c1", "search_system", { section: "sales", query: number }),
+      finalAnswer(FACT("c1", 0, ["record_details"])),
+    ]);
+    const data = fakeData({
+      async readSystem(request) { asked.push(request.query); return { rows: [{ id: SHIPMENT_ID, sale_number: number, status: "confirmed", notes: `Водитель ${SECRET_VALUES.driverDocument}, ${number}` }], total: 1 }; },
+    });
+    const d = deps(provider, { data, permissions: permissionsOf([...ALL_PERMISSIONS, "sales.view"]) });
+    const outcome = await runAgent(`Что с заказом ${number}? Водитель с удостоверением ${SECRET_VALUES.driverDocument}`, d);
+    assert.ok(outcome.ok, JSON.stringify(outcome));
+    assert.deepEqual(asked, [number]);
+    assert.match(outcome.answer.facts[0].subject, /SO-2026-900123/);
+    assert.match(String(outcome.answer.facts[0].values[0].value), /SO-2026-900123/);
+    const seen = provider.seen(), everything = seen + JSON.stringify(outcome.answer) + JSON.stringify(d.ledger);
+    assert.ok(seen.includes(`query\\":\\"${number}`), "the model sees its own search unchanged on the next step");
+    assert.ok(!everything.includes(SECRET_VALUES.driverDocument), "the ID card number stays hidden");
+    assert.ok(!JSON.stringify([d.ledger.reservations, d.ledger.finished]).includes(number), "the trace keeps no number");
+  });
+
   it("refuses a question whose number cannot be cleaned, before reserving or calling the model", async () => {
     const provider = new ScriptedProvider([]);
     const d = deps(provider);
