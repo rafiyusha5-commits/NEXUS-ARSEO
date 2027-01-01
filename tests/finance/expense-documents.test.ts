@@ -24,6 +24,13 @@ describe("expenses proposed from the documents of a shipment", () => {
     assert.deepEqual(proposals.map(p => p.key), ["d|tax"]);
   });
 
+  it("does not propose a bill again once its expense is made with another type", () => {
+    const docs = [doc("b", "payment_invoice"), doc("c", "payment_invoice"), doc("d", "customs_declaration")];
+    const made = (status: string) => expenseProposals(docs, [{ documentId: "b", expenseType: "transport", status }, { documentId: "d", expenseType: "customs_duty", status }], []).map(p => p.key);
+    assert.deepEqual(made("confirmed"), ["c|other", "d|tax"]);
+    assert.deepEqual(made("cancelled"), ["b|other", "c|other", "d|customs_duty", "d|tax"]);
+  });
+
   it("names a document by type, number and date", () => {
     assert.equal(expenseDocumentLabel({ typeName: "Договор-заявка", number: "140", title: "x", date: "2026-12-05" }), "Договор-заявка № 140 от 05.12.2026");
     assert.equal(expenseDocumentLabel({ typeName: "Акт", number: null, title: "Акт услуг", date: null }), "Акт · Акт услуг");

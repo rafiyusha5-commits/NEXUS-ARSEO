@@ -148,4 +148,24 @@ do $$begin
  assert (select status='draft' and approved_at is null and expenses_total=370.35 from public.cost_calculations where shipment_id='ef530000-0000-4000-8000-000000000001');
  assert not exists(select 1 from public.inventory_batches where id='ef550000-0000-4000-8000-000000000001' and unit_landed_cost is not null);
 end $$;
+-- Paid before it is spread (202701010200): in full — saved, and the expense becomes paid with the author and the time of
+-- the payment; in part — only allocated. Spread again, the payment stays as it was.
+do $$declare eid uuid;part numeric;c jsonb;lines jsonb:='[{"item_id":"ef540000-0000-4000-8000-000000000001","amount":"0"},{"item_id":"ef540000-0000-4000-8000-000000000002","amount":"123.45"}]';
+ eur uuid:=(select id from public.currencies where code='EUR');paid timestamptz;round integer;begin
+ foreach part in array array[123.45,100.00] loop
+  eid:=public.create_expense('ef530000-0000-4000-8000-000000000001','transport','ef510000-0000-4000-8000-000000000002',123.45,eur,'2026-10-24',false,null,'Prepaid transport');
+  perform public.confirm_expense(eid);
+  perform public.record_expense_payment(gen_random_uuid(),eid,part,'2026-10-20',null,'Paid in advance');
+  assert (select status='confirmed' and paid_at is null from public.expenses where id=eid),'a payment alone does not close an expense that is not spread';
+  select p.created_at into paid from public.payments p join public.payment_applications a on a.payment_id=p.id where a.expense_id=eid;
+  for round in 1..2 loop
+   c:=public.exact_expense_allocation_context(eid,eur,null);
+   perform public.save_exact_expense_allocation(gen_random_uuid(),eid,eur,null,c->>'stamp',lines,'Synthetic prepaid transport by gross weight');
+   assert (select sum(allocated_amount)=123.45 from public.expense_allocations where expense_id=eid);
+   assert (select case when part=123.45 then status='paid' and paid_at=paid and paid_by=auth.uid() else status='allocated' and paid_at is null and paid_by is null end from public.expenses where id=eid),
+    format('round %s, %s of 123.45 paid',round,part);
+  end loop;
+  assert (select count(*)=2 from private.expense_allocation_revisions where expense_id=eid);
+ end loop;
+end $$;
 rollback;

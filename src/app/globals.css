@@ -880,6 +880,10 @@ input:is([type="date"],[type="datetime-local"],[type="month"],[type="time"])::-w
 .assistant-read-row .form-help{margin:0}
 .assistant-read-button{justify-self:start;align-self:start;width:auto}
 @media (max-width:600px){.assistant-launcher{right:16px;bottom:16px;padding:0 16px}.assistant-launcher kbd{display:none}}
+/* Room for that button under the end of a page, as in .doc-drawer: it must not lie on the last button of a form. A field or
+   a button reached with the keyboard stops above it too. */
+html{scroll-padding-bottom:88px}
+.workspace{padding-bottom:88px}
 @media print{.assistant-launcher,.assistant-dock{display:none}}
 /* Торговые затраты (/trade-spend): действия строки — утвердить, закрыть датой, отменить — столбиком. */
 .trade-actions{display:grid;gap:8px;min-width:240px}
