@@ -98,6 +98,10 @@ try {
     await says('Найдено: 6 из 240'); assert.equal(address(), '/inventory?q=печенье+актобе+ex-103');
     await field('Найти остаток').fill('lot-1007'); await says('Найдено: 1 из 240');
     assert.match((await lines.first().innerText()).replace(/\s+/g, ' '), /EX-107 .*LOT-1007 Получено 02\.12\.2026/);
+    // Without a production date the percent says that it rests on the product card.
+    assert.match((await lines.first().innerText()).replace(/\s+/g, ' '), /71\.5% (?!по сроку)/);
+    await field('Найти остаток').fill('lot-1008'); await says('Найдено: 1 из 240');
+    assert.match((await lines.first().innerText()).replace(/\s+/g, ' '), /71\.5% по сроку из карточки товара/);
     await field('Найти остаток').fill('');
     await chip('Просрочено').click(); await says('Найдено: 40 из 240');
     await page.locator('.list-search').scrollIntoViewIfNeeded(); await shot('stock-expired');
