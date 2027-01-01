@@ -6,6 +6,7 @@ import { SYSTEM_BY_KEY, sectionAllowed } from "../system-registry.ts";
 import { REPORT_RPCS } from "../report-tools.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AgentDataSource, ShipmentRow } from "../types.ts";
+import { withFiledKind } from "../../document-extraction/filed-kind.ts";
 
 // Reads with the employee's own session client: RLS and column grants apply to every query.
 // Each query names its columns; price columns, driver data and file contents are never selected.
@@ -287,11 +288,11 @@ export function createSupabaseAgentData(supabase: SupabaseClient): AgentDataSour
 
     async getExtractions({ shipmentId, documentId, limit }, signal) {
       let request = supabase.from("shipment_source_extractions")
-        .select("id,document_id,source_kind,status,extraction_method,extracted_data,confirmed_data,conflicts,document:documents(title)", { count: "exact" })
+        .select("id,document_id,source_kind,status,extraction_method,extracted_data,confirmed_data,conflicts,document:documents(title,type:document_types(code))", { count: "exact" })
         .eq("shipment_id", shipmentId).neq("status", "superseded").order("updated_at", { ascending: false }).limit(limit).abortSignal(signal);
       if (documentId) request = request.eq("document_id", documentId);
       const { data, count } = ensure(await request);
-      return { rows: (data as ShipmentRow[]).map((row) => ({ ...row, document_title: one(row.document as { title?: unknown } | null)?.title ?? null })), total: count };
+      return { rows: (data as Array<ShipmentRow & { source_kind: string }>).map(withFiledKind).map((row) => ({ ...row, document_title: one(row.document as { title?: unknown } | null)?.title ?? null })), total: count };
     },
 
     async listDelayedShipments({ today, limit }, signal) {

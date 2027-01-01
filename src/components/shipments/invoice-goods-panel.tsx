@@ -5,6 +5,7 @@ import { InvoiceGoodsForm } from "@/components/shipments/invoice-goods-form";
 import { InvoiceLineParts, type LinePart } from "@/components/shipments/invoice-line-parts";
 import { applyInvoiceGoodsAction, matchInvoiceLineAction } from "@/app/shipments/invoice-goods-actions";
 import { retryShipmentSourceOcrAction } from "@/app/shipments/source-document-actions";
+import { withFiledKind } from "@/lib/document-extraction/filed-kind";
 import { loadPermissions } from "@/lib/permissions";
 import { selectAll } from "@/lib/supabase/select-all";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -41,7 +42,7 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
     "source_documents.extract", "source_documents.review"] as const);
   if (!permissions["documents.view"]) return null;
   const [sources, identifiers, matches, currencies] = await Promise.all([
-    supabase.from("shipment_source_extractions").select("id,document_id,shipment_transport_id,status,extracted_data,document:documents(title)")
+    supabase.from("shipment_source_extractions").select("id,document_id,shipment_transport_id,status,extracted_data,document:documents(title,type:document_types(code))")
       .eq("shipment_id", shipmentId).eq("source_kind", "invoice").in("status", ["extracted", "needs_review", "confirmed"]).order("created_at"),
     products.length ? selectAll((from, to) => supabase.from("product_identifiers").select("product_id,identifier_type,value,counterparty_id")
       .in("product_id", products.map(product => product.id)).order("id").range(from, to)) : Promise.resolve({ data: [], error: null }),
@@ -50,7 +51,9 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
   ]);
   if (sources.error || identifiers.error || matches.error) return <div className="setup-notice">Не удалось прочитать строки инвойса. Обновите страницу.</div>;
   const canPrice = Boolean(permissions["prices.purchase.view"]);
-  const invoices: InvoiceSource[] = (sources.data ?? []).map(row => {
+  // A transport order read as an invoice has no goods.
+  const invoiceRows = (sources.data ?? []).filter(row => withFiledKind({ source_kind: "invoice", document: row.document }).source_kind === "invoice");
+  const invoices: InvoiceSource[] = invoiceRows.map(row => {
     const document = Array.isArray(row.document) ? row.document[0] : row.document;
     const lines = invoiceLinesOf(row.extracted_data);
     return { extractionId: row.id, documentId: row.document_id, title: (document as { title?: string } | null)?.title ?? "Инвойс",
@@ -58,7 +61,7 @@ export async function InvoiceGoodsPanel({ supabase, shipmentId, supplierId, ship
       // Without the right to see purchase prices the invoice's prices are neither shown nor compared.
       lines: canPrice ? lines : lines.map(line => ({ ...line, price: null, amount: null })) };
   });
-  const status = new Map((sources.data ?? []).map(row => [row.id, row.status as string]));
+  const status = new Map(invoiceRows.map(row => [row.id, row.status as string]));
   const catalog: CatalogProduct[] = products.map(product => ({ id: product.id, sku: product.sku, name: product.name,
     supplierSkus: (identifiers.data ?? []).filter(row => row.product_id === product.id && row.identifier_type === "supplier_sku" && (!supplierId || row.counterparty_id === supplierId)).map(row => row.value),
     eans: (identifiers.data ?? []).filter(row => row.product_id === product.id && (row.identifier_type === "gtin" || row.identifier_type === "unit_barcode")).map(row => row.value.replace(/\D/g, "")) }));

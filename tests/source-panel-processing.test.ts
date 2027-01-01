@@ -6,11 +6,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactNode } from "react";
 import ts from "typescript";
 import * as status from "../src/lib/documents/processing-status.ts";
+import * as filedKind from "../src/lib/document-extraction/filed-kind.ts";
+import { QUANTITY_SOURCE_KINDS } from "../src/lib/shipments/document-quantities.ts";
 
 const nativeRequire = createRequire(import.meta.url);
 const now = Date.parse("2030-01-01T00:05:00Z");
 let vehicles: unknown[] = [];
 let allowed = true;
+let sources: unknown[] | null = null;
 const extraction = {
   id: "synthetic-ocr", document_id: "d", document_version_id: "v",
   source_kind: "other", status: "pending", document: null,
@@ -19,7 +22,7 @@ const extraction = {
   ocr_lease_until: "2030-01-01T00:02:00Z" as string | null,
 };
 function query(table: string) {
-  const data = table === "shipment_source_extractions" ? [extraction]
+  const data = table === "shipment_source_extractions" ? sources ?? [extraction]
     : table === "shipment_transports" ? vehicles
       : table === "shipments" ? { shipment_number: "SYNTH", type: "import" } : [];
   const result = { data, count: Array.isArray(data) ? data.length : 1, error: null };
@@ -42,8 +45,9 @@ function load(relative: string): Record<string, unknown> {
     if (id === "@/lib/permissions") return { loadPermissions: async () => ({ "documents.view": allowed }) };
     if (id === "@/lib/document-extraction/review-definitions") return { reviewDefinitions: () => [], hasReviewTables: () => false };
     if (id === "@/lib/document-extraction/rules") return { SOURCE_FIELD_DEFINITIONS: [], VEHICLE_SCOPED_FIELDS: [], recognizedFieldCount: (data: Record<string, unknown>) => Object.keys(data).filter(key => key !== "document_card").length };
-    if (id === "@/lib/shipments/document-quantities") return { QUANTITY_SOURCE_KINDS: [] };
-    if (id === "@/lib/document-extraction/commodity-evidence") return { currentCommoditySource: () => false, isCommodityInvoice: () => false };
+    if (id === "@/lib/shipments/document-quantities") return { QUANTITY_SOURCE_KINDS };
+    if (id === "@/lib/document-extraction/filed-kind") return filedKind;
+    if (id === "@/lib/document-extraction/commodity-evidence") return { currentCommoditySource: () => false, confirmedCommoditySource: () => false, isCommodityInvoice: () => false };
     if (id === "@/lib/document-extraction/packing-evidence") return { isPackingEvidence: () => false };
     if (id === "@/lib/ocr/config") return { loadOcrConfig: () => ({}), describeOcrConfig: () => ({ enabled: true }), loadDocumentReaderConfig: () => ({ enabled: false, reason: "off" }) };
     if (id === "@/lib/ocr/recognize") return { LOW_CONFIDENCE: 0.8 };
@@ -54,7 +58,7 @@ function load(relative: string): Record<string, unknown> {
   return mod.exports;
 }
 const panel = load("../src/components/documents/shipment-source-documents-panel.tsx").ShipmentSourceDocumentsPanel as
-  (props: { shipmentId: string }) => Promise<ReactNode>;
+  (props: { shipmentId: string; only?: { documentId: string } }) => Promise<ReactNode>;
 
 test("document summary preserves confirmed corrections and hides fields removed by the reviewer", () => {
   const preview = load("../src/components/documents/document-review-preview.tsx").DocumentReviewPreview as
@@ -85,4 +89,15 @@ test("actual source panel shows expired OCR with zero vehicles and with vehicles
   allowed = false;
   assert.equal(renderToStaticMarkup(await panel({ shipmentId: "synthetic" })), "");
   allowed = true;
+});
+
+test("a confirmed transport order once read as an invoice shows no goods, a real invoice does", async () => {
+  const goods = async (code: string) => {
+    sources = [{ ...extraction, source_kind: "invoice", status: "confirmed", extraction_method: "text_layer", document: { title: "Synthetic", type: { code } } }];
+    return renderToStaticMarkup(await panel({ shipmentId: "synthetic", only: { documentId: "d" } })).includes("Строки товара и количества");
+  };
+  vehicles = [];
+  assert.equal(await goods("invoice"), true);
+  assert.equal(await goods("transport_order"), false);
+  sources = null;
 });
