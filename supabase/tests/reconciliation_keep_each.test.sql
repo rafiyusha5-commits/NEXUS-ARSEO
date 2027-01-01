@@ -23,6 +23,9 @@ do $$begin
 end $$;
 select public.decide_shipment_reconciliation('eb300000-0000-4000-8000-000000000001','[{"field":"contract_number","value":"C-1"}]');
 do $$begin assert (select not keep_each from public.shipment_reconciliation_decisions where field='contract_number'),'a new decision replaces the flag';end $$;
+-- «Кому платим за перевозку» of a transport order (202701010100) is accepted like its other requisites
+select public.decide_shipment_reconciliation('eb300000-0000-4000-8000-000000000001','[{"field":"freight_payee","value":"ТОО Экспедитор Тест"}]');
+do $$begin assert (select value from public.shipment_reconciliation_decisions where field='freight_payee')='ТОО Экспедитор Тест','the payee is stored';end $$;
 select pg_temp.fails($q$select public.decide_shipment_reconciliation('eb300000-0000-4000-8000-000000000001','[{"field":"contract_number","value":"C-1","keep_each":"yes"}]')$q$,'признак');
 select pg_temp.fails($q$select public.decide_shipment_reconciliation('eb300000-0000-4000-8000-000000000001','[{"field":"customs_contract_number","value":"C-1"}]')$q$,'Недопустимое поле');
 reset role;

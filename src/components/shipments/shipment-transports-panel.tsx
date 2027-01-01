@@ -34,7 +34,10 @@ export type PanelTransport = {
   vehicle_make: string | null;
   trailer_plate: string | null;
   trailer_make: string | null;
+  /** The carrier of the CMR: the company whose truck it is. */
   carrier_name: string | null;
+  /** Who ARSEO pays for the transport, by the transport order; undefined while the database has no such field. */
+  freight_payee?: string | null;
 };
 
 const STATUS: Record<string, string> = {
@@ -47,7 +50,8 @@ export const truckFoldId = (sequenceNo: number) => `shipment.delivery.truck-${se
 
 function Fields({ transport }: { transport?: PanelTransport }) {
   return <>
-    <label>Перевозчик<input name="carrier_name" maxLength={200} defaultValue={transport?.carrier_name ?? ""} placeholder="ТОО «Перевозчик»"/></label>
+    {transport?.freight_payee !== undefined && <label>Кому платим за перевозку<input name="freight_payee" maxLength={200} defaultValue={transport.freight_payee ?? ""} placeholder="пусто — возьмём из договор-заявки"/></label>}
+    <label>Перевозчик (для CMR)<input name="carrier_name" maxLength={200} defaultValue={transport?.carrier_name ?? ""} placeholder="ТОО «Перевозчик»"/></label>
     <label>Водитель<input name="driver_name" maxLength={200} defaultValue={transport?.driver_name ?? ""} placeholder="Фамилия И.О."/></label>
     <label>Телефон водителя<input name="driver_phone" maxLength={60} defaultValue={transport?.driver_phone ?? ""}/></label>
     <label>Документ водителя<input name="driver_document" maxLength={250} defaultValue={transport?.driver_document ?? ""} placeholder="удостоверение, кем и когда выдано"/></label>
@@ -103,7 +107,7 @@ export function ShipmentTransportsPanel({ shipmentId, transports, receipts, canE
       return <TruckCard key={transport.id} foldId={truckFoldId(transport.sequence_no)} defaultOpen={!cancelled} open={foldOpen(folds, truckFoldId(transport.sequence_no), !cancelled)} name={name} cancelled={cancelled} version={transport.updated_at}
         head={<span className="truck-title"><h3>Автомобиль №{transport.sequence_no}{transport.vehicle_plate && <span className="item-truck-plate">{transport.vehicle_plate}</span>}</h3>
           <span className={`status transport-${transport.status}`}>{STATUS[transport.status] ?? transport.status}{received ? " · принят" : ""}</span>
-          <small className="truck-note">{[transport.carrier_name, cargo.items ? `${cargo.items} поз.` : "груз не закреплён", pallets].filter(Boolean).join(" · ")}</small></span>}
+          <small className="truck-note">{[transport.freight_payee ? `платим: ${transport.freight_payee}` : transport.carrier_name, cargo.items ? `${cargo.items} поз.` : "груз не закреплён", pallets].filter(Boolean).join(" · ")}</small></span>}
         edit={canEdit && !cancelled ? { action: updateShipmentTransport, fields: <>{ids}<Fields transport={transport}/></> } : undefined}
         menu={canEdit && <DocumentMenu label="⋯" name={`Другие действия: ${name}`} className="ghost todo-more">
           {received ? <p className="truck-menu-note">Автомобиль принят на склад, удалить его нельзя.</p>
@@ -111,7 +115,9 @@ export function ShipmentTransportsPanel({ shipmentId, transports, receipts, canE
               <PendingSubmitButton className="danger-text" pendingText="Удаляем…">Удалить автомобиль №{transport.sequence_no}</PendingSubmitButton></form>}
         </DocumentMenu>}>
         <div className="truck-groups">
-          <section><h4>Перевозка</h4><Facts rows={[["Перевозчик", transport.carrier_name], ["Водитель", transport.driver_name], ["Телефон", transport.driver_phone], ["Документ", transport.driver_document],
+          <section><h4>Перевозка</h4><Facts rows={[
+            ...(transport.freight_payee === undefined ? [] : [["Кому платим", transport.freight_payee || (canEdit && !cancelled ? <small>загрузите договор-заявку или впишите через ✎</small> : null)]] as const),
+            ["Перевозчик", transport.carrier_name], ["Водитель", transport.driver_name], ["Телефон", transport.driver_phone], ["Документ", transport.driver_document],
             ["Тягач", joined(transport.vehicle_plate, transport.vehicle_make)], ["Прицеп", joined(transport.trailer_plate, transport.trailer_make)],
             ...(transport.temperature_setpoint ? [["Температура", transport.temperature_setpoint]] as const : []), ...(transport.notes ? [["Примечание", transport.notes]] as const : [])]}/></section>
           <div>

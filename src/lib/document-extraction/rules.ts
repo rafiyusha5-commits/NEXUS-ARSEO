@@ -1,13 +1,14 @@
 import { isElectronicInvoice, parseElectronicInvoice } from "./esf.ts";
 import { isCustomsForm, parseCustomsForm } from "./customs.ts";
 import { readCardFields, type CardFields } from "./card-fields.ts";
+import { isOwnCompany, readFreightPayee } from "./freight-payee.ts";
 import { parseCommodityInvoice } from "./commodity-evidence.ts";
 import { parsePackingEvidence } from "./packing-evidence.ts";
 import { parseDespatchLots } from "./receiving-lots.ts";
 import { parseSupplierLayout } from "./supplier-layout.ts";
 import { isYilmazTable, parseYilmaz, parseYilmazCertificates } from "./yilmaz.ts";
 
-export const EXTRACTION_VERSION = "rules-v10";
+export const EXTRACTION_VERSION = "rules-v11";
 
 export type ExtractionEvidence = { label: string; value: string; confidence: number };
 export type ExtractionConflict = { field: string; values: string[]; documents?: string[] };
@@ -43,7 +44,7 @@ const patterns: Pattern[] = [
   { field: "loading_address", label: "Адрес погрузки", expressions: [/^\s*(?:адрес(?:\s+места)?|пункт|место)\s+(?:погрузки|загрузки)\s*[:—-]?\s*([^\n]{5,250})/imu] },
   { field: "unloading_address", label: "Адрес разгрузки", expressions: [/^\s*(?:адрес(?:\s+места)?|пункт|место)\s+(?:разгрузки|выгрузки)\s*[:—-]?\s*([^\n]{5,300})/imu] },
   { field: "seals", label: "Номера пломб", expressions: [/(?:номер(?:а)?\s+пломб|пломб[аы])\s*[:—-]?\s*([A-ZА-Я0-9,; /-]{3,100})/iu] },
-  { field: "temperature_setpoint", label: "Температурный режим", expressions: [/(?:температурн\S*\s+режим)\s*[:—-]?\s*([+−-]?[0-9]{1,2}\s*(?:°?C)?\s*(?:[-–—]\s*[+]?[0-9]{1,2}\s*°?C?)?)/iu] },
+  { field: "temperature_setpoint", label: "Температурный режим", expressions: [/(?:температурн\S*\s+режим)\s*[:—-]?\s*([+−-]?[0-9]{1,2}\s*(?:°?C)?\s*(?:(?:[-–—…]|\.{2,3})\s*[+]?[0-9]{1,2}\s*°?C?)?)/iu] },
   { field: "pallet_count", label: "Количество паллет", expressions: [/(?:количество|кол-во|к-во)\s+(?:паллет|поддонов)\s*[:—-]?\s*([0-9]{1,5})/iu] },
   { field: "gross_weight_kg", label: "Вес брутто", expressions: [/(?:вес|масса)\s+брутто(?:\s*,?\s*кг)?\s*[:—-]?\s*([0-9][0-9 .,]{0,20})/iu] },
   { field: "net_weight_kg", label: "Вес нетто", expressions: [/(?:вес|масса)\s+нетто(?:\s*,?\s*кг)?\s*[:—-]?\s*([0-9][0-9 .,]{0,20})/iu] },
@@ -67,6 +68,9 @@ const manualFields: SourceFieldDefinition[] = [
   { key: "sender_signatory", label: "Подписант отправителя (ФИО и должность)", type: "text" },
 ];
 
+/** The company a transport order is signed with (freight-payee.ts); the carrier of the CMR stays in `carrier_name`. */
+const freightPayeeField: SourceFieldDefinition = { key: "freight_payee", label: "Кому платим за перевозку", type: "text" };
+
 const datePatterns: Array<[string, string, RegExp[]]> = [
   ["order_date", "Дата заказа", [/(?:дата\s+заказа)\s*[:—-]?\s*([0-3]?\d[./-][01]?\d[./-](?:20)?\d{2})/iu]],
   ["shipping_date", "Дата отгрузки", [/(?:дата\s+отгрузки(?:\s+по\s+документам)?)\s*[:—-]?\s*([0-3]?\d[./-][01]?\d[./-](?:20)?\d{2})/iu]],
@@ -78,6 +82,7 @@ export const SOURCE_FIELD_DEFINITIONS: SourceFieldDefinition[] = [
   ...patterns.map(pattern => ({ key: pattern.field, label: pattern.label, type: (["pallet_count", "gross_weight_kg", "net_weight_kg"].includes(pattern.field) ? "number" : "text") as SourceFieldDefinition["type"] })),
   ...datePatterns.map(([key, label]) => ({ key, label, type: "date" as const })),
   ...manualFields,
+  freightPayeeField,
 ];
 
 const sourceFieldKeys = new Set(SOURCE_FIELD_DEFINITIONS.map(field => field.key));
@@ -99,12 +104,17 @@ export function sanitizeConfirmedSourceData(value: Record<string, unknown>) {
   return cleanData;
 }
 
+/** «ЗАЯВКА / ORDER», «Приложение № 1 к Договору на транспортно-экспедиторское обслуживание … Заявка». */
+const FORWARDING_ORDER = /(?:^|\n)\s*заявка\s*\/\s*order(?!\p{L})|приложени\p{L}*\s+(?:№\s*\S+\s+)?к\s+договору\s+на\s+транспортн[\s\S]{0,600}?(?<!\p{L})заявк/iu;
+
 export function detectShipmentSourceKind(rawText: string, hintedKind = "other") {
   if (hintedKind !== "other") return hintedKind;
   if (isYilmazTable(rawText) && /PACKING\s+LIST/iu.test(rawText)) return "specification";
   if (isCustomsForm(rawText)) return "other";
   if (/international\s+consignment\s+note|miedzynarodowy\s+samochodowy|(?:^|\n)\s*CMR\s*[:№#)]*\s*\d/imu.test(rawText)) return "waybill";
   if (/despatch\s+note|dispatch\s+note|delivery\s+note/iu.test(rawText)) return "specification";
+  // An order to a contract of carriage or forwarding names the invoice of its cargo.
+  if (FORWARDING_ORDER.test(rawText)) return "transport_order";
   if (isElectronicInvoice(rawText)) return "invoice";
   const text = rawText.toLocaleLowerCase("ru-RU");
   if (/\b(invoice|инвойс|сч[её]т[- ]фактура)\b/u.test(text)) return "invoice";
@@ -146,6 +156,10 @@ export function cleanFieldValue(field: string, value: string) {
     const named = value.replace(/^[^\p{L}]+/u, "");
     if (!/\p{L}{3}/u.test(named) || PARTY_LABEL.test(named)) return "";
   }
+  // The customer of an order is ARSEO itself.
+  if (field === "freight_payee") return isOwnCompany(value) || !/\p{L}{2}/u.test(value) || PARTY_LABEL.test(value.replace(/^[^\p{L}]+/u, "")) ? "" : value;
+  // A form in two languages prints the English label under the Russian one: it is not the value.
+  if (/^(?:terms\s+of\s+(?:delivery|payment)|payment\s+terms)(?:\s*\(.*)?$/iu.test(value)) return "";
   if (!LABEL_SENSITIVE.has(field)) return value;
   if (LABEL_AT_START.test(value)) return "";
   const inside = LABEL_INSIDE.exec(value);
@@ -300,6 +314,7 @@ function extractFacts(rawText: string, options: ExtractOptions): ExtractionResul
     // CMR total: pallet count, pieces, then gross kilograms. Require all columns.
     add("gross_weight_kg", text.match(/\bTOTAL\s*:\s*\d+\s*Palet\s+\d+\s+szt\.?\s+(\d[\d ]*[,.]\d{3})(?:\s*\n|$)/iu)?.[1], 0.75);
   }
+  if (kind === "transport_order") add("freight_payee", readFreightPayee(text) ?? undefined);
   if (kind === "specification") {
     add("packing_list_number", text.match(/\bWZ[ \t]*[:#]?[ \t]*(\d[\d/A-Z.-]+)/iu)?.[1]);
   }
@@ -369,7 +384,7 @@ export function conflictsAcrossDocuments(results: Array<{ documentId: string; tr
 
 /** Facts about one vehicle (or one vehicle's papers). Everything else describes the shipment as a whole. */
 export const VEHICLE_SCOPED_FIELDS = [
-  "carrier_name", "vehicle_plate", "vehicle_make", "trailer_plate", "trailer_make", "driver_name", "driver_phone", "driver_document",
+  "carrier_name", "freight_payee", "vehicle_plate", "vehicle_make", "trailer_plate", "trailer_make", "driver_name", "driver_phone", "driver_document",
   "temperature_setpoint", "seals", "cmr_number", "ttn_number", "waybill_number", "packing_list_number", "shipping_date",
   "pallet_count", "gross_weight_kg", "net_weight_kg",
   "loading_address", "unloading_address", "loading_city", "loading_country", "unloading_country",

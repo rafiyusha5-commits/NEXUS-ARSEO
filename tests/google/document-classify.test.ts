@@ -29,6 +29,9 @@ describe("suggested document type of a Drive file", () => {
     assert.equal(code("Растаможка / Результат растаможки / скан 001.pdf"), "customs_declaration");
     assert.equal(code("Растаможка / ЧЗ / 4600000000001.csv"), "marking_codes_file");
     assert.equal(code("Стикеры / товар 1.pdf"), "sticker_layout");
+    assert.equal(code("2 машина ЗАКУП / Перевозка / Заявка Тест Тестоград (машина 01.02).pdf"), "transport_order");
+    assert.equal(code("Перевозка / Тест заявка к договору.pdf"), "transport_order");
+    assert.equal(code("Закуп / Заявка на товар.pdf"), null, "an order of goods is not a transport order");
   });
 
   it("takes «ДС» for a declaration of conformity, also in the «Стикеры» folder", () => {
@@ -73,6 +76,7 @@ describe("kind of a document by its content (owner decision 09.12.2026)", () => 
     assert.equal(kind("COMMERCIAL INVOICE No 118\nSeller ... Transport: CMR 445, truck AB 123"), "invoice");
     assert.equal(kind("PACKING LIST\nInvoice No 118 dated 01.12.2026\nPallets 33"), "packing_list");
     assert.equal(kind("Договор-заявка на перевозку груза № 12\nСчёт выставляется после выгрузки"), "transport_order");
+    assert.equal(kind("ЗАЯВКА/ORDER\nПриложение к Договору на транспортно-экспедиторское обслуживание\nСтоимость груза согласно инвойсу"), "transport_order");
     assert.equal(kind("Международная товарно-транспортная накладная"), "cmr");
     assert.equal(kind("Товарно-транспортная накладная № 5"), "ttn");
     assert.equal(kind("Декларация на товары"), "customs_declaration");

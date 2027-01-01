@@ -114,7 +114,8 @@ export function readSchema() {
 
 const KIND_HELP: Record<string, string> = {
   invoice: "commercial invoice", specification: "specification, packing list or delivery note", contract: "contract with a supplier or customer",
-  transport_order: "transport order / contract-request with the carrier (договор-заявка)", vehicle_document: "vehicle or trailer registration certificate",
+  transport_order: "transport order to a carrier or a forwarder (договор-заявка, «ЗАЯВКА / ORDER», an annex to a contract of carriage or forwarding): the route, the truck and the freight price",
+  vehicle_document: "vehicle or trailer registration certificate",
   driver_document: "driver's identity document or driving licence", waybill: "CMR, TTN or another consignment note", other: "any other document",
   [WAREHOUSE_RECEIPT]: "receiving sheet of our own warehouse («Приход», «Приёмка», лист приёмки): a table of the goods of one truck checked by hand when it is unloaded",
 };
@@ -140,6 +141,9 @@ ${fields}
 Vehicles: vehicle_plate is the tractor (truck) registration number, trailer_plate the trailer or semi-trailer number,
 exactly as printed (keep letters and digits, drop spaces inside). In a CMR the vehicle numbers are usually in boxes 25/26
 or near the carrier (box 16-18), the sender in box 1, the consignee in box 2, the place of loading in box 4.
+freight_payee — only in a transport order (kind transport_order): the company the customer pays for the transport, with
+its legal form. It is the contracting forwarder («Экспедитор», Forwarder, «Исполнитель»), otherwise the contracting
+carrier («Перевозчик»); never the customer («Заказчик», ARSEO), the shipper or the consignee. carrier_name is the carrier.
 3. card — the document's own number (document_number), its date (document_date, YYYY-MM-DD), validity end for
 certificates and licences (valid_until, YYYY-MM-DD) and for an invoice the total amount (amount, number) with its
 currency as a three-letter code (currency; empty string otherwise).

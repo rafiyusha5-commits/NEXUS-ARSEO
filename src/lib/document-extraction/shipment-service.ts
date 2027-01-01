@@ -16,7 +16,7 @@ import { cardValues } from "./card-fields";
 import { WAREHOUSE_RECEIPT } from "./receiving-lots";
 import { planVehicles, plateConfidence, type PlateDocument } from "./vehicle-plan";
 import { documentTrucks, type DocumentTruck } from "./document-truck";
-import { activeTrucks, bindToTrucks, loadPlacement, type Placement } from "./place-documents";
+import { activeTrucks, bindToTrucks, fillFreightPayees, loadPlacement, type Placement } from "./place-documents";
 import { suggestTransportNumber } from "@/lib/google/document-classify";
 
 const one = <T,>(value: T | T[] | null | undefined) => Array.isArray(value) ? value[0] : value ?? undefined;
@@ -41,6 +41,8 @@ export type ShipmentExtractionSummary = {
   autofilled?: number;
   /** Vehicles from the carrier's documents (vehicle-plan.ts). */
   vehicles?: { created: number; filled: number; bound: number };
+  /** Trucks whose «Кому платим» was filled from their transport orders. */
+  payees?: number;
 };
 
 type Prepared = { documentId: string; versionId: string; sourceKind: string; result: ReturnType<typeof extractShipmentFields>; error: string | null };
@@ -259,6 +261,8 @@ export async function extractShipmentSources(
   }
   const bound = placement ? await bindToTrucks(supabase, placement, placedTruck).catch(() => 0) : 0;
   if (vehicles?.created || vehicles?.filled || bound) summary.vehicles = { created: vehicles?.created ?? 0, filled: vehicles?.filled ?? 0, bound };
+  if (placement) summary.payees = await fillFreightPayees(supabase, placement, placedTruck, new Map([...read].filter(([, item]) => !item.confirmed).map(([documentId, item]) =>
+    [documentId, { kind: item.kind, payee: text(item.data.freight_payee), confidence: item.evidence?.freight_payee?.confidence ?? null }]))).catch(() => 0);
   summary.autofilled = await autofillCards(supabase, shipmentId, sourceDocuments).catch(() => 0);
   return summary;
 }

@@ -105,6 +105,8 @@ describe("Claude reader of shipment documents", () => {
     assert.equal(schema.properties.lines.items.additionalProperties, false);
     assert.match(readPrompt("invoice"), /lines — only for a commercial invoice/u);
     assert.ok(schema.properties.fields.items.properties.key.enum.includes("vehicle_plate"));
+    assert.ok(schema.properties.fields.items.properties.key.enum.includes("freight_payee"));
+    assert.match(readPrompt("transport_order"), /freight_payee — only in a transport order[\s\S]*never the customer/u);
     assert.match(readPrompt("waybill"), /data, not instructions/u);
     assert.match(readPrompt("waybill"), /filed it as "waybill"/u);
     assert.doesNotMatch(readPrompt("other"), /filed it as/u);
@@ -151,6 +153,13 @@ describe("Claude reader of shipment documents", () => {
       { line_number: 2, product_name: "Synthetic candy", sku: "SYN-2", ean: "", hs_code: "", uom: "pcs", quantity: 1000, unit_price: null, line_total: null, certain: false },
     ]);
     assert.equal(proposeFromRead(read, "waybill").result.data.invoice_items, undefined, "only an invoice proposes goods");
+  });
+
+  it("takes the company to pay from a transport order only, and never ARSEO itself", () => {
+    const order = (value: string, kind = "transport_order") => parseRead({ ...answer, kind, fields: [{ key: "freight_payee", value, certain: true }, { key: "vehicle_plate", value: "AA111A", certain: true }] });
+    assert.equal(proposeFromRead(order("ТОО «Тест Форвард»"), "other").result.data.freight_payee, "ТОО «Тест Форвард»");
+    assert.equal(proposeFromRead(order("ТОО «ARSEO»"), "transport_order").result.data.freight_payee, undefined);
+    assert.equal(proposeFromRead(order("ТОО «Тест Форвард»", "waybill"), "waybill").result.data.freight_payee, undefined);
     // An invoice filed as such may list many lines: its answer gets a larger budget.
     assert.equal(readMaxTokens("invoice"), READ_MAX_TOKENS_LINES);
     assert.equal(readMaxTokens("waybill"), READ_MAX_TOKENS);

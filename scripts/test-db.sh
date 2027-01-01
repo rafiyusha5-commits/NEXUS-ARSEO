@@ -406,6 +406,9 @@ echo "re-applying document migrations (idempotency check)"
 # Deleting and returning a document (202612310200) replaces archive_document of 202609271001 and grants its RPCs after the
 # hardening re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202612310200_document_delete_restore.sql" >/dev/null
+# «Кому платим» of a truck (202701010100) replaces update_shipment_transport of 202610280100, the confirmation of a reading of
+# 202609279200 and the reconciliation RPC of 202612040600 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202701010100_truck_freight_payee.sql" >/dev/null
 
 # The requests of the application against this schema (docs/regression-guards.md). Needs the packages of the project:
 # without them, as in the Docker runner, the check is left out; CI must run it.

@@ -37,6 +37,9 @@ const FOLDER_RULES: { code: string; reason: string; pattern: RegExp }[] = [
   { code: "marking_codes_file", reason: "в подпапке «ЧЗ»", pattern: /^(чз|честн\p{L}*\s+знак)$/u },
   { code: "sticker_layout", reason: "в подпапке «Стикеры»", pattern: /стикер/ },
 ];
+// «Заявка …» alone may be anything; in the folder «Перевозка» it is the order to the carrier or the forwarder.
+const TRANSPORT_FOLDER = /перевоз|транспорт/u;
+const ORDER_NAME = /(?<![\p{L}])заявк/u;
 
 /** The folders of a scanned file's path ("Растаможка / Результат растаможки / файл.pdf"), innermost first. */
 function folders(path: string): string[] {
@@ -47,6 +50,7 @@ function folders(path: string): string[] {
 export function suggestDocumentType(path: string, name: string): TypeSuggestion | null {
   const title = normalize(name.replace(/\.[a-z0-9]{2,5}$/i, "")).replace(/[_]+/g, " ");
   for (const rule of NAME_RULES) if (rule.pattern.test(title)) return { code: rule.code, reason: rule.reason };
+  if (ORDER_NAME.test(title) && folders(path).some(folder => TRANSPORT_FOLDER.test(folder))) return { code: "transport_order", reason: "заявка в папке перевозки" };
   for (const folder of folders(path)) for (const rule of FOLDER_RULES) if (rule.pattern.test(folder)) return { code: rule.code, reason: rule.reason };
   return null;
 }
@@ -69,7 +73,7 @@ export const suggestTransportNumber = (path: string): number | null => transport
 // What a page says it is, by its title. Each rule is looked for in the text; the one found nearest to the top wins, since
 // the title of a document stands above any mention of the other documents (an invoice names its CMR further down).
 const CONTENT_RULES: { code: string; reason: string; pattern: RegExp }[] = [
-  { code: "transport_order", reason: "договор-заявка на перевозку", pattern: /договор[\s-]*заявк|заявк\p{L}*\s+на\s+перевоз|transport\s+order/u },
+  { code: "transport_order", reason: "договор-заявка на перевозку", pattern: /договор[\s-]*заявк|заявк\p{L}*\s+на\s+перевоз|transport\s+order|заявка\s*\/\s*order(?!\p{L})|приложени\p{L}*\s+(?:№\s*\S+\s+)?к\s+договору\s+на\s+транспортн/u },
   { code: "cmr", reason: "международная накладная CMR", pattern: /international\s+consignment\s+note|mi[eę]dzynarodowy\s+samochodowy|lettre\s+de\s+voiture|internationaler\s+frachtbrief|международн\p{L}*\s+товарно[\s-]*транспортн|(?<![\p{L}])cmr(?![\p{L}])/u },
   { code: "packing_list", reason: "упаковочный лист", pattern: /packing\s*list|упаковочн\p{L}*\s+лист|packliste|lista\s+pakunkowa|specyfikacja\s+wysy/u },
   { code: "specification", reason: "спецификация", pattern: /спецификац|(?<![\p{L}])specification(?![\p{L}])/u },

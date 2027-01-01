@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sheetPallets, truckCargo, type SheetReading } from "../../src/lib/shipments/truck-card.ts";
+import { sheetPallets, truckCargo, withPayees, type SheetReading } from "../../src/lib/shipments/truck-card.ts";
 import type { ShipmentLoadLine } from "../../src/lib/shipments/load-summary.ts";
 
 const lots = (kind: "receipt" | "packing") => ({ kind, warnings: [], items: [] });
@@ -31,4 +31,9 @@ test("the counted pallets give the weight the packaging could not", () => {
   assert.equal(truckCargo(lines, 43, null).grossKg, null, "no weight of an empty pallet");
   assert.equal(truckCargo([line(1000, 2, null)], 2, 25).grossKg, null, "no weight of the boxes");
   assert.deepEqual([truckCargo([], 43, 25).items, truckCargo([], 43, 25).grossKg], [0, null]);
+});
+
+test("«Кому платим» is shown only when the database has the field", () => {
+  assert.deepEqual(withPayees([{ id: "t1" }, { id: "t2" }], [{ id: "t1", freight_payee: "ТОО «Тест»" }, { id: "t2", freight_payee: null }]), [{ id: "t1", freight_payee: "ТОО «Тест»" }, { id: "t2", freight_payee: null }]);
+  assert.equal(withPayees([{ id: "t1" }], null)[0].freight_payee, undefined);
 });

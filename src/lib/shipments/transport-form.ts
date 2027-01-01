@@ -14,6 +14,9 @@ export const TRANSPORT_TEXT_FIELDS = [
   { key: "notes", label: "Примечание", max: 500 },
 ] as const;
 
+/** Who is paid for the transport (owner request 01.01.2027). Only the form of an existing vehicle has it. */
+export const FREIGHT_PAYEE = { key: "freight_payee", label: "Кому платим за перевозку", max: 200 } as const;
+
 export const TRANSPORT_DATE_FIELDS = [
   { key: "planned_loading_date", label: "План загрузки" },
   { key: "planned_arrival_date", label: "План прибытия" },
@@ -25,10 +28,11 @@ export type TransportFormResult = { ok: true; values: TransportValues } | { ok: 
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Reads every vehicle field from a form (missing fields become empty strings, which clear a value on update). */
-export function readTransportForm(get: (key: string) => string): TransportFormResult {
+/** Reads every vehicle field from a form (missing fields become empty strings, which clear a value on update).
+ *  `payee` — the form has the field «Кому платим за перевозку». */
+export function readTransportForm(get: (key: string) => string, payee = false): TransportFormResult {
   const values: TransportValues = {};
-  for (const field of TRANSPORT_TEXT_FIELDS) {
+  for (const field of payee ? [FREIGHT_PAYEE, ...TRANSPORT_TEXT_FIELDS] : TRANSPORT_TEXT_FIELDS) {
     const value = get(field.key).replace(/\s+/g, " ").trim();
     if (value.length > field.max) return { ok: false, error: `Поле «${field.label}» длиннее ${field.max} символов` };
     values[field.key] = value;
@@ -64,10 +68,12 @@ export function createTransportArguments(shipmentId: string, values: TransportVa
   };
 }
 
-/** The patch sent to update_shipment_transport: every field of the form, an empty string clears the value. */
+/** The patch sent to update_shipment_transport: every field of the form, an empty string clears the value. «Кому платим»
+ *  is sent only when the form had it: a field nobody saw is not cleared. */
 export function transportChanges(values: TransportValues) {
   const changes: Record<string, string> = {};
   for (const field of [...TRANSPORT_TEXT_FIELDS, ...TRANSPORT_DATE_FIELDS]) changes[field.key] = values[field.key] ?? "";
+  if (values.freight_payee !== undefined) changes.freight_payee = values.freight_payee;
   return changes;
 }
 

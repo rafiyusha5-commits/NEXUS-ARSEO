@@ -95,6 +95,30 @@ export function documentTrucks(documents: readonly PlacedDocument[], trucks: rea
   return result;
 }
 
+/** A transport order: its trucks, and the company it is signed with; `confidence` is null when an employee confirmed it. */
+export type FreightOrder = { trucks: readonly string[]; payee: string | null; confidence: number | null };
+
+/**
+ * Who is paid for each truck, by its transport orders (owner request 01.01.2027). Only an empty field is filled: what an
+ * employee wrote stays. Orders that name different companies leave the truck to the employee, as does a name that is
+ * hard to read.
+ */
+export function freightPayees(trucks: readonly { id: string; freight_payee: string | null }[], orders: readonly FreightOrder[]): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const truck of trucks) {
+    if (truck.freight_payee?.trim()) continue;
+    const names = new Map<string, string>();
+    for (const order of orders) {
+      const name = order.payee?.trim();
+      if (!name || !order.trucks.includes(truck.id) || (order.confidence !== null && order.confidence < MIN_PLATE_CONFIDENCE)) continue;
+      const key = name.toLowerCase().replace(/[^\p{L}\d]/gu, "");
+      if (!names.has(key)) names.set(key, name);
+    }
+    if (names.size === 1) result.set(truck.id, [...names.values()][0]);
+  }
+  return result;
+}
+
 export type TruckCard = ActiveTruck & { driver_name: string | null; driver_phone: string | null; driver_document: string | null; vehicle_make: string | null; trailer_make: string | null };
 const DRIVER_KINDS = new Set(["driver_document", "waybill", "transport_order"]);
 

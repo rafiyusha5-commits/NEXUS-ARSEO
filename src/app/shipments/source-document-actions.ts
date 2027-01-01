@@ -183,6 +183,8 @@ export async function assignSourceTransportAction(formData: FormData) {
   const { error } = await supabase.rpc("assign_source_extraction_transport", { p_extraction_id: extractionId, p_transport_id: transportId || null, p_reason: value(formData, "context_reason") });
   if (error) redirect(back(formData, "error", ruleViolationMessage(error, "Не удалось привязать документ к автомобилю.")));
   await moveTruckLink(supabase, { shipmentId, extractionId, transportId: transportId || null, userId: user.id });
+  // A transport order given to a truck by hand says who is paid for it.
+  if (transportId) await placeDocuments(supabase, shipmentId);
   await runDocumentCheckAfterRecognition(supabase, shipmentId);
   await refreshLogistAfterChange(supabase, shipmentId);
   revalidatePath(`/shipments/${shipmentId}`); revalidatePath(`/assistant/shipments/${shipmentId}`);
