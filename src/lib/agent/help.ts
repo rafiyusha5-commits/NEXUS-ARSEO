@@ -1,13 +1,20 @@
 // Curated user help for get_help. Written for employees; no secrets, settings, migrations or
 // internal technical instructions. Extend only with reviewed, user-facing text.
 
-export const HELP_TOPICS = ["assistant", "shipments", "vehicles", "documents", "recognition", "tasks", "stock", "limits"] as const;
+import { workflowGuides } from "../ui/workflow-guides.ts";
+
+export const HELP_TOPICS = ["assistant", "shipments", "vehicles", "documents", "recognition", "tasks", "stock", "stock_cover", "supplier_order", "lapsed_customers", "order_shortages", "limits"] as const;
 export type HelpTopic = (typeof HELP_TOPICS)[number];
+
+/** The steps the screen itself shows under «Как работать в этом разделе»: one text for both (01.01.2027). */
+function fromGuide(guide: (typeof workflowGuides)[keyof typeof workflowGuides]) {
+  return { title: guide.title, text: `${guide.steps.map(([step, detail], index) => `${index + 1}. ${step}. ${detail}`).join(" ")} ${guide.note}` };
+}
 
 export const HELP_TEXT: Record<HelpTopic, { title: string; text: string }> = {
   assistant: {
     title: "Что умеет ассистент",
-    text: "Ассистент только читает данные Nexus с вашими правами: поставки, автомобили, документы поставки, результаты распознавания, задержки, остатки и ваши задачи. Он ищет подробные карточки товаров, КБЖУ, упаковку, данные калькулятора, продажи, планы, расходы и себестоимость в пределах ваших прав. Бизнес-данные не изменяет. Финансовые ответы доступны только с нужными правами. Контекст последних четырёх вопросов действует 30 минут; /new в Telegram или «Новая беседа» в Nexus начинает новый диалог.",
+    text: "Ассистент только читает данные Nexus с вашими правами: поставки, автомобили, документы поставки, результаты распознавания, задержки, остатки, хватит ли товара и сколько заказать, недопоставки, клиенты, которые перестали заказывать, и ваши задачи. Он ищет подробные карточки товаров, КБЖУ, упаковку, данные калькулятора, продажи, планы, расходы и себестоимость в пределах ваших прав. Бизнес-данные не изменяет. Финансовые ответы доступны только с нужными правами. Контекст последних четырёх вопросов действует 30 минут; /new в Telegram или «Новая беседа» в Nexus начинает новый диалог.",
   },
   shipments: {
     title: "Поставки",
@@ -31,8 +38,12 @@ export const HELP_TEXT: Record<HelpTopic, { title: string; text: string }> = {
   },
   stock: {
     title: "Остатки",
-    text: "Раздел «Склад» показывает партии с количеством, резервом, сроком годности и состоянием срока. Минимальный остаток для товаров в Nexus не задаётся, поэтому система не определяет, какой товар «заканчивается».",
+    text: "Раздел «Склад» показывает партии с количеством, резервом, сроком годности и состоянием срока. Минимальный остаток для товаров в Nexus не задаётся. Когда товар закончится и хватит ли его до прихода, показывает «Закупки → Хватит ли товара», а сколько заказать — «Закупки → Заказ поставщику».",
   },
+  stock_cover: fromGuide(workflowGuides["stock-cover"]),
+  supplier_order: fromGuide(workflowGuides["supplier-order"]),
+  lapsed_customers: fromGuide(workflowGuides["lapsed-customers"]),
+  order_shortages: fromGuide(workflowGuides["order-shortages"]),
   limits: {
     title: "Ограничения ассистента",
     text: "Не больше 20 вопросов в сутки на сотрудника; сутки считаются по времени Казахстана (Asia/Aqtobe). Если ответ не удалось получить из-за сбоя, вопрос не засчитывается. Ассистент показывает не больше 20 записей за раз и сообщает, когда список неполный.",

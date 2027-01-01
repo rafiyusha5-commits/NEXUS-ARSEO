@@ -125,6 +125,24 @@
 | document_check | Сверка документов поставки: замечания по машинам и документам | `shipment_document_check` | documents.view, shipments.view |
 | daily_summary | Сводка дня: поставки, заказы, склад, задачи | `operational_summary` | одно из: shipments.view, sales.view, inventory.view, tasks.view, reports.view |
 | shelf_life_risks | Сроки годности под риском | `shelf_life_risks` | inventory.view, products.view |
+| stock_cover | Хватит ли товара: что закончилось и закончится, по складам | `stock_cover` | purchase_plans.detail, products.view, inventory.view, sales.view, shipments.view |
+| stock_cover_product | Один товар: склады, что едет, открытые заказы, партии, продажи по неделям | `stock_cover_product` | те же |
+| supplier_order | Заказ поставщику: рекомендация по товарам; без поставщика — список поставщиков | `supplier_order` | те же |
+| lapsed_customers | Клиенты, которые перестали заказывать или задерживаются | `customer_order_rhythm` | sales.view, customers.view |
+| abc_revenue | ABC-анализ по выручке | `assortment_abc` | reports.view, sales.view |
+| abc_profit | ABC-анализ по валовой прибыли | `assortment_abc` | reports.view, sales.view, prices.purchase.view |
+| idle_stock | Товар без продаж и лишний запас | `idle_stock` | reports.view, inventory.view |
+| order_shortages | Недопоставки покупателям, итоги по покупателям и товарам | `order_shortage_report` | sales.view |
+
+Последние восемь отчётов (с 01.01.2027) проходят через тот же расчёт, что и экраны: база отдаёт исходные числа, а день,
+когда товар закончится, рекомендуемый заказ и судьбу остатка считает код экрана (`src/lib/replenishment`, `src/lib/sales`,
+`src/lib/analytics`). Перевод в строки ответа — `src/lib/agent/report-shapes.ts`. Поэтому ассистент называет те же числа,
+что на экране, с теми же оговорками: «история продаж не подтверждена», «сохраните настройки поставщика».
+
+`query` ищет фразу целиком; если её нет ни в одной строке — строки, где есть все слова («fazer алматы»).
+
+Номера заказов и поставок отчёты показывают как `SO-2026 № 000123` и `NAR-2026 № 0007`. Слитно такой номер похож на номер
+удостоверения и скрывался вместе со всей строкой. Правила скрытия личных данных не менялись.
 
 ## Проверка и включение
 
