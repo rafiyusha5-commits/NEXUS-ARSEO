@@ -15,9 +15,8 @@ import { FoldControls } from "@/components/fold-controls";
 import { foldOpen } from "@/lib/ui/folds";
 import { foldState } from "@/lib/ui/folds-server";
 import { BatchCostRecalculation, type BatchCostPreview } from "@/components/inventory/batch-cost-recalculation";
-import { businessDaysRemaining, businessToday } from "@/lib/dates/business-day";
-import { remainingShelfLifePct } from "@/lib/shipment-outcome-rules";
-import { BY_PRODUCT_CARD, byProductCard, shelfLifeText } from "@/lib/shelf-life/percent";
+import { businessDaysRemaining } from "@/lib/dates/business-day";
+import { BY_PRODUCT_CARD, batchShelfLife, byProductCard, shelfLifeText } from "@/lib/shelf-life/percent";
 
 function one<T>(value:T|T[]|null|undefined){return Array.isArray(value)?value[0]:value??undefined;}
 function localName(value:unknown){if(!value||typeof value!=="object")return "—";const row=value as Record<string,unknown>;return String(row.ru??row.en??"—");}
@@ -54,9 +53,7 @@ export default async function BatchPage({params,searchParams}:{params:Promise<{i
  const daysRemaining=businessDaysRemaining(batch.expiry_date);
  const history=[{at:batch.created_at as string,title:"Партия зарегистрирована",detail:batch.batch_number as string},...(batch.updated_at!==batch.created_at?[{at:batch.updated_at as string,title:"Карточка партии обновлена",detail:batchStatuses[batch.status]??batch.status}]:[]),...(batch.status_changed_at?[{at:batch.status_changed_at as string,title:"Изменено состояние партии",detail:batch.status_reason||batchStatuses[batch.status]||batch.status}]:[]),...(movements??[]).map(item=>({at:item.created_at as string,title:movementNames[item.movement_type]??item.movement_type,detail:`${number(item.quantity)} ${units[item.uom]??item.uom} · ${item.reference||item.reason||"без комментария"}`}))].sort((a,b)=>new Date(b.at).getTime()-new Date(a.at).getTime());
  const product=one(batch.product);const supplier=one(sourceShipment?.supplier);
- // The same number as in the list of stock: one decimal, without a production date by the term of the product card.
- const shelfPct=remainingShelfLifePct({expiry_date:batch.expiry_date,manufacture_date:batch.manufacture_date,shelf_life_days:product?.shelf_life_days??null},businessToday());
- const shelfLife={shelf_life_percent:shelfPct==null?null:Math.round(shelfPct*10)/10,manufacture_date:batch.manufacture_date};
+ const shelfLife=batchShelfLife(batch,product?.shelf_life_days??null,daysRemaining);
  // Design step 2: the key figures stay at the top; the blocks of «Основное» fold, each with its summary; what needs
  // attention is said above the tabs and never folds. The open blocks are the choice remembered on this device.
  const folds=await foldState();const tab=["balances","movements","reservations","source","documents","history"].includes(notices.tab??"")?notices.tab:"main";
