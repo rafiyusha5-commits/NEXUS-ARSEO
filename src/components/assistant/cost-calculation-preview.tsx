@@ -9,7 +9,7 @@ export type CostData = {
 };
 const units:Record<string,string>={piece:"шт.",box:"кор.",layer:"слой",pallet:"пал.",truck:"фура"};
 const basis:Record<string,string>={received:"Принято",shipped:"Отгружено",confirmed:"Подтверждено поставщиком",ordered:"Заказано"};
-const rates:Record<string,string>={expense:"Распределённая стоимость товара",same_currency:"Одна валюта",customs_declaration:"Подтверждённая ДТ",calculation:"Предварительный курс без ДТ"};
+const rates:Record<string,string>={expense:"Распределённая стоимость товара",same_currency:"Одна валюта",customs_declaration:"На дату ДТ",calculation:"Предварительный курс без ДТ"};
 export function CostCalculationPreview({preview:p}:{preview:CostData}){
  const preliminary=p.lines.some(l=>l.goods_rate_basis==="calculation");
  return <>
@@ -30,7 +30,7 @@ export function CostCalculationPreview({preview:p}:{preview:CostData}){
    <p><strong>За единицу: {l.unit_landed_cost} {p.currency}</strong></p>
    <p>{rates[l.goods_rate_basis]??l.goods_rate_basis}{l.goods_rate!==null&&<> · курс {l.goods_rate}</>}{l.goods_rate_date&&<> · {l.goods_rate_date}</>}</p>
   </li>)}</ul>
-  {preliminary&&<p role="note" className="admin-message">Без подтверждённой ДТ расчёт предварительный. Такая версия не может быть утверждена до устранения причины и нового расчёта.</p>}
+  {preliminary&&<p role="note" className="admin-message">Без ДТ с датой расчёт предварительный. Такая версия не может быть утверждена до устранения причины и нового расчёта.</p>}
   <p className="form-help">Исключено позиций с нулевым количеством: {p.excluded_count}. Стоимость товара не учитывается дважды. База закупки отделена от годного остатка; повреждения и недостачи не создают товар.</p>
   <p className="admin-message">Будет создан только черновик версии {p.version}. Автоматического утверждения, оплаты или распределения расходов нет. Стоимость партий и остатки не изменятся.{p.approved_version!==null&&<> Утверждённая версия {p.approved_version} сохраняется.</>}</p>
   <p className="form-help">При изменении исходных данных, прав или версии понадобится новый предпросмотр.</p>

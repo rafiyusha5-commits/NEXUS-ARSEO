@@ -35,11 +35,12 @@ export async function loadSpreadItems(supabase: SupabaseClient, shipmentId: stri
   });
 }
 
-export type Declaration = { id: string; title: string; number: string | null; date: string | null; approved: boolean; file: { id: string; name: string; mimeType: string } | null };
+export type Declaration = { id: string; title: string; number: string | null; /** null — the calculation cannot take the rate by it. */ date: string | null; file: { id: string; name: string; mimeType: string } | null };
 type DeclarationRow = { document: One<{ id: string; title: string; document_number: string | null; document_date: string | null; status: string; archived_at: string | null; original_filename: string | null; mime_type: string | null;
   versions: { id: string; is_current: boolean }[] | null }> };
 
-/** Customs declarations of a shipment and of its vehicles; confirmed ones first, as the calculation takes only them. */
+/** Customs declarations of a shipment and of its vehicles, as the calculation sees them (202701010300): any that is not
+ *  rejected; the latest first, those without a date last. */
 export async function loadDeclarations(supabase: SupabaseClient, shipmentId: string): Promise<Declaration[]> {
   const { data: vehicles } = await supabase.from("shipment_transports").select("id").eq("shipment_id", shipmentId);
   const { data } = await supabase.from("document_links").select("document:documents!inner(id,title,document_number,document_date,status,archived_at,original_filename,mime_type,type:document_types!inner(code),versions:document_versions!document_versions_document_id_fkey(id,is_current))")
@@ -47,12 +48,12 @@ export async function loadDeclarations(supabase: SupabaseClient, shipmentId: str
   const found = new Map<string, Declaration>();
   for (const { document } of data ?? []) {
     const row = one(document);
-    if (!row || row.archived_at) continue;
+    if (!row || row.archived_at || row.status === "rejected") continue;
     const version = row.versions?.find(item => item.is_current);
-    found.set(row.id, { id: row.id, title: row.title, number: row.document_number, date: row.document_date, approved: row.status === "approved" && row.document_date !== null,
+    found.set(row.id, { id: row.id, title: row.title, number: row.document_number, date: row.document_date,
       file: version ? { id: version.id, name: row.original_filename ?? "файл", mimeType: row.mime_type ?? "" } : null });
   }
-  return [...found.values()].sort((a, b) => Number(b.approved) - Number(a.approved) || (b.date ?? "").localeCompare(a.date ?? ""));
+  return [...found.values()].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 }
 
 type PreviousRow = { product_id: string; unit_landed_cost: number | string; calculation: One<{ calculated_at: string; currency: One<{ code: string }> }> };

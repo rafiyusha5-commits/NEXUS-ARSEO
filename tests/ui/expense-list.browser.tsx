@@ -12,7 +12,8 @@ import type { SpreadItem } from "../../src/lib/finance/spread";
 
 // «Расходы и себестоимость» as a list of things to do (owner decision 23.12.2026): the real list and cards, the address
 // decides what is open, as on the page. Synthetic shipments, payees and sums only. ?rights=view — an employee who may
-// only look, ?rights=pay — one who only marks payments; ?declaration=none|draft — the declaration of the shipment.
+// only look, ?rights=pay — one who only marks payments; ?declaration=none|undated|dated — a calculation by the rate of
+// its own day: without a declaration, by one without a date, made before the date was there.
 const id = (n: number) => `ac500000-0000-4000-8000-0000000000${String(n).padStart(2, "0")}`;
 const query = new URLSearchParams(location.search), role = query.get("rights"), only = query.get("shipment"), manage = !role;
 const rights = new Set(manage ? ["finance.view", "finance.manage", "finance.confirm", "finance.pay", "costing.calculate", "costing.approve", "prices.purchase.view"] : role === "pay" ? ["finance.view", "finance.pay"] : ["finance.view"]);
@@ -30,7 +31,7 @@ const currencies = [{ id: id(90), code: "KZT" }, { id: id(91), code: "EUR" }];
 const names = ["Печенье овсяное с клюквой 120 г", "Мармелад фруктовый 200 г", "Шоколад молочный 100 г", "Вафли сливочные 90 г", "Карамель мятная 150 г", "Пастила яблочная 80 г", "Драже ореховое 60 г"];
 const items: SpreadItem[] = names.map((name, n) => ({ id: id(20 + n), sku: String(1001 + n), name, quantity: 4000 - n * 500, weight: n === 6 ? null : 0.15 + n * 0.05, volume: 0.001 * (n + 1), price: 1.2 }));
 const file = (name: string) => ({ id: id(71), name, mimeType: "image/png" });
-const declarations: Declaration[] = query.get("declaration") === "none" ? [] : [{ id: id(72), title: "Декларация (пример)", number: "00000/101226/0000001", date: "2026-12-10", approved: query.get("declaration") !== "draft", file: file("декларация.png") }];
+const declarations: Declaration[] = query.get("declaration") === "none" ? [] : [{ id: id(72), title: "Декларация (пример)", number: "00000/101226/0000001", date: query.get("declaration") === "undated" ? null : "2026-12-10", file: file("декларация.png") }];
 
 function Page() {
   const [sent, setSent] = useState("");
@@ -45,7 +46,7 @@ function Page() {
   const unit = (n: number, before: number | null, now: number, basis: string) => ({ id: id(30 + n), sku: String(1001 + n), name: names[n], quantity: 9800, costQuantity: 10000, costQuantityBasis: "shipped", goods: 3000000, expenses: 126000, unit: now, before,
     goods_rate: "505.4", goods_rate_date: "2026-12-10", goods_rate_basis: basis });
   const calculations: Calculation[] = versions.filter(item => item.shipmentId === cost).map(item => ({ id: item.id, version: item.version, status: item.status, currency: "KZT", calculatedAt: item.calculatedAt, goods: item.total - 380000, expenses: 380000, total: item.total,
-    planned: 400000, plannedWithoutRate: 0, withdrawn: 0, items: [unit(0, 921.4, 938.12, declarations[0]?.approved ? "customs_declaration" : "calculation"), unit(1, 540, 612.5, declarations[0]?.approved ? "customs_declaration" : "calculation"), unit(2, null, 45.1234, declarations[0]?.approved ? "customs_declaration" : "calculation")] }));
+    planned: 400000, plannedWithoutRate: 0, withdrawn: 0, items: [unit(0, 921.4, 938.12, query.get("declaration") ? "calculation" : "customs_declaration"), unit(1, 540, 612.5, query.get("declaration") ? "calculation" : "customs_declaration"), unit(2, null, 45.1234, query.get("declaration") ? "calculation" : "customs_declaration")] }));
   return <main className="app-shell"><section className="workspace admin-workspace">
     <header className="topbar"><div><p className="eyebrow">Финансы</p><h1>Расходы и себестоимость</h1></div><div className="topbar-actions todo-menus">
       {manage && <a className="primary button-link" href={financeHref({ shipment: only, panel: "new" })}>+ Расход</a>}

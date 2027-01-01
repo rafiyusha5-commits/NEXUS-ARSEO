@@ -132,8 +132,8 @@ try {
     await bigEnough(drawer.getByRole('button', { name: 'Всё верно, утвердить' }), 'the approval'); await drawer.getByRole('button', { name: 'Всё верно, утвердить' }).click();
     assert.deepEqual(await sent('approve'), { p_calculation_id: id(64), at_cost: id(52), at_shipment: id(52), at_next: `expense:${id(6)}` });
     await page.keyboard.press('Escape'); await page.waitForURL(new RegExp(`shipment=${id(52)}$`));
-    // Without a confirmed declaration it cannot be approved, and the card says why.
-    for (const [declaration, text] of [['none', /Таможенной декларации у поставки нет.*Утвердить пока нельзя.*Подтвердите таможенную декларацию/], ['draft', /не подтверждена: курс по ней не берётся.*Утвердить пока нельзя/]]) {
+    // Without a declaration that has a date it cannot be approved, and the card says what to do.
+    for (const [declaration, text] of [['none', /Таможенной декларации у поставки нет.*Утвердить пока нельзя.*Загрузите таможенную декларацию с датой/], ['undated', /без даты: курс по ней не берётся.*Утвердить пока нельзя.*Укажите дату в карточке декларации/], ['dated', /от 10\.12\.2026.*Утвердить пока нельзя.*декларация с датой привязана к каждой машине/]]) {
       await page.goto(`${url}/finance?cost=${id(52)}&declaration=${declaration}`); await drawer.waitFor(); assert.match(await plain(drawer), text); assert.equal(await drawer.getByRole('button', { name: 'Всё верно, утвердить' }).count(), 0); await fits(`declaration ${declaration}`);
     }
     await page.goto(`${url}/finance?cost=${id(54)}`); await drawer.getByRole('button', { name: 'Рассчитать себестоимость' }).click(); assert.deepEqual(await sent('calculate'), { at_cost: id(54), shipment_id: id(54), target_currency_id: id(90) });

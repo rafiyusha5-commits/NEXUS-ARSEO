@@ -77,12 +77,13 @@ export function CostCard({ shipmentId, shipments, only, currencies, target, stat
     <p className="form-help">В себестоимость входят только фактические расходы. Товар, который не пришёл, в расчёт не входит.</p></div>;
 
   const [latest, ...earlier] = versions, kind = state?.kind ?? "ready", draft = latest?.status === "draft";
-  const preliminary = latest !== undefined && draft && isPreliminaryCalculation(latest.items), confirmed = declarations.some(item => item.approved);
+  const preliminary = latest !== undefined && draft && isPreliminaryCalculation(latest.items), undated = declarations.find(item => !item.date);
   const outdated = kind === "stale" || (latest?.withdrawn ?? 0) > 0;
   let action: ReactNode = null;
   if (kind === "wait") action = <p className="form-help warning-text">Сначала распределите ещё {expensesCount(state?.kind === "wait" ? state.count : 0)}: без них себестоимость не посчитать.</p>;
   else if (!latest || kind === "ready" || outdated) action = <>{outdated && <p className="form-help warning-text">После расчёта расходы изменились: нужен новый.</p>}{may.calculate ? calculation(latest ? "Рассчитать заново" : "Рассчитать себестоимость", false) : <p className="form-help">Считает сотрудник с правом рассчитывать себестоимость.</p>}</>;
-  else if (draft && preliminary) action = <p className="form-help warning-text">Утвердить пока нельзя: закупка пересчитана по курсу на день расчёта. {confirmed ? "Декларация уже подтверждена, рассчитайте заново." : "Подтвердите таможенную декларацию с датой и рассчитайте заново."}</p>;
+  else if (draft && preliminary) action = <p className="form-help warning-text">Утвердить пока нельзя: закупка пересчитана по курсу на день расчёта. {undated ? <>Укажите дату <Link href={`/documents/${undated.id}`} prefetch={false}>в карточке декларации</Link> и рассчитайте заново.</>
+    : declarations.length ? "Проверьте, что декларация с датой привязана к каждой машине, и рассчитайте заново." : "Загрузите таможенную декларацию с датой и рассчитайте заново."}</p>;
   else if (draft && may.approve) action = <form action={approve} className="cost-act"><input type="hidden" name="p_calculation_id" value={latest.id}/>{place}{next && <input type="hidden" name="at_next" value={next}/>}
     <PendingSubmitButton className="primary" pendingText="Утверждаем…">Всё верно, утвердить</PendingSubmitButton></form>;
   else if (draft) action = <p className="form-help">Утверждает сотрудник с правом утверждать себестоимость.</p>;
@@ -91,7 +92,7 @@ export function CostCard({ shipmentId, shipments, only, currencies, target, stat
   const sheet = declarations.find(item => item.file) ?? declarations[0];
   return <div className="doc-two">
     <div className="cost-sheet">{sheet ? <DocumentSheet documentId={sheet.id} file={sheet.file} title={sheet.title}/> : <div className="doc-sheet doc-sheet-none"><p>Таможенной декларации у поставки нет. <Link href={`/shipments/${shipmentId}?tab=documents`} prefetch={false}>Документы поставки</Link></p></div>}
-      {declarations.length > 0 && <ul className="cost-declarations">{declarations.map(item => <li key={item.id}><Link href={`/documents/${item.id}`} prefetch={false}>{item.number ? `Декларация ${item.number}` : item.title}</Link><small className={item.approved ? undefined : "warning-text"}>{item.date ? `от ${dayText(item.date)}` : "без даты"}{!item.approved && ", не подтверждена: курс по ней не берётся"}</small></li>)}</ul>}</div>
+      {declarations.length > 0 && <ul className="cost-declarations">{declarations.map(item => <li key={item.id}><Link href={`/documents/${item.id}`} prefetch={false}>{item.number ? `Декларация ${item.number}` : item.title}</Link><small className={item.date ? undefined : "warning-text"}>{item.date ? `от ${dayText(item.date)}` : "без даты: курс по ней не берётся"}</small></li>)}</ul>}</div>
     <div className="doc-side cost-card">
       {latest && <Latest version={latest} parts={outdated ? null : parts}/>}
       {!latest && kind !== "wait" && <p className="form-help">Все расходы распределены. Nexus сложит цену товара и расходы и покажет, сколько стоит одна штука.</p>}

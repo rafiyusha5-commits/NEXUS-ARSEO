@@ -14,6 +14,9 @@ const NAME_RULES: { code: string; reason: string; pattern: RegExp }[] = [
   // «ДС» in a file name is a declaration of conformity (owner, 16.12.2026), not a supplementary agreement.
   { code: "conformity_declaration", reason: "в имени «ДС» или декларация о соответствии", pattern: /(?<![\p{L}])дс(?![\p{L}])|декларац\p{L}*\s+о\s+соответстви|declaration\s+of\s+conformity/u },
   { code: "certificate", reason: "в имени сертификат", pattern: /сертификат|certificate|(?<![\p{L}])(еаэс|eac)(?![\p{L}])/u },
+  // The rate of the purchase, the stage and the duty follow the import declaration only. The export declaration of the
+  // supplier, a transit one and the declaration of the customs value («ДТС») are other customs papers.
+  { code: "customs_document", reason: "в имени экспортная или транзитная декларация, «ДТС»", pattern: /(?:экспортн|транзитн)\p{L}*\s+(?:таможенн\p{L}*\s+)?деклар|(?:export|transit)\s+(?:customs\s+)?declaration|(?<![\p{L}])дтс(?![\p{L}])|деклар\p{L}*\s+таможенн\p{L}*\s+стоимост/u },
   { code: "customs_declaration", reason: "в имени «ДТ» или декларация", pattern: /(?<![\p{L}])(дт|гтд)(?![\p{L}])|декларац|declaration/u },
   { code: "packing_list", reason: "в имени упаковочный лист", pattern: /упаковочн|packing/ },
   { code: "specification", reason: "в имени спецификация", pattern: /специфик|specification/ },

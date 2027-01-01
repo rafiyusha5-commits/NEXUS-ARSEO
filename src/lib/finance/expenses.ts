@@ -79,7 +79,7 @@ export function describeGoodsRate(line: { goods_rate?: number | string | null; g
   return basis === "calculation" ? `оценка: ${text}` : text;
 }
 
-// Foreign purchase costs without a confirmed customs declaration remain preliminary.
+// Foreign purchase costs without a customs declaration that has a date remain preliminary.
 export function isPreliminaryCalculation(lines: readonly { goods_rate_basis?: string | null }[] | null | undefined): boolean {
   return (lines ?? []).some((line) => line.goods_rate_basis === "calculation");
 }
