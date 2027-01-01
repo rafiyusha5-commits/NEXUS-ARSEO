@@ -137,3 +137,14 @@ test("cardValues keeps an amount read outside invoices only for payment document
   assert.equal(cardValues(data, "certificate").amount, undefined);
   assert.equal(cardValues({ document_card: { amount: { value: "10", currency: "USD", confidence: 0.6 } } }, "proforma").amount?.value, "10", "invoice amounts as before");
 });
+
+test("the card of a customs declaration gets the number and the date of its form, for the rate of the purchase", () => {
+  const form = (kind: string, number = "50123/041126/0000123") => ({ customs_record: { kind, fields: [
+    { label: "Номер декларации", value: number }, { label: "Дата регистрации (из номера ДТ)", value: "2026-11-04" }, { label: "Курс валюты (гр. 23)", value: "550,25" }] } });
+  assert.deepEqual(cardValues(form("declaration"), "customs_declaration"), {
+    document_number: { value: "50123/041126/0000123", confidence: 0.95 }, document_date: { value: "2026-11-04", confidence: 0.95 } });
+  assert.deepEqual(cardValues(form("declaration"), "customs_document"), {}, "only a document of this type");
+  assert.deepEqual(cardValues(form("transit"), "customs_declaration"), {}, "a transit declaration has another date");
+  assert.equal(cardValues(form("declaration", "not a number"), "customs_declaration").document_number, undefined);
+  assert.deepEqual(cardValues({ customs_record: { kind: "declaration" } }, "customs_declaration"), {});
+});

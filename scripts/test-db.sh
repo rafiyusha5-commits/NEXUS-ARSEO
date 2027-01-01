@@ -412,6 +412,9 @@ echo "re-applying document migrations (idempotency check)"
 # Spreading an expense paid in advance (202701010200) replaces save_exact_expense_allocation of 202611050100 and the allocation
 # check of the assistant of 202610240700 re-applied above. Idempotent.
 "${PSQL[@]}" -f "$ROOT/supabase/migrations/202701010200_allocation_of_prepaid_expense.sql" >/dev/null
+# The rate by a loaded declaration (202701010300) replaces shipment_item_rate_date of 202609279100 and approve_shipment_cost
+# of 202611160100 re-applied above. Idempotent.
+"${PSQL[@]}" -f "$ROOT/supabase/migrations/202701010300_rate_by_loaded_declaration.sql" >/dev/null
 
 # The requests of the application against this schema (docs/regression-guards.md). Needs the packages of the project:
 # without them, as in the Docker runner, the check is left out; CI must run it.

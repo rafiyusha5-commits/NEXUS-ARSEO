@@ -194,6 +194,18 @@ const DATE_BY_TYPE: Record<string, string[]> = {
 // Document types whose amount may come from the reading outside invoices (expenses from documents, 20.12.2026).
 const PAYABLE_TYPES = new Set(["transport_order", "payment_invoice", "act"]);
 
+/** The number and the date of a goods declaration from its own form parser (customs.ts): the rate of the purchase is taken
+ *  on that date, so the card must not stay empty. An export or a transit declaration is not a goods declaration. */
+function declarationCard(data: Record<string, unknown> | null | undefined): CardFields {
+  const record = data?.customs_record as { kind?: unknown; fields?: unknown } | null | undefined;
+  if (!record || typeof record !== "object" || record.kind !== "declaration" || !Array.isArray(record.fields)) return {};
+  const field = (label: string) => (record.fields as Array<{ label?: unknown; value?: unknown } | null>).find(item => item?.label === label)?.value;
+  const number = field("Номер декларации"), date = field("Дата регистрации (из номера ДТ)"), result: CardFields = {};
+  if (typeof number === "string" && /^\d{5,8}\/\d{6}\/\d{7}$/u.test(number)) result.document_number = { value: number, confidence: 0.95 };
+  if (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(date)) result.document_date = { value: date, confidence: 0.95 };
+  return result;
+}
+
 /** The values for the card of a document of type `typeCode` from what its recognition stored. */
 export function cardValues(data: Record<string, unknown> | null | undefined, typeCode: string): CardFields {
   const stored = data?.document_card && typeof data.document_card === "object" ? data.document_card as CardFields : {};
@@ -209,5 +221,5 @@ export function cardValues(data: Record<string, unknown> | null | undefined, typ
   const date = pick(DATE_BY_TYPE[typeCode]);
   const iso = typeof date === "string" ? (/^\d{4}-\d{2}-\d{2}$/u.test(date) ? date : parseCardDate(date)) : null;
   if (iso) result.document_date = { value: iso, confidence: 0.85 };
-  return result;
+  return typeCode === "customs_declaration" ? { ...result, ...declarationCard(data) } : result;
 }

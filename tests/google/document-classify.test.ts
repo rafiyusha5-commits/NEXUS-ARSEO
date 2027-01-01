@@ -13,6 +13,9 @@ describe("suggested document type of a Drive file", () => {
     assert.equal(code("Закуп / Packing list.xlsx"), "packing_list");
     assert.equal(code("Закуп / Спецификация 3.pdf"), "specification");
     assert.equal(code("Растаможка / ДТ 10228010.pdf"), "customs_declaration");
+    for (const name of ["Экспортная декларация (пример).pdf", "Export declaration 7.pdf", "Транзитная декларация (пример).pdf", "ДТС 01ABC.pdf", "Декларация таможенной стоимости.pdf"])
+      assert.equal(code(`Растаможка / Результат растаможки / ${name}`), "customs_document", `${name}: not the import declaration the rate is taken by`);
+    assert.equal(code("Растаможка / Декларация на товары, экспорт в КЗ.pdf"), "customs_declaration");
     assert.equal(code("Закуп / Сертификат соответствия.pdf"), "certificate");
     assert.equal(code("Закуп / Декларация о соответствии ЕАЭС.pdf"), "conformity_declaration");
     assert.equal(code("Закуп / Сертификат ЕАЭС.pdf"), "certificate");

@@ -71,9 +71,10 @@ end $$;
 grant execute on function pg_temp.fails(text,text) to authenticated;
 
 
--- A single approved declaration applies to the whole shipment. Truck/receipt dates are deliberately different.
+-- A single loaded declaration applies to the whole shipment, nobody has to approve it (202701010300). Truck/receipt dates
+-- are deliberately different.
 insert into public.documents(id,document_type_id,title,document_date,status,uploaded_by)
-select 'db800000-0000-4000-8000-000000000001',id,'Customs declaration',pg_temp.today()-20,'approved','db000000-0000-4000-8000-000000000001'
+select 'db800000-0000-4000-8000-000000000001',id,'Customs declaration',pg_temp.today()-20,'uploaded','db000000-0000-4000-8000-000000000001'
 from public.document_types where code='customs_declaration';
 insert into public.document_links(document_id,entity_type,entity_id,created_by) values
 ('db800000-0000-4000-8000-000000000001','shipment','db300000-0000-4000-8000-000000000001','db000000-0000-4000-8000-000000000001');
@@ -102,13 +103,20 @@ select pg_temp.fails($q$select public.approve_shipment_cost((select id from publ
 select public.calculate_shipment_cost('db300000-0000-4000-8000-000000000001',pg_temp.cur('KZT'));
 select public.approve_shipment_cost((select id from public.cost_calculations where version_number=3 and shipment_id='db300000-0000-4000-8000-000000000001'));
 reset role;
--- Unapproved and removed declarations cannot silently supply a final rate.
-update public.documents set status='under_review' where id='db800000-0000-4000-8000-000000000001';
+-- Rejected, undated and removed declarations cannot silently supply a final rate.
+update public.documents set status='rejected' where id='db800000-0000-4000-8000-000000000001';
 set role authenticated;
 select public.calculate_shipment_cost('db300000-0000-4000-8000-000000000001',pg_temp.cur('KZT'));
 select pg_temp.fails($q$select public.approve_shipment_cost((select id from public.cost_calculations where version_number=4 and shipment_id='db300000-0000-4000-8000-000000000001'))$q$,'предварительный');
 reset role;
-update public.documents set status='approved' where id='db800000-0000-4000-8000-000000000001';
+update public.documents set status='approved',document_date=null where id='db800000-0000-4000-8000-000000000001';
+do $$begin
+ assert (select basis='calculation' and rate_date=pg_temp.today() from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000001')), 'no date in the card';
+end $$;
+update public.documents set status='under_review',document_date=pg_temp.today()-5 where id='db800000-0000-4000-8000-000000000001';
+do $$begin
+ assert (select basis='customs_declaration' and rate_date=pg_temp.today()-5 from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000001')), 'any status but rejected';
+end $$;
 update public.document_links set removed_at=now(),removed_by='db000000-0000-4000-8000-000000000001' where document_id='db800000-0000-4000-8000-000000000001';
 do $$begin
  assert (select basis='calculation' from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000001'));
@@ -119,10 +127,14 @@ end $$;
 -- A vehicle-specific declaration wins; changing its allocation also invalidates a calculation.
 update public.document_links set removed_at=null,removed_by=null where document_id='db800000-0000-4000-8000-000000000001';
 insert into public.documents(id,document_type_id,title,document_date,status,uploaded_by)
-select 'db800000-0000-4000-8000-000000000002',id,'Vehicle customs declaration',pg_temp.today()-20,'approved','db000000-0000-4000-8000-000000000001'
+select 'db800000-0000-4000-8000-000000000002',id,'Vehicle customs declaration',null,'uploaded','db000000-0000-4000-8000-000000000001'
 from public.document_types where code='customs_declaration';
 insert into public.document_links(document_id,entity_type,entity_id,created_by) values
 ('db800000-0000-4000-8000-000000000002','shipment_transport','db400000-0000-4000-8000-000000000002','db000000-0000-4000-8000-000000000001');
+do $$begin
+ assert (select basis='calculation' from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000002')), 'the undated declaration of the vehicle does not give way to the date of another one';
+end $$;
+update public.documents set document_date=pg_temp.today()-20 where id='db800000-0000-4000-8000-000000000002';
 do $$begin
  assert (select rate_date=pg_temp.today()-20 from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000002')), 'vehicle declaration wins';
  assert (select rate_date=pg_temp.today()-5 from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000003')), 'another vehicle keeps shipment declaration';
@@ -137,6 +149,11 @@ reset role;
 insert into public.document_links(document_id,entity_type,entity_id,created_by) values
 ('db800000-0000-4000-8000-000000000001','shipment_transport','db400000-0000-4000-8000-000000000002','db000000-0000-4000-8000-000000000001');
 update public.shipment_items set shipment_transport_id='db400000-0000-4000-8000-000000000002' where id='db600000-0000-4000-8000-000000000002';
-select pg_temp.fails($q$select * from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000002')$q$,'разными датами');
+select pg_temp.fails($q$select * from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000002')$q$,'разными датами.*Таможенный документ');
+-- An export declaration of the supplier kept as «Таможенный документ» has its own date and does not argue with the import one.
+update public.documents set document_type_id=(select id from public.document_types where code='customs_document') where id='db800000-0000-4000-8000-000000000001';
+do $$begin
+ assert (select basis='customs_declaration' and rate_date=pg_temp.today()-20 from private.shipment_item_rate_date('db600000-0000-4000-8000-000000000002')), 'only the import declaration';
+end $$;
 rollback;
 \echo 'customs purchase rate and stale approval checks passed'

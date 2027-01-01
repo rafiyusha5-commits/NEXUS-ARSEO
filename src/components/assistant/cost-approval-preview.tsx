@@ -6,7 +6,7 @@ export type CostApprovalData={
 };
 const units:Record<string,string>={piece:"шт.",box:"кор.",layer:"слой",pallet:"пал.",truck:"фура"};
 const basis:Record<string,string>={received:"Принято",shipped:"Отгружено",confirmed:"Подтверждено поставщиком",ordered:"Заказано"};
-const rates:Record<string,string>={expense:"Распределённая стоимость товара",same_currency:"Одна валюта",customs_declaration:"Подтверждённая ДТ"};
+const rates:Record<string,string>={expense:"Распределённая стоимость товара",same_currency:"Одна валюта",customs_declaration:"На дату ДТ"};
 export function CostApprovalPreview({preview:p}:{preview:CostApprovalData}){
  return <>
   <h4>{p.shipment_number} · утверждение версии {p.version}</h4>
