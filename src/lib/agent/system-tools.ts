@@ -2,6 +2,7 @@
 import { SYSTEM_SECTIONS, SYSTEM_BY_KEY } from "./system-registry.ts";
 import { validateSearchInput } from "./search-input.ts";
 import { maskDataText, maskOutgoing, maskSensitive } from "./masking.ts";
+import { recordDateText } from "./time.ts";
 import type { AgentTool, ToolField, ToolRow, ShipmentRow } from "./types.ts";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LABELS: Record<string, string> = {
@@ -22,8 +23,8 @@ function object(v: unknown): Record<string, unknown> { return v && typeof v === 
 function scalar(v: unknown): string | null {
  if (typeof v === "number") return Number.isFinite(v) ? new Intl.NumberFormat("ru-RU",{maximumFractionDigits:6}).format(v) : null;
  if (typeof v === "boolean") return v ? "Да" : "Нет";
- if (typeof v === "string") return maskDataText(v,600);
- if (Array.isArray(v)) return v.every(item => typeof item === "string" || typeof item === "number") ? maskDataText(v.join(", "),600) : null;
+ if (typeof v === "string") return recordDateText(v) ?? maskDataText(v,600);
+ if (Array.isArray(v)) return v.every(item => typeof item === "string" || typeof item === "number") ? maskDataText(v.map(item => typeof item === "string" ? recordDateText(item) ?? item : item).join(", "),600) : null;
  const localized=object(v); return typeof localized.ru === "string" ? maskDataText(localized.ru,1500) : typeof localized.en === "string" ? maskDataText(localized.en,1500) : null;
 }
 function calculatorPurchase(row: ShipmentRow): Record<string,string|number|null> {
