@@ -226,5 +226,29 @@ do $$begin
  assert not has_function_privilege('authenticated','private.assortment_free_stock()','execute');
  assert not has_function_privilege('authenticated','private.abc_class(numeric,numeric,numeric)','execute');
 end $$;
+
+-- 202701020100: receipts typed in after the fact, 5 days ago. The days count from the actual arrival, not from the typing.
+--   E came 100 days ago (the date of its batch), 10 pieces were shipped from it 30 days ago -> 30 days without sales, not 5.
+--   D came in two trucks: the first 80 days ago (its receipt), the second 10 days ago (the date of the batch) -> 80 days.
+--   G: G1 was sold out, G2 came today -> still not in the list.
+update public.inventory_movements set created_at=now()-interval '5 days' where movement_type='receipt' and batch_id in (pg_temp.batch('A7-D1'),pg_temp.batch('A7-E1'));
+update public.inventory_batches set received_at=now()-interval '10 days' where id=pg_temp.batch('A7-D1');
+update public.shipment_transport_receipts r set received_at=now()-interval '80 days' from public.shipments s where s.id=r.shipment_id and s.project_code='A7-S1';
+select set_config('request.jwt.claim.sub','a7000000-0000-4000-8000-000000000001',true);
+set local role authenticated;
+do $$
+declare s jsonb := public.idle_stock(8,26);
+        w jsonb := public.idle_stock(4,26);
+        x jsonb;
+begin
+ x:=pg_temp.row(w,'A7-E');
+ assert (x->>'idle_days')::int=30 and x->>'stock_since'=(current_date-100)::text and x->>'last_sale'=(current_date-30)::text and x->>'kind'='idle',
+   'E: the batch was in stock before the shipment from it: '||x::text;
+ x:=pg_temp.row(s,'A7-D');
+ assert (x->>'idle_days')::int=80 and x->>'stock_since'=(current_date-80)::text and x->>'kind'='idle' and x->>'pieces'='70.000',
+   'D: the first of the two trucks: '||x::text;
+ assert pg_temp.row(s,'A7-G') is null,'G: restocked today after a sell-out';
+end $$;
+reset role;
 rollback;
 \echo assortment_abc: all checks passed

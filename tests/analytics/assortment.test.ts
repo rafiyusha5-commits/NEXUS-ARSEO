@@ -32,6 +32,10 @@ describe("assortment report", () => {
       last_sale: null, stock_since: "2026-08-29", idle_days: 100, sold_13w: "0", cover_weeks: null, nearest_expiry: null, warehouses: 1, held: false, in_program: false };
     assert.equal(idleReason(row, 8), "не отгружался с прихода 29.08.2026 (100 дн.)");
     assert.equal(idleReason({ ...row, last_sale: "2026-10-01", idle_days: 67 }, 8), "последняя отгрузка 01.10.2026 — 67 дн. без продаж (порог 8 нед.)");
+    assert.equal(idleReason({ ...row, last_sale: "2026-10-01", stock_since: "2026-10-01", idle_days: 67 }, 8), "последняя отгрузка 01.10.2026 — 67 дн. без продаж (порог 8 нед.)");
+    // Sold out and brought again: the days count from the arrival, and the text says so.
+    assert.equal(idleReason({ ...row, last_sale: "2026-08-01", stock_since: "2026-10-01", idle_days: 67 }, 8),
+      "последняя отгрузка 01.08.2026, нынешний остаток пришёл 01.10.2026 — 67 дн. без продаж (порог 8 нед.)");
     assert.equal(idleReason({ ...row, kind: "overstock", cover_weeks: "117.0", sold_13w: "10.000" }, 8), "запаса на 117 нед. при продажах 10 шт. за 13 недель");
   });
   it("exports profit columns only with purchase prices and keeps text as text", () => {

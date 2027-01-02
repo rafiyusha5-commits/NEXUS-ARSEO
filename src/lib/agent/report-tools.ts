@@ -7,6 +7,7 @@ import { businessToday } from "../dates/business-day.ts";
 import { parseShortageParams } from "../sales/order-shortage.ts";
 import { maskOutgoing, maskReportText } from "./masking.ts";
 import { HISTORY_WEEKS, abcReport, idleReport, rhythmReport, shortagesReport, stockCoverProductReport, stockCoverReport, supplierOrderReport } from "./report-shapes.ts";
+import { recordDateText } from "./time.ts";
 import type { AgentTool, ParamSchema, ShipmentRow, ToolField, ToolRow } from "./types.ts";
 
 type Params = Record<string, string | number>;
@@ -140,7 +141,7 @@ function text(value: unknown, depth = 0): string | null {
   if (typeof value === "number") return Number.isFinite(value) ? number(value) : null;
   if (typeof value === "boolean") return value ? "да" : "нет";
   if (typeof value === "string" && DECIMAL_TEXT.test(value)) return number(Number(value));
-  if (typeof value === "string") return UUID.test(value) ? null : maskReportText(value, 300);
+  if (typeof value === "string") return UUID.test(value) ? null : recordDateText(value) ?? maskReportText(value, 300);
   if (Array.isArray(value)) {
     if (value.every(item => !record(item) && !Array.isArray(item))) return maskReportText(value.map(item => text(item, depth + 1)).filter(Boolean).join(", "), 300) || null;
     return depth < 1 ? `${value.length} записей` : null;
