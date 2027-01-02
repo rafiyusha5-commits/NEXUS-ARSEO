@@ -25,7 +25,8 @@ describe("assistant reports (get_report)", () => {
   it("is a registered tool, available in Telegram, with a fixed list of report functions", () => {
     assert.equal(TOOL_BY_NAME.get("get_report"), tool);
     assert.ok(channelAllowsTool("telegram", "get_report"));
-    assert.equal(REPORT_RPCS.size, REPORTS.length);
+    assert.equal(new Set(REPORTS.map(report => report.key)).size, REPORTS.length, "every report has its own name");
+    assert.deepEqual(REPORT_RPCS, new Set(REPORTS.map(report => report.rpc)));
     for (const report of REPORTS) assert.ok(report.permissions.length || report.anyPermissions.length, `${report.key} needs a permission`);
     assert.deepEqual(tool.scope?.sections.map(section => section.key), REPORTS.map(report => report.key));
   });
@@ -70,6 +71,27 @@ describe("assistant reports (get_report)", () => {
     const page = await tool.run(ctx(data(priceList)), { report: "price_list", limit: 1, offset: 1 });
     assert.equal(page.rows.length, 1);
     assert.equal(page.truncated, true);
+  });
+
+  it("finds the phrase as written, and only when it is nowhere — every word of it", async () => {
+    const list = { rows: [{ name: "Сеть В" }, { name: "Сеть Б в Астане" }, { name: "Печенье Ромашка", warehouse: "Алматы" }] };
+    const found = async (query: string) => (await tool.run(ctx(data(list)), { report: "receivables", query })).rows.map(row => String(row.values.record_details).split("\n")[0]);
+    assert.deepEqual(await found("сеть в"), ["name: Сеть В"]);
+    assert.deepEqual(await found("ромашка алматы"), ["name: Печенье Ромашка"]);
+    assert.deepEqual(await found("ромашка астана"), []);
+  });
+
+  it("shows the numbers of orders and shipments, which look like a card number, and finds them by the number", async () => {
+    const lines = { rows: [{ number: "SO-2026-000123", amount: "1250000.00" }, { number: "NAR-2026-0007" }, { number: "900101300123" }] };
+    const result = await tool.run(ctx(data(lines)), { report: "receivables" });
+    assert.deepEqual(result.rows.map(row => String(row.values.record_details).split("\n")[0]), ["number: SO-2026-000123", "number: NAR-2026-0007", "number: [скрыт ИИН]"]);
+    assert.equal((await tool.run(ctx(data(lines)), { report: "receivables", query: "SO-2026-000123" })).rows.length, 1);
+    // The customer's statement writes the number inside a phrase, a count may list several; a phone next to it is hidden.
+    const phrases = { rows: [{ title: "Отгрузка по заказу SO-2026-000123" }, { title: ["SO-2026-000123", "SO-2026-000124"] }, { title: "Возврат RT-2026-000005 по заказу SO-2026-000123" }, { title: "Заказ SO-2026-000123, тел. +7 701 555 44 33" }] };
+    const shown = (await tool.run(ctx(data(phrases)), { report: "receivables" })).rows.map(row => String(row.values.record_details));
+    assert.deepEqual(shown.slice(0, 3), ["title: Отгрузка по заказу SO-2026-000123", "title: SO-2026-000123, SO-2026-000124", "title: Возврат RT-2026-000005 по заказу SO-2026-000123"]);
+    assert.doesNotMatch(shown[3], /701|555/);
+    assert.equal((await tool.run(ctx(data(phrases)), { report: "receivables", query: "заказу SO-2026-000123" })).rows.length, 2);
   });
 
   it("asks for a missing identifier instead of calling the function", async () => {

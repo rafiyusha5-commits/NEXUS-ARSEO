@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import type { PlanState } from "@/app/replenishment/order/actions";
-import { orderTotals, planLines, trucksText, unitLabel, type OrderLine } from "@/lib/replenishment/supplier-order";
+import { byShortage, orderTotals, planLines, trucksText, unitLabel, type OrderLine } from "@/lib/replenishment/supplier-order";
 
 // The order of one supplier (202612110200): the recommendation of every product and the quantity the employee orders,
 // in the product's boxes or pallets; the totals in pieces, pallets and trucks follow the edits. «В план закупок»
@@ -23,7 +23,7 @@ export function SupplierOrderTable({ lines, warehouses, plan }: { lines: OrderLi
   const names = new Map(warehouses.map(w => [w.id, w.name]));
   const shown = lines
     .filter(l => !onlyOrder || (l.recommendedUnits ?? 0) > 0 || (quantities[l.product.product_id] ?? 0) > 0 || l.blockers.length > 0)
-    .sort((a, b) => Number(b.blockers.length === 0) - Number(a.blockers.length === 0) || b.shortage - a.shortage || a.product.sku.localeCompare(b.product.sku, "ru"));
+    .sort(byShortage);
   const edited = lines.some(l => (quantities[l.product.product_id] ?? 0) !== (l.recommendedUnits ?? 0));
   const [state, formAction, pending] = useActionState(plan?.action ?? noAction, {});
   const planned = planLines(lines, quantities);

@@ -27,7 +27,8 @@ describe("control questions of the assistant", () => {
 
   it("cover the new sections, the money reports and the refusals, with unique ids", () => {
     const reports = new Set(CONTROL_QUESTIONS.flatMap(item => item.source.tool === "get_report" ? [String(item.source.input.report)] : []));
-    for (const key of ["trade_profit", "trade_accruals", "promo_results", "promo_claims", "trade_acts", "receivables", "payables", "cash_calendar"]) {
+    for (const key of ["trade_profit", "trade_accruals", "promo_results", "promo_claims", "trade_acts", "receivables", "payables", "cash_calendar",
+      "stock_cover", "stock_cover_product", "supplier_order", "lapsed_customers", "abc_revenue", "idle_stock", "order_shortages"]) {
       assert.ok(reports.has(key), key);
     }
     assert.ok(CONTROL_QUESTIONS.filter(item => item.source.tool === "refusal").length >= 3, "questions the assistant must refuse");

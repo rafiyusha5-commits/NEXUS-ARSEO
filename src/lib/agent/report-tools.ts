@@ -2,7 +2,11 @@
 // list, customer conditions and margins, payables, payment calendar, receivables, profitability, trade spend and promotion
 // results (07.12.2026), document check, daily summary, shelf life risks. Each function checks the employee's permissions itself; the report list, function names and argument
 // names are fixed here and never come from the model. The result is flattened into rows of label–value text.
-import { maskDataText, maskOutgoing } from "./masking.ts";
+import { COVER_WEEKS, parseAssortmentParams } from "../analytics/assortment.ts";
+import { businessToday } from "../dates/business-day.ts";
+import { parseShortageParams } from "../sales/order-shortage.ts";
+import { maskOutgoing, maskReportText } from "./masking.ts";
+import { HISTORY_WEEKS, abcReport, idleReport, rhythmReport, shortagesReport, stockCoverProductReport, stockCoverReport, supplierOrderReport } from "./report-shapes.ts";
 import type { AgentTool, ParamSchema, ShipmentRow, ToolField, ToolRow } from "./types.ts";
 
 type Params = Record<string, string | number>;
@@ -17,10 +21,18 @@ export type ReportDefinition = {
   needs: string;
   /** Rows nested in rows (the products of a promotion, the lines of a chain's report) are shown as rows too. */
   nested?: boolean;
+  /** What the screen makes of the function's answer: the same calculation, in the words of the screen. */
+  shape?: (value: unknown, params: Params) => unknown;
 };
 
 const id = (params: Params, name: string) => typeof params[name] === "string" ? String(params[name]) : null;
 const date = (params: Params, name: string) => typeof params[name] === "string" ? String(params[name]) : null;
+// The screens «Ассортимент» and «Недопоставки» show the last 90 days when no period is chosen; the assistant too.
+const abcPeriod = (params: Params) => { const { from, to } = parseAssortmentParams({ from: date(params, "date") ?? undefined, to: date(params, "date_to") ?? undefined }, businessToday()); return { p_from: from, p_to: to }; };
+const shortagePeriod = (params: Params) => { const { from, to } = parseShortageParams({ from: date(params, "date") ?? undefined, to: date(params, "date_to") ?? undefined }, businessToday()); return { p_from: from, p_to: to }; };
+/** Days without sales as the weeks the database takes (2 to 104); 8 weeks on the screen. */
+const idleWeeks = (params: Params) => typeof params.days === "number" ? Math.min(104, Math.max(2, Math.ceil(params.days / 7))) : 8;
+const COVER_RIGHTS = ["purchase_plans.detail", "products.view", "inventory.view", "sales.view", "shipments.view"];
 const required = (values: Record<string, string | number | null>, keys: string[]) => keys.every(key => values[key] !== null) ? values : null;
 
 export const REPORTS: readonly ReportDefinition[] = [
@@ -88,6 +100,24 @@ export const REPORTS: readonly ReportDefinition[] = [
     args: p => ({ p_month: date(p, "date") }), needs: "date — любой день месяца (по умолчанию текущий)" },
   { key: "shelf_life_risks", title: "Сроки годности под риском", rpc: "shelf_life_risks", permissions: ["inventory.view", "products.view"], anyPermissions: [],
     args: p => ({ p_horizon_days: typeof p.days === "number" ? p.days : 30 }), needs: "days — горизонт в днях (по умолчанию 30)" },
+  // The newer screens (01.01.2027): the answer goes through the calculation of the screen (report-shapes.ts).
+  { key: "stock_cover", title: "Хватит ли товара: что закончилось и закончится, на сколько дней хватит, по складам", rpc: "stock_cover", permissions: COVER_RIGHTS, anyPermissions: [],
+    args: () => ({ p_weeks: HISTORY_WEEKS }), needs: "без query — только то, что требует внимания; query — артикул, товар, бренд, поставщик или склад, тогда все состояния; days — что считать «скоро» (по умолчанию 56)",
+    shape: stockCoverReport },
+  { key: "stock_cover_product", title: "Хватит ли одного товара: склады, что едет, открытые заказы, партии, продажи по неделям", rpc: "stock_cover_product", permissions: COVER_RIGHTS, anyPermissions: [],
+    args: p => required({ p_product_id: id(p, "product_id"), p_weeks: HISTORY_WEEKS }, ["p_product_id"]), needs: "product_id; days — что считать «скоро» (по умолчанию 56)", shape: stockCoverProductReport },
+  { key: "supplier_order", title: "Заказ поставщику: сколько коробов или паллет заказать каждого товара и почему", rpc: "supplier_order", permissions: COVER_RIGHTS, anyPermissions: [],
+    args: p => ({ p_supplier_id: id(p, "counterparty_id"), p_weeks: HISTORY_WEEKS }), needs: "counterparty_id — поставщик (без него — список поставщиков); days — на сколько дней продаж заказать; query — товар", shape: supplierOrderReport },
+  { key: "lapsed_customers", title: "Клиенты, которые перестали заказывать или задерживаются против своего ритма", rpc: "customer_order_rhythm", permissions: ["sales.view", "customers.view"], anyPermissions: [],
+    args: () => ({}), needs: "без query — только перестали и задерживаются; query — клиент, тогда любое состояние", shape: rhythmReport },
+  { key: "abc_revenue", title: "ABC-анализ товаров по выручке", rpc: "assortment_abc", permissions: ["reports.view", "sales.view"], anyPermissions: [],
+    args: p => ({ ...abcPeriod(p), p_basis: "revenue" }), needs: "date и date_to — период (по умолчанию 90 дней); query — товар или бренд", shape: abcReport },
+  { key: "abc_profit", title: "ABC-анализ товаров по валовой прибыли", rpc: "assortment_abc", permissions: ["reports.view", "sales.view", "prices.purchase.view"], anyPermissions: [],
+    args: p => ({ ...abcPeriod(p), p_basis: "profit" }), needs: "date и date_to — период (по умолчанию 90 дней); query — товар или бренд", shape: abcReport },
+  { key: "idle_stock", title: "Товар, который лежит без продаж, и лишний запас", rpc: "idle_stock", permissions: ["reports.view", "inventory.view"], anyPermissions: [],
+    args: p => ({ p_weeks: idleWeeks(p), p_cover_weeks: COVER_WEEKS }), needs: "days — сколько дней без продаж (по умолчанию 56); query — товар или бренд", shape: idleReport },
+  { key: "order_shortages", title: "Недопоставки: что и сколько не довезли покупателям и что стало с остатком", rpc: "order_shortage_report", permissions: ["sales.view"], anyPermissions: [],
+    args: p => shortagePeriod(p), needs: "date и date_to — период (по умолчанию 90 дней); group (customer, product) — итоги; query — покупатель, товар или заказ", shape: shortagesReport },
 ];
 export const REPORT_BY_KEY: ReadonlyMap<string, ReportDefinition> = new Map(REPORTS.map(report => [report.key, report]));
 export const REPORT_RPCS: ReadonlySet<string> = new Set(REPORTS.map(report => report.rpc));
@@ -110,13 +140,13 @@ function text(value: unknown, depth = 0): string | null {
   if (typeof value === "number") return Number.isFinite(value) ? number(value) : null;
   if (typeof value === "boolean") return value ? "да" : "нет";
   if (typeof value === "string" && DECIMAL_TEXT.test(value)) return number(Number(value));
-  if (typeof value === "string") return UUID.test(value) ? null : maskDataText(value, 300);
+  if (typeof value === "string") return UUID.test(value) ? null : maskReportText(value, 300);
   if (Array.isArray(value)) {
-    if (value.every(item => !record(item) && !Array.isArray(item))) return maskDataText(value.map(item => text(item, depth + 1)).filter(Boolean).join(", "), 300) || null;
+    if (value.every(item => !record(item) && !Array.isArray(item))) return maskReportText(value.map(item => text(item, depth + 1)).filter(Boolean).join(", "), 300) || null;
     return depth < 1 ? `${value.length} записей` : null;
   }
   if (record(value)) {
-    if (typeof value.ru === "string") return maskDataText(value.ru, 300);
+    if (typeof value.ru === "string") return maskReportText(value.ru, 300);
     if (depth >= 2) return null;
     const parts = Object.entries(value).filter(([key]) => !SECRET_KEY.test(key)).map(([key, item]) => {
       const shown = text(item, depth + 1); return shown === null ? null : `${key}: ${shown}`;
@@ -190,15 +220,15 @@ const params: Record<string, ParamSchema> = {
   report: { type: "enum", values: REPORTS.map(report => report.key), description: "Отчёт Nexus; выбирай только доступный" },
   product_id: { type: "uuid", optional: true, description: "Товар (из поиска search_system products)" },
   customer_id: { type: "uuid", optional: true, description: "Клиент (counterparties)" },
-  counterparty_id: { type: "uuid", optional: true, description: "Получатель платежей для payables_payee" },
+  counterparty_id: { type: "uuid", optional: true, description: "Получатель платежей для payables_payee; поставщик для supplier_order" },
   program_id: { type: "uuid", optional: true, description: "Промо для promo_claims (из promo_results или search_system programs)" },
   sale_id: { type: "uuid", optional: true, description: "Заказ покупателя" },
   shipment_id: { type: "uuid", optional: true, description: "Поставка" },
   group: { type: "enum", values: ["shipment", "product", "customer", "reason", "brand", "warehouse", "month", "bucket", "supplier"], optional: true,
-    description: "Разрез отчёта: прибыльность — shipment, product, customer; потери — reason, product, brand, warehouse, shipment, month; товар под риском — bucket, warehouse, brand, supplier" },
+    description: "Разрез отчёта: прибыльность — shipment, product, customer; потери — reason, product, brand, warehouse, shipment, month; недопоставки — customer, product; товар под риском — bucket, warehouse, brand, supplier" },
   date: { type: "date", optional: true, description: "Дата или начало периода YYYY-MM-DD" },
   date_to: { type: "date", optional: true, description: "Конец периода включительно YYYY-MM-DD" },
-  days: { type: "integer", min: 1, max: 365, optional: true, description: "Горизонт в днях для shelf_life_risks" },
+  days: { type: "integer", min: 1, max: 365, optional: true, description: "Дни: горизонт shelf_life_risks, stock_cover и stock_cover_product; на сколько дней продаж заказать в supplier_order; сколько дней без продаж в idle_stock" },
   query: { type: "string", maxLength: 60, pattern: /^[\p{L}\p{N} _.\-/№]+$/u, optional: true, description: "Отбор строк отчёта по тексту: артикул, название, клиент, получатель" },
   offset: { type: "integer", min: 0, max: 10000, optional: true, description: "Начало страницы, по умолчанию 0" },
   limit: { type: "integer", min: 1, max: 20, optional: true, description: "Размер страницы, не больше 20" },
@@ -219,10 +249,13 @@ const getReport: AgentTool = {
     const args = report.args(input);
     if (!args) return { rows: [], total: 0, truncated: false, notes: [`Для отчёта «${report.title}» нужно: ${report.needs}.`] };
     const value = await ctx.data.readReport(report.rpc, args, ctx.signal);
-    const term = typeof input.query === "string" ? input.query.toLowerCase() : "";
-    const all = flattenReport(value, report.nested).filter(row => row.fields.some(([, field]) => text(field) !== null))
-      .map(row => ({ row, text: details(row) }))
-      .filter(item => !term || item.text.toLowerCase().includes(term) || item.row.part === "итог");
+    const phrase = typeof input.query === "string" ? input.query.trim().toLowerCase() : "", words = phrase.split(/\s+/);
+    const rows = flattenReport(report.shape && record(value) ? report.shape(value, input) : value, report.nested).filter(row => row.fields.some(([, field]) => text(field) !== null))
+      .map(row => ({ row, text: details(row) }));
+    const has = (item: { text: string }, part: string) => item.text.toLowerCase().includes(part);
+    // The query as it is; when no row has it, every word in any place of the row: «шоколад алматы».
+    const whole = !phrase || rows.some(item => item.row.part !== "итог" && has(item, phrase));
+    const all = rows.filter(item => item.row.part === "итог" || (whole ? has(item, phrase) : words.every(word => has(item, word))));
     const offset = Number(input.offset ?? 0), limit = Number(input.limit ?? 20);
     const shown: ToolRow[] = all.slice(offset, offset + limit).map(({ row, text: body }) => ({
       subject: `${report.title} · ${row.part}`.slice(0, 200),

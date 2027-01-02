@@ -1,12 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { coverText, day, perDay, pieces, project, stateLabels, stateTone, windowText, type ProductCover } from "@/lib/replenishment/stock-cover";
+import { batchStatuses, coverText, day, inboundMark, perDay, pieces, project, saleStatuses, stateLabels, stateTone, windowText, type ProductCover } from "@/lib/replenishment/stock-cover";
 
 // The card of one product in «Хватит ли товара» (202612110100): the projection for every warehouse and what it is made
 // of — batches, lines on the way, open orders, sales by week.
-const batchStatuses: Record<string, string> = { available: "Доступна", quarantine: "Карантин", blocked: "Заблокирована", depleted: "Израсходована" };
-const saleStatuses: Record<string, string> = { draft: "Остаток заказа, ждёт товара", reserved: "Зарезервирован", confirmed: "Подтверждён" };
-
 export function StockCoverCard({ cover, horizon, back, historyForm }: { cover: ProductCover; horizon: number; back: string; historyForm?: ReactNode }) {
   const { product } = cover;
   const warehouses = new Map(cover.warehouses.map(w => [w.id, w.name]));
@@ -68,9 +65,7 @@ export function StockCoverCard({ cover, horizon, back, historyForm }: { cover: P
       <div className="import-table-wrap"><table className="import-table">
         <thead><tr><th>Поставка</th><th>Склад</th><th>Количество</th><th>Прибытие</th><th>Отметка</th></tr></thead>
         <tbody>{cover.inbound.map((x, i) => {
-          const mark = x.quantity == null ? "заказано, поставщик не подтвердил — не считается"
-            : x.arrived ? "машина прибыла, ещё не принята" : !x.arrival ? "нет даты прибытия — не считается"
-            : x.arrival < cover.as_of ? "дата прошла — не считается, уточните" : "";
+          const mark = inboundMark(x, cover.as_of);
           return <tr key={`${x.shipment_id}:${x.vehicle}:${i}`}>
             <td><Link href={`/shipments/${x.shipment_id}`}>{x.shipment_number}</Link>{x.vehicle ? <><br/><small>машина {x.vehicle}</small></> : null}</td>
             <td>{warehouses.get(x.warehouse_id) ?? "—"}</td>

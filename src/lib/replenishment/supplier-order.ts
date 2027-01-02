@@ -136,6 +136,11 @@ export function orderLines(report: SupplierOrderReport, settings: OrderSettings)
   });
 }
 
+/** The order of the list: first what can be calculated, the largest shortage first. */
+export function byShortage(a: OrderLine, b: OrderLine) {
+  return Number(b.blockers.length === 0) - Number(a.blockers.length === 0) || b.shortage - a.shortage || a.product.sku.localeCompare(b.product.sku, "ru");
+}
+
 /** Pieces, pallets and trucks of an order: quantities are in the line's units (boxes or pallets). */
 export function orderTotals(lines: OrderLine[], quantities: Record<string, number>) {
   let pieces = 0, pallets = 0, trucks = 0, withoutPallet = 0, withoutTruck = 0, products = 0;
