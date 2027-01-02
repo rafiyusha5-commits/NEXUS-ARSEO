@@ -104,7 +104,7 @@ describe("assistant masking", () => {
 // 01.01.2027: «Что с заказом SO-2026-900123?» was refused as unsafe: the year and the number make ten digits. Only the
 // year of a number that Nexus itself issues is not counted; everything else is checked as before. All values are invented.
 describe("numbers issued by Nexus", () => {
-  const NUMBERS = ["SO-2026-900123", "NAR-2026-9007", "RT-2026-900005", "GL-2026-900004", "MK-2026-900003", "ST-2026-900002", "LC-2026-90001"];
+  const NUMBERS = ["SO-2026-900123", "IMP-2026-9041", "EXP-2026-9001", "TRF-2026-900001", "NAR-2026-9007", "RT-2026-900005", "GL-2026-900004", "MK-2026-900003", "ST-2026-900002", "LC-2026-90001"];
   const UNSAFE = { ok: false, code: "QUESTION_UNSAFE" };
 
   it("lets a question with an order, shipment or return number through unchanged", () => {
@@ -189,8 +189,8 @@ describe("numbers issued by Nexus", () => {
 
   it("knows every kind of number the database issues", () => {
     const root = new URL("../../supabase/migrations/", import.meta.url), issued = new Set<string>();
-    for (const file of readdirSync(root)) for (const [, format, joined] of readFileSync(new URL(file, root), "utf8").matchAll(/format\('([A-Z]{2,4})-%s-%s'|'([A-Z]{2,4})-'\s*\|\|\s*(?:v_year|to_char\(now\(\), ?'YYYY'\))/g)) issued.add(format ?? joined);
-    assert.ok(issued.size >= 7, [...issued].join());
+    for (const file of readdirSync(root)) for (const [, format, joined, byType] of readFileSync(new URL(file, root), "utf8").matchAll(/format\('([A-Z]{2,4})-%s-%s'|'([A-Z]{2,4})-'\s*\|\|\s*(?:v_year|to_char\(now\(\), ?'YYYY'\))|when '(?:import|export|domestic_transfer)' then '([A-Z]{2,4})'/g)) issued.add(format ?? joined ?? byType);
+    assert.ok(issued.size >= 10, [...issued].join());
     for (const prefix of issued) assert.ok(NUMBERS.some(number => number.startsWith(`${prefix}-`)), `a new kind of number, ${prefix}-: add it to NEXUS_NUMBER in masking.ts and to this test`);
   });
 });

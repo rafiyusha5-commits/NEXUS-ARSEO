@@ -125,7 +125,7 @@ export function AssistantChat({ initialUsed, limit, operationsEnabled = false, i
         <label className="doc-form-full">Вопрос
           <textarea ref={field} name="question" rows={3} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)}
             onKeyDown={(event) => { if (variant === "dock" && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); form.current?.requestSubmit(); } }}
-            placeholder={variant === "dock" ? `Спросите о том, что на экране, или о любой поставке, документе, остатке${voice ? ` — текстом или голосом (${VOICE_SHORTCUT})` : ""}` : "Например: какие поставки задерживаются? Какие документы есть по поставке NAR-2026-0001?"} disabled={busy} />
+            placeholder={variant === "dock" ? `Спросите о том, что на экране, или о любой поставке, документе, остатке${voice ? ` — текстом или голосом (${VOICE_SHORTCUT})` : ""}` : "Например: какие поставки задерживаются? Какие документы есть по поставке IMP-2026-0001?"} disabled={busy} />
         </label>
         {heard && <p role="status" className="setup-notice doc-form-full assistant-voice-heard">Распознано. Проверьте текст, особенно даты и номера, и {variant === "dock" ? "нажмите Enter или «Спросить»" : "нажмите «Спросить»"}.</p>}
         <p className="form-help doc-form-full">Контекст последних вопросов сохраняется на 30 минут в этой беседе. Данные проверяются заново. Номера удостоверений, паспортные данные и ключи скрываются до отправки модели. Финансовые данные доступны только по вашим правам.</p>

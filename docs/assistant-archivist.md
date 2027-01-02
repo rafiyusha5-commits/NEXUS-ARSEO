@@ -133,6 +133,7 @@
 | abc_profit | ABC-анализ по валовой прибыли | `assortment_abc` | reports.view, sales.view, prices.purchase.view |
 | idle_stock | Товар без продаж и лишний запас | `idle_stock` | reports.view, inventory.view |
 | order_shortages | Недопоставки покупателям, итоги по покупателям и товарам | `order_shortage_report` | sales.view |
+| shipment_goods | Сумма закупки по заказу поставщику (код внутри поставки), по машине и по всей поставке | `my_shipment_item_purchase_prices` и строки поставки | shipments.view, prices.purchase.view |
 
 Последние восемь отчётов (с 01.01.2027) проходят через тот же расчёт, что и экраны: база отдаёт исходные числа, а день,
 когда товар закончится, рекомендуемый заказ и судьбу остатка считает код экрана (`src/lib/replenishment`, `src/lib/sales`,

@@ -25,6 +25,7 @@ import { buildShipmentLoadSummary, sumShipmentLoadLines } from "@/lib/shipments/
 import { sheetPallets, withPayees, type SheetReading } from "@/lib/shipments/truck-card";
 import { loadGenerationPreview } from "@/lib/templates/generation-service";
 import { selectAll } from "@/lib/supabase/select-all";
+import { amountsByCurrency } from "@/lib/shipments/line-amounts";
 import { shipmentOrderCodes, trucksOfLines } from "@/lib/shipments/order-codes";
 import {
   addShipmentItem,
@@ -99,7 +100,7 @@ export async function ShipmentView({params,searchParams,embedded=false}:Shipment
   const canPrice=Boolean(permissions["prices.purchase.view"]); let lineNumber=0;
   const money=(value:number)=>value.toLocaleString("ru-RU",{minimumFractionDigits:2,maximumFractionDigits:2});
   // Sums by currency: an item priced in another currency than the shipment's is not added to it.
-  const moneyTotal=(lines:typeof visibleItems)=>{const totals=new Map<string,number>();for(const line of lines){if(line.unit_price===null)continue;const code=one(line.item_currency)?.code??currency?.code??"";totals.set(code,(totals.get(code)??0)+Number(line.unit_price)*Number(line.ordered_quantity));}
+  const moneyTotal=(lines:typeof visibleItems)=>{const totals=amountsByCurrency(lines.map(line=>({price:line.unit_price,quantity:line.ordered_quantity,currency:one(line.item_currency)?.code})),currency?.code);
     return [...totals].map(([code,value])=>`${money(value)}${code?` ${code}`:""}`).join(" + ");};
   const receivedTransports=new Set((receipts??[]).map((receipt)=>receipt.shipment_transport_id));
   const generationTemplates=(templates??[]).filter(template=>{const current=one(template.current)?.mime_type;const partyMatches=!template.counterparty_id||(template.flow_direction==="input"?template.counterparty_id===shipment.supplier_id:template.counterparty_id===shipment.customer_id);return partyMatches&&["application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"].includes(String(current));});

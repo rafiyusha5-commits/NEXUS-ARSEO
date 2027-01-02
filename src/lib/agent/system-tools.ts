@@ -1,9 +1,11 @@
 // Read-only archivist tools. Values are assembled from a fixed registry, not model-written text.
 import { SYSTEM_SECTIONS, SYSTEM_BY_KEY } from "./system-registry.ts";
 import { validateSearchInput } from "./search-input.ts";
+import { isOrderCode } from "../shipments/code-search.ts";
 import { maskDataText, maskOutgoing, maskSensitive } from "./masking.ts";
 import { recordDateText } from "./time.ts";
 import type { AgentTool, ToolField, ToolRow, ShipmentRow } from "./types.ts";
+const ORDER_CODE_HINT = "Среди заказов покупателей такого нет. Код вида AB-12 — это заказ поставщику внутри поставки: сумму дай из get_report(report=shipment_goods, query=код), саму поставку найди через find_shipments(query=код).";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LABELS: Record<string, string> = {
  internal_sku:"Артикул", name:"Название", brand:"Бренд", category:"Категория", country_of_origin:"Страна происхождения", composition:"Состав", hs_code:"ТН ВЭД", shelf_life_days:"Срок годности, дней", temperature_regime:"Режим хранения", temperature_range:"Температура хранения", base_uom:"Базовая единица", status:"Статус", requires_marking:"Нужна маркировка", requires_sticker:"Нужен стикер",
@@ -101,8 +103,10 @@ const searchSystem: AgentTool={
   const section=SYSTEM_BY_KEY.get(String(params.section))!;
   validateSearchInput(section, params);
   const {rows,total}=await ctx.data.readSystem({section:section.key,userId:ctx.userId,query:params.query as string|undefined,status:params.status as string|undefined,date:params.date as string|undefined,dateTo:params.date_to as string|undefined,parentId:params.parent_id as string|undefined,relatedBy:params.related_by as string|undefined,offset:Number(params.offset??0),limit:Number(params.limit??20)},ctx.signal);
+  // «Заказ AB-12» is an order to a supplier inside a shipment, not a customer's order (02.01.2027).
+  const supplierOrder=!rows.length && section.key === "sales" && params.query && isOrderCode(String(params.query));
   const shown=rows.slice(0,Number(params.limit??20)).map(row=>systemRow(section.key,row,params.fields as string|undefined));
-  return {requiredPermissions:conditionalPermissions(section.key,rows),rows:shown,total,truncated:Number(params.offset??0)>0 || total===null || total>shown.length,notes:[`Источник: ${section.title}. Данные прочитаны с текущими правами сотрудника.${section.date ? ` Фильтр периода применяется к ${LABELS[section.date]??section.date}.` : ""}`]};
+  return {requiredPermissions:conditionalPermissions(section.key,rows),rows:shown,total,truncated:Number(params.offset??0)>0 || total===null || total>shown.length,notes:[`Источник: ${section.title}. Данные прочитаны с текущими правами сотрудника.${section.date ? ` Фильтр периода применяется к ${LABELS[section.date]??section.date}.` : ""}`,...(supplierOrder ? [ORDER_CODE_HINT] : [])]};
  },
 };
 function protectedValues(key:string,row:ShipmentRow):Record<string,string> {
