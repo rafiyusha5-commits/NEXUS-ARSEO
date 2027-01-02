@@ -91,7 +91,9 @@ export function classSummary(report: AbcReport, cls: AbcClass) {
 export function idleReason(row: IdleRow, weeks: number) {
   if (row.kind === "idle") {
     if (!row.last_sale) return `не отгружался с прихода ${day(row.stock_since)} (${row.idle_days} дн.)`;
-    return `последняя отгрузка ${day(row.last_sale)} — ${row.idle_days} дн. без продаж (порог ${weeks} нед.)`;
+    // The days count from the later of the two dates: stock that came after the last shipment counts from its arrival.
+    const arrived = row.stock_since && row.stock_since > row.last_sale ? `, нынешний остаток пришёл ${day(row.stock_since)}` : "";
+    return `последняя отгрузка ${day(row.last_sale)}${arrived} — ${row.idle_days} дн. без продаж (порог ${weeks} нед.)`;
   }
   return `запаса на ${Number(row.cover_weeks).toLocaleString("ru-RU", { maximumFractionDigits: 0 })} нед. при продажах ${pieces(row.sold_13w)} шт. за 13 недель`;
 }
