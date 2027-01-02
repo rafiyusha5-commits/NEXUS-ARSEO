@@ -10,7 +10,7 @@ export class TelegramError extends Error {
   }
 }
 
-export type TelegramMethod = "getMe" | "getUpdates" | "getWebhookInfo" | "sendMessage" | "sendChatAction" | "getFile" | "sendDocument";
+export type TelegramMethod = "getMe" | "getUpdates" | "getWebhookInfo" | "setWebhook" | "deleteWebhook" | "sendMessage" | "sendChatAction" | "getFile" | "sendDocument";
 /** The part of the client the message pipeline uses; tests substitute it. */
 export type TelegramBot = Pick<TelegramClient, "call" | "downloadVoice">;
 

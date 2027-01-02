@@ -78,6 +78,8 @@ export type TelegramPipelineDeps = {
   /** null when the assistant is disabled. */
   agent: () => TelegramAgent | null;
   voiceEnabled: boolean;
+  /** Called once the update is claimed: from here on it is never delivered again, so the webhook may answer 200. */
+  onClaimed?: () => void;
   /** Shortcut for timing.deadlineMs. */
   deadlineMs?: number;
   timing?: Partial<PipelineTiming>;
@@ -142,6 +144,7 @@ export async function processTelegramMessage(update: unknown, deps: TelegramPipe
   const claim = await bounded(() => deps.rpc("telegram_claim_update", { p_update_id: message.updateId, p_chat_id: message.chatId }), timing.sendReserveMs);
   // Already claimed by an earlier delivery, a restarted or a parallel worker: never run it again.
   if (typeof claim !== "string") return;
+  deps.onClaimed?.();
 
   let userId: string | null = null;
   // Display only: a slow or lost progress write never changes what happens or delays delivery.

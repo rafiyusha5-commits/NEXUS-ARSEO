@@ -34,7 +34,7 @@ export class TelegramUnavailable extends Error {
   constructor() { super("TELEGRAM_DATABASE_UNAVAILABLE"); }
 }
 
-export async function processTelegramUpdate(update: unknown, bot: TelegramClient): Promise<void> {
+export async function processTelegramUpdate(update: unknown, bot: TelegramClient, onClaimed?: () => void): Promise<void> {
   const admin = serverClient();
   if (!admin) throw new TelegramUnavailable();
   const rpc = async (name: string, args: Record<string, unknown>) => {
@@ -45,6 +45,7 @@ export async function processTelegramUpdate(update: unknown, bot: TelegramClient
   await processTelegramMessage(update, {
     rpc,
     bot,
+    onClaimed,
     botUsername: process.env.TELEGRAM_BOT_USERNAME?.replace(/^@/, ""),
     voiceEnabled: process.env.TELEGRAM_VOICE_ENABLED === "true" && process.env.TELEGRAM_VOICE_ACKNOWLEDGED === "true",
     async openSession(userId, deadline) {

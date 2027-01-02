@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/access";
 import { loadPermissions } from "@/lib/permissions.ts";
+import { TelegramClient } from "@/lib/telegram/client.ts";
 import { telegramConfig } from "@/lib/telegram/config.ts";
+import { connectBot, disconnectBot, webhookUrl } from "@/lib/telegram/webhook.ts";
 
 async function context() {
   const value = await requireUser();
@@ -45,4 +47,26 @@ export async function saveTelegramNotifications(form: FormData) {
   const result = await supabase.rpc("set_my_telegram_notifications", { p_enabled: form.get("enabled") === "on", p_types: types });
   revalidatePath("/assistant/telegram");
   redirect(result.error ? "/assistant/telegram?error=notifications" : "/assistant/telegram?success=notifications");
+}
+
+/** The bot of the whole company, not the employee's own chat: integrations.manage (director, administrator). */
+async function manageBot(change: (bot: TelegramClient, secret: string) => Promise<boolean>): Promise<boolean> {
+  const { supabase } = await requireUser();
+  const can = await loadPermissions(supabase, ["integrations.manage"] as const);
+  const config = telegramConfig();
+  if (!can["integrations.manage"] || !config) return false;
+  try { return await change(new TelegramClient(config.token), config.secret); } catch { return false; }
+}
+
+export async function connectTelegramToSite() {
+  const url = webhookUrl(process.env);
+  const done = await manageBot(async (bot, secret) => !!url && connectBot(bot, url, secret));
+  revalidatePath("/assistant/telegram");
+  redirect(done ? "/assistant/telegram?success=site" : "/assistant/telegram?error=site");
+}
+
+export async function disconnectTelegramFromSite() {
+  const done = await manageBot(async bot => { await disconnectBot(bot); return true; });
+  revalidatePath("/assistant/telegram");
+  redirect(done ? "/assistant/telegram?success=offsite" : "/assistant/telegram?error=site");
 }

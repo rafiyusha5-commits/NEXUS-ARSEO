@@ -16,6 +16,20 @@ export function privateMessage(update: unknown): PrivateMessage | null {
   };
 }
 
+/** Only the fields the assistant uses: the rest of an update (quoted messages, files, contacts) never enters Nexus. */
+export function workerUpdate(update: unknown) {
+  if (!object(update) || !Number.isSafeInteger(update.update_id)) return null;
+  const source = object(update.message) ? update.message : null;
+  const part = (value: unknown) => object(value) ? value : {};
+  const chat = part(source?.chat), from = part(source?.from);
+  return { update_id: Number(update.update_id), message: source ? {
+    message_id: source.message_id, chat: { id: chat.id, type: chat.type },
+    from: { id: from.id, is_bot: from.is_bot, first_name: from.first_name, last_name: from.last_name },
+    text: typeof source.text === "string" ? source.text : null,
+    voice: object(source.voice) ? { file_id: source.voice.file_id, duration: source.voice.duration, file_size: source.voice.file_size } : undefined,
+  } : undefined };
+}
+
 export function startCode(text: string): string | null {
   const match = /^\/start\s+([A-Za-z0-9_-]{32,64})$/.exec(text);
   return match?.[1] ?? null;
