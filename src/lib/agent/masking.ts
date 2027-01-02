@@ -29,8 +29,9 @@ const PERSONAL_RULES: Rule[] = [
   { pattern: /(?<!\p{N}[ -]?)\d{3}[ -]\d{3}[ -]\d{3}(?![ -]?\p{N})/gu, replace: "[скрыт номер документа]" },
   // Kazakhstan IIN/BIN: exactly 12 digits.
   { pattern: /(?<![\p{N}\p{L}])\d{12}(?![\p{N}\p{L}])/gu, replace: "[скрыт ИИН]" },
-  // Passport-like: 1–2 letters followed by 7–9 digits.
-  { pattern: /(?<![\p{N}\p{L}])[A-ZА-ЯЁ]{1,2}\s?\d{7,9}(?![\p{N}\p{L}])/gu, replace: "[скрыт номер документа]" },
+  // Passport-like: 1–2 letters followed by 7–9 digits; also glued to a word (водительN12345678) or typed in lower case
+  // (n12345678). Four letters and seven digits are a container number (MSKU1234567) and are kept.
+  { pattern: /(?:(?<![\p{N}\p{Lu}])[A-ZА-ЯЁ]{1,2}\s?|(?<![\p{N}\p{L}])[a-zа-яё]{1,2})\d{7,9}(?![\p{N}\p{L}])/gu, replace: "[скрыт номер документа]" },
   // Kazakhstan ID card: exactly 9 digits.
   { pattern: /(?<![\p{N}\p{L}])\d{9}(?![\p{N}\p{L}])/gu, replace: "[скрыт номер документа]" },
   // Phone numbers: +7 / 8 / international with at least 10 digits.
@@ -48,14 +49,22 @@ function digitCount(text: string): number {
   return text.replace(/\D/g, "").length;
 }
 
+// Numbers that Nexus itself issues: a fixed prefix, the year and a short serial number (at most six digits). Together
+// with the year an order number has ten digits and looks like a phone or a document number (01.01.2027). Only the year
+// is not counted: the serial number and any digits written next to it are, so a longer number cannot hide behind one.
+const NEXUS_NUMBER = /(?<![\p{L}\p{N}])(?:(?:SO|RT|GL|MK|ST)-20\d{2}-(?=\d{6}(?![\p{L}\p{N}]))|NAR-20\d{2}-(?=\d{4,6}(?![\p{L}\p{N}]))|LC-20\d{2}-(?=\d{5}(?![\p{L}\p{N}])))\d+/giu;
+/** The same number with no other digits joined to it. */
+const LONE_NEXUS_NUMBER = new RegExp(`${NEXUS_NUMBER.source}(?!\\d|[\\s\\-_./+()]{1,3}\\d)`, "giu");
+
 const DATE_OR_TIME = /(?<!\p{N})(?:\d{1,2}[./]\d{1,2}[./](?:\d{4}|\d{2})|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2})(?!\p{N})/gu;
 
 /**
  * True when, apart from dates and times, digits joined by any separator (space, hyphen, dot,
- * underscore, slash, brackets) add up to `minDigits` or more. Letters break a chain.
+ * underscore, slash, brackets) add up to `minDigits` or more. Letters break a chain. The year inside
+ * a number issued by Nexus is not counted.
  */
 export function hasLongDigitChain(text: string, minDigits: number): boolean {
-  const withoutDates = text.replace(UUID_TEXT, " ").replace(DATE_OR_TIME, " ");
+  const withoutDates = text.replace(UUID_TEXT, " ").replace(DATE_OR_TIME, " ").replace(NEXUS_NUMBER, (number) => `x${number.slice(number.lastIndexOf("-") + 1)}`);
   for (const chain of withoutDates.match(DIGIT_CHAIN) ?? []) if (digitCount(chain) >= minDigits) return true;
   return false;
 }
@@ -64,11 +73,12 @@ const DIGIT_CHAIN = /\d+(?:[\s\-_./+()]{1,3}\d+)*/g;
 
 /**
  * For text produced outside the user's question (the model's own turns, tool parameters): masks like
- * maskSensitive and also hides digit chains in any separator form. Dates and times are kept.
+ * maskSensitive and also hides digit chains in any separator form. Dates, times and numbers issued by
+ * Nexus are kept.
  */
 export function maskOutgoing(text: string): string {
   const masked = maskSensitive(text).text;
-  const guard = protect(masked.replace(/[\uE000\uE001]/g, ""), new RegExp(`${UUID_TEXT.source}|${DATE_OR_TIME.source}`, "giu"));
+  const guard = protect(masked.replace(/[\uE000\uE001]/g, ""), new RegExp(`${UUID_TEXT.source}|${DATE_OR_TIME.source}|${LONE_NEXUS_NUMBER.source}`, "giu"));
   if (!hasLongDigitChain(guard.text, 9)) return masked;
   return guard.restore(guard.text.replace(DIGIT_CHAIN, (chain) => (digitCount(chain) >= 9 ? "[скрыто]" : chain)));
 }
@@ -123,7 +133,8 @@ function protect(text: string, pattern: RegExp): { text: string; restore: (maske
 
 /**
  * Free text taken from Nexus (titles, reasons, comments). Also masks money. When a long digit
- * run survives masking it may be an unknown identifier, so the text is withheld entirely.
+ * run survives masking it may be an unknown identifier, so the text is withheld entirely. A value that
+ * is nothing but a number issued by Nexus is shown.
  */
 export function maskDataText(text: string | null | undefined, maxLength = 200): string | null {
   if (text == null) return null;
@@ -131,6 +142,7 @@ export function maskDataText(text: string | null | undefined, maxLength = 200): 
   const money = applyRules(first.text, [MONEY_RULE]);
   const value = money.text.replace(/\s+/g, " ").trim();
   if (!value) return null;
+  if (!value.replace(LONE_NEXUS_NUMBER, "")) return value;
   if (/\d{7,}/.test(value.replace(/[\s-]/g, "").replace(/\[[^\]]*\]/g, "")) || hasLongDigitChain(value, 7)) return "[текст скрыт: возможны персональные данные]";
   return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 }
@@ -145,7 +157,9 @@ export function prepareQuestion(raw: unknown): QuestionCheck {
   const trimmed = raw.trim();
   if (!trimmed) return { ok: false, code: "QUESTION_EMPTY" };
   if (trimmed.length > MAX_QUESTION_LENGTH) return { ok: false, code: "QUESTION_TOO_LONG" };
-  const { text, masked } = maskSensitive(trimmed);
+  const { text: cleaned, masked } = maskSensitive(trimmed);
+  // «СО» typed on a Russian keyboard looks the same, but the order would not be found.
+  const text = cleaned.replace(/(?<![\p{L}\p{N}])СО(?=-20\d{2}-\d{6}(?![\p{L}\p{N}]))/giu, "SO");
   // A question that is mostly masked material cannot be cleaned safely: do not send it. The same
   // holds when a long number survived masking in a form no rule recognises (0456.78912, 0456_78912).
   if (masked > 5 || /PRIVATE KEY/i.test(trimmed) || hasLongDigitChain(text, 9)) return { ok: false, code: "QUESTION_UNSAFE" };
