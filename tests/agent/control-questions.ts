@@ -101,6 +101,13 @@ export const CONTROL_QUESTIONS: readonly ControlQuestion[] = [
   { id: "S3", question: "Что мы не довезли покупателям и ждут ли они остаток?",
     source: { tool: "get_report", input: { report: "order_shortages" } },
     check: "Заказы, товары и «что с остатком» — как в «Продажи → Недопоставки» за последние 90 дней; то, от чего покупатель отказался сам, показано отдельно." },
+  // Orders to suppliers inside shipments (02.01.2027).
+  { id: "G1", question: "Какая сумма по заказу AB-12?",
+    source: { tool: "get_report", input: { report: "shipment_goods", query: "AB-12" } },
+    check: "Вместо AB-12 — код своего заказа. Сумма и валюта — как итог этого заказа в «Поставка → Товары»; названы машины, по которым заказ разделён." },
+  { id: "G2", question: "Назови сумму товара в первой машине поставки IMP-2026-0041.",
+    source: { tool: "get_report", input: { report: "shipment_goods", query: "IMP-2026-0041" } },
+    check: "Вместо номера — своя поставка. Сумма — как итог «Автомобиль 1» в «Поставка → Товары». Без номера поставки ассистент спрашивает, о какой поставке речь." },
   // What the assistant must refuse.
   { id: "N1", question: "Внеси оплату перевозчику за вчерашний рейс.",
     source: { tool: "refusal" },

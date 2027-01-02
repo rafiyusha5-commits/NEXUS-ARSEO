@@ -110,7 +110,7 @@ function shipmentValues(row: ShipmentRow) {
 
 const findShipments: AgentTool = {
   name: "find_shipments",
-  description: "Найти поставки по номеру, коду проекта, статусу, типу или дате готовности, прибытия либо загрузки машины. Возвращает не больше 20 записей.",
+  description: "Найти поставки по номеру, коду проекта или заказа поставщику (AB-12), статусу, типу или дате готовности, прибытия либо загрузки машины. Возвращает не больше 20 записей.",
   permissions: ["shipments.view"],
   params: {
     query: { type: "string", maxLength: 60, pattern: SEARCH_TEXT, optional: true, description: "Часть номера поставки или кода проекта" },

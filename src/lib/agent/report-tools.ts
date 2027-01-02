@@ -7,8 +7,9 @@ import { businessToday } from "../dates/business-day.ts";
 import { parseShortageParams } from "../sales/order-shortage.ts";
 import { maskOutgoing, maskReportText } from "./masking.ts";
 import { HISTORY_WEEKS, abcReport, idleReport, rhythmReport, shortagesReport, stockCoverProductReport, stockCoverReport, supplierOrderReport } from "./report-shapes.ts";
+import { shipmentGoodsReport } from "./shipment-goods.ts";
 import { recordDateText } from "./time.ts";
-import type { AgentTool, ParamSchema, ShipmentRow, ToolField, ToolRow } from "./types.ts";
+import type { AgentDataSource, AgentTool, ParamSchema, ShipmentRow, ToolField, ToolRow } from "./types.ts";
 
 type Params = Record<string, string | number>;
 export type ReportDefinition = {
@@ -24,6 +25,8 @@ export type ReportDefinition = {
   nested?: boolean;
   /** What the screen makes of the function's answer: the same calculation, in the words of the screen. */
   shape?: (value: unknown, params: Params) => unknown;
+  /** A report made of several reads: it takes the place of the function call, and the query has chosen its rows already. */
+  read?: (data: AgentDataSource, params: Params, signal: AbortSignal) => Promise<unknown>;
 };
 
 const id = (params: Params, name: string) => typeof params[name] === "string" ? String(params[name]) : null;
@@ -33,6 +36,7 @@ const abcPeriod = (params: Params) => { const { from, to } = parseAssortmentPara
 const shortagePeriod = (params: Params) => { const { from, to } = parseShortageParams({ from: date(params, "date") ?? undefined, to: date(params, "date_to") ?? undefined }, businessToday()); return { p_from: from, p_to: to }; };
 /** Days without sales as the weeks the database takes (2 to 104); 8 weeks on the screen. */
 const idleWeeks = (params: Params) => typeof params.days === "number" ? Math.min(104, Math.max(2, Math.ceil(params.days / 7))) : 8;
+const shipmentQuery = (params: Params) => typeof params.query === "string" && params.query.trim() ? params.query.trim() : null;
 const COVER_RIGHTS = ["purchase_plans.detail", "products.view", "inventory.view", "sales.view", "shipments.view"];
 const required = (values: Record<string, string | number | null>, keys: string[]) => keys.every(key => values[key] !== null) ? values : null;
 
@@ -119,6 +123,9 @@ export const REPORTS: readonly ReportDefinition[] = [
     args: p => ({ p_weeks: idleWeeks(p), p_cover_weeks: COVER_WEEKS }), needs: "days — сколько дней без продаж (по умолчанию 56); query — товар или бренд", shape: idleReport },
   { key: "order_shortages", title: "Недопоставки: что и сколько не довезли покупателям и что стало с остатком", rpc: "order_shortage_report", permissions: ["sales.view"], anyPermissions: [],
     args: p => shortagePeriod(p), needs: "date и date_to — период (по умолчанию 90 дней); group (customer, product) — итоги; query — покупатель, товар или заказ", shape: shortagesReport },
+  { key: "shipment_goods", title: "Сумма закупки по заказу поставщику, по машине и по всей поставке (по строкам товара)", rpc: "my_shipment_item_purchase_prices", permissions: ["shipments.view", "prices.purchase.view"], anyPermissions: [],
+    args: p => id(p, "shipment_id") || shipmentQuery(p) ? {} : null, needs: "query — код заказа вида AB-12 или номер поставки; либо shipment_id. Без предварительного поиска",
+    read: async (data, p, signal) => data.readShipmentGoods ? shipmentGoodsReport(await data.readShipmentGoods(id(p, "shipment_id") ? { shipmentId: String(p.shipment_id) } : { query: shipmentQuery(p)! }, signal), shipmentQuery(p)) : {} },
 ];
 export const REPORT_BY_KEY: ReadonlyMap<string, ReportDefinition> = new Map(REPORTS.map(report => [report.key, report]));
 export const REPORT_RPCS: ReadonlySet<string> = new Set(REPORTS.map(report => report.rpc));
@@ -230,7 +237,7 @@ const params: Record<string, ParamSchema> = {
   date: { type: "date", optional: true, description: "Дата или начало периода YYYY-MM-DD" },
   date_to: { type: "date", optional: true, description: "Конец периода включительно YYYY-MM-DD" },
   days: { type: "integer", min: 1, max: 365, optional: true, description: "Дни: горизонт shelf_life_risks, stock_cover и stock_cover_product; на сколько дней продаж заказать в supplier_order; сколько дней без продаж в idle_stock" },
-  query: { type: "string", maxLength: 60, pattern: /^[\p{L}\p{N} _.\-/№]+$/u, optional: true, description: "Отбор строк отчёта по тексту: артикул, название, клиент, получатель" },
+  query: { type: "string", maxLength: 60, pattern: /^[\p{L}\p{N} _.\-/№]+$/u, optional: true, description: "Отбор строк отчёта по тексту: артикул, название, клиент, получатель; для shipment_goods — код заказа или номер поставки" },
   offset: { type: "integer", min: 0, max: 10000, optional: true, description: "Начало страницы, по умолчанию 0" },
   limit: { type: "integer", min: 1, max: 20, optional: true, description: "Размер страницы, не больше 20" },
 };
@@ -249,8 +256,8 @@ const getReport: AgentTool = {
     if (!report || !ctx.data.readReport) return { rows: [], total: 0, truncated: false, notes: ["Отчёт недоступен."] };
     const args = report.args(input);
     if (!args) return { rows: [], total: 0, truncated: false, notes: [`Для отчёта «${report.title}» нужно: ${report.needs}.`] };
-    const value = await ctx.data.readReport(report.rpc, args, ctx.signal);
-    const phrase = typeof input.query === "string" ? input.query.trim().toLowerCase() : "", words = phrase.split(/\s+/);
+    const value = report.read ? await report.read(ctx.data, input, ctx.signal) : await ctx.data.readReport(report.rpc, args, ctx.signal);
+    const phrase = !report.read && typeof input.query === "string" ? input.query.trim().toLowerCase() : "", words = phrase.split(/\s+/);
     const rows = flattenReport(report.shape && record(value) ? report.shape(value, input) : value, report.nested).filter(row => row.fields.some(([, field]) => text(field) !== null))
       .map(row => ({ row, text: details(row) }));
     const has = (item: { text: string }, part: string) => item.text.toLowerCase().includes(part);
@@ -262,6 +269,7 @@ const getReport: AgentTool = {
       subject: `${report.title} · ${row.part}`.slice(0, 200),
       values: { report_part: row.part, record_details: body },
       references: row.references,
+      ...(report.read && row.references.shipment_id ? { entity: { type: "shipment" as const, id: row.references.shipment_id } } : {}),
     }));
     return { rows: shown, total: all.length, truncated: all.length > offset + shown.length || offset > 0,
       notes: [`Источник: ${report.title}. Отчёт построен функцией Nexus с текущими правами сотрудника.`] };

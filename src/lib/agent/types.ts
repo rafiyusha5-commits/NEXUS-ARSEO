@@ -69,6 +69,8 @@ export interface AgentDataSource {
   getDriveDocument?(id:string,signal:AbortSignal):Promise<{file:import("../google/drive-readonly.ts").DriveFile;text:string|null;truncated:boolean}|null>;
   /** A fixed read-only report function (src/lib/agent/report-tools.ts) with the employee's session. */
   readReport?(rpc: string, args: Record<string, string | number | null>, signal: AbortSignal): Promise<unknown>;
+  /** Shipments by number, order code or id, with their lines, trucks and purchase prices (src/lib/agent/shipment-goods.ts). */
+  readShipmentGoods?(input: { shipmentId?: string; query?: string }, signal: AbortSignal): Promise<import("./shipment-goods.ts").ShipmentGoods>;
   verifySystemAccess(records: { section: string; ids: string[]; versions?: Record<string,string> }[], signal: AbortSignal): Promise<boolean>;
   readSystem(input: { section: string; userId: string; recordId?: string; query?: string; status?: string; date?: string; dateTo?: string; parentId?: string; relatedBy?: string; offset: number; limit: number }, signal: AbortSignal): Promise<{ rows: ShipmentRow[]; total: number | null }>;
 

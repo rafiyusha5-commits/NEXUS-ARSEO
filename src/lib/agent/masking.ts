@@ -52,7 +52,8 @@ function digitCount(text: string): number {
 // Numbers that Nexus itself issues: a fixed prefix, the year and a short serial number (at most six digits). Together
 // with the year an order number has ten digits and looks like a phone or a document number (01.01.2027). Only the year
 // is not counted: the serial number and any digits written next to it are, so a longer number cannot hide behind one.
-const NEXUS_NUMBER = /(?<![\p{L}\p{N}])(?:(?:SO|RT|GL|MK|ST)-20\d{2}-(?=\d{6}(?![\p{L}\p{N}]))|NAR-20\d{2}-(?=\d{4,6}(?![\p{L}\p{N}]))|LC-20\d{2}-(?=\d{5}(?![\p{L}\p{N}])))\d+/giu;
+// A shipment is IMP-, EXP- or TRF- since 30.11.2026 (NAR- before); until 02.01.2027 its number was hidden from the model.
+const NEXUS_NUMBER = /(?<![\p{L}\p{N}])(?:(?:SO|RT|GL|MK|ST)-20\d{2}-(?=\d{6}(?![\p{L}\p{N}]))|(?:IMP|EXP|TRF|NAR)-20\d{2}-(?=\d{4,6}(?![\p{L}\p{N}]))|LC-20\d{2}-(?=\d{5}(?![\p{L}\p{N}])))\d+/giu;
 /** The same number with no other digits joined to it. */
 const LONE_NEXUS_NUMBER = new RegExp(`${NEXUS_NUMBER.source}(?!\\d|[\\s\\-_./+()]{1,3}\\d)`, "giu");
 
@@ -155,7 +156,7 @@ export function maskDataText(text: string | null | undefined, maxLength = 200): 
 export function maskReportText(text: string | null | undefined, maxLength = 200): string | null {
   if (text == null) return null;
   const apart = String(text).replace(LONE_NEXUS_NUMBER, (number) => number.replace(/-(?=\d+$)/, " № "));
-  return maskDataText(apart, maxLength)?.replace(/(?<![\p{L}\p{N}])((?:SO|RT|GL|MK|ST|NAR|LC)-20\d{2}) № (?=\d{4,6}(?!\d))/giu, "$1-") ?? null;
+  return maskDataText(apart, maxLength)?.replace(/(?<![\p{L}\p{N}])((?:SO|RT|GL|MK|ST|IMP|EXP|TRF|NAR|LC)-20\d{2}) № (?=\d{4,6}(?!\d))/giu, "$1-") ?? null;
 }
 
 export type QuestionCheck = { ok: true; text: string; masked: number } | { ok: false; code: "QUESTION_EMPTY" | "QUESTION_TOO_LONG" | "QUESTION_UNSAFE" };

@@ -4,6 +4,8 @@ import { catalogGateway } from "../../google/catalog-gateway.ts";
 import { createCatalogAccess } from "../../google/catalog-access.ts";
 import { SYSTEM_BY_KEY, sectionAllowed } from "../system-registry.ts";
 import { REPORT_RPCS } from "../report-tools.ts";
+import { goodsShipments, type GoodsLine } from "../shipment-goods.ts";
+import { codeVariants } from "../../shipments/code-search.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AgentDataSource, ShipmentRow } from "../types.ts";
 import { withFiledKind } from "../../document-extraction/filed-kind.ts";
@@ -36,6 +38,12 @@ function partyName(value: unknown): string | null {
 /** PostgREST filter values: keep the validated search characters, drop filter syntax. */
 function searchTerm(value: string): string {
   return value.replace(/[.,()"'\\%*:]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Columns that hold a number or a code: «AB 12» and «АБ-12» are looked for as «AB-12» too. */
+const CODE_COLUMNS = new Set(["shipment_number", "previous_number", "project_code", "sale_number", "return_number", "order_number", "number", "document_number"]);
+function textFilter(columns: readonly string[], term: string): string {
+  return columns.flatMap(column => (CODE_COLUMNS.has(column) ? codeVariants(term) : [term]).map(value => `${column}.ilike.%${value}%`)).join(",");
 }
 
 export function createSupabaseAgentData(supabase: SupabaseClient): AgentDataSource {
@@ -98,6 +106,27 @@ export function createSupabaseAgentData(supabase: SupabaseClient): AgentDataSour
       const { data } = ensure(await supabase.rpc(rpc, named).abortSignal(signal));
       return data;
     },
+    async readShipmentGoods({ shipmentId, query }, signal) {
+      const term = query ? searchTerm(query) : "";
+      if (!shipmentId && !term) throw new DataError();
+      const shipments = supabase.from("shipments").select("id,shipment_number,project_code,status,currency:currencies(code)").order("created_at", { ascending: false }).limit(20).abortSignal(signal);
+      const { data } = ensure(await (shipmentId ? shipments.eq("id", shipmentId) : shipments.or(textFilter(["shipment_number", "previous_number", "project_code"], term))));
+      const currency = (value: unknown) => { const row = (Array.isArray(value) ? value[0] : value) as { code?: unknown } | null | undefined; return typeof row?.code === "string" ? row.code : null; };
+      const found = (data as unknown as ShipmentRow[]).map(row => ({ id: String(row.id), shipment_number: String(row.shipment_number), project_code: row.project_code as string | null, status: String(row.status), currency: currency(row.currency) }));
+      const meant = goodsShipments(found, term || null);
+      const lines = await Promise.all(meant.shipments.map(async (shipment): Promise<GoodsLine[]> => {
+        const [items, prices] = await Promise.all([
+          supabase.from("shipment_items").select("id,order_code,uom,ordered_quantity,item_currency:currencies(code),transport:shipment_transports(sequence_no)").eq("shipment_id", shipment.id).order("created_at").abortSignal(signal),
+          supabase.rpc("my_shipment_item_purchase_prices", { p_shipment_id: shipment.id }).abortSignal(signal),
+        ]);
+        const priceOf = new Map((ensure(prices).data as ShipmentRow[]).map(row => [row.item_id, row.unit_price as number | string | null]));
+        return (ensure(items).data as unknown as ShipmentRow[]).map(row => {
+          const truck = (Array.isArray(row.transport) ? row.transport[0] : row.transport) as { sequence_no?: number } | null | undefined;
+          return { truck: truck?.sequence_no ?? null, order_code: row.order_code as string | null, uom: String(row.uom), quantity: row.ordered_quantity as number | string, price: priceOf.get(row.id) ?? null, currency: currency(row.item_currency) };
+        });
+      }));
+      return { shipments: meant.shipments.map((shipment, index) => ({ ...shipment, lines: lines[index] })), cancelled: meant.cancelled };
+    },
     async readSystem(input, signal) {
       const section = SYSTEM_BY_KEY.get(input.section);
       if (!section) throw new DataError();
@@ -148,7 +177,7 @@ export function createSupabaseAgentData(supabase: SupabaseClient): AgentDataSour
       }
       if (term) {
         if (!section.search.length) throw new DataError();
-        request = request.or(section.search.map(field => `${field}.ilike.%${term}%`).join(","));
+        request = request.or(textFilter(section.search, term));
       }
       if (input.date && input.dateTo && input.date > input.dateTo) throw new DataError();
       if (input.date || input.dateTo) {
@@ -186,15 +215,15 @@ export function createSupabaseAgentData(supabase: SupabaseClient): AgentDataSour
       if (status) request = request.eq("status", status);
       if (type) request = request.eq("type", type);
       const term = query ? searchTerm(query) : "";
-      const textFilter = `shipment_number.ilike.%${term}%,project_code.ilike.%${term}%`;
-      if (term && !(date && kind === "any")) request = request.or(textFilter);
+      const byText = textFilter(["shipment_number", "previous_number", "project_code"], term);
+      if (term && !(date && kind === "any")) request = request.or(byText);
       if (date) {
         if (kind === "loading") request = request.eq("transports.planned_loading_date", date);
         else if (kind === "ready") request = request.eq("planned_ready_date", date);
         else if (kind === "arrival") request = request.eq("planned_arrival_date", date);
         else {
           const dateFilter = `planned_ready_date.eq.${date},planned_arrival_date.eq.${date}`;
-          request = request.or(term ? `and(or(${textFilter}),or(${dateFilter}))` : dateFilter);
+          request = request.or(term ? `and(or(${byText}),or(${dateFilter}))` : dateFilter);
         }
       }
       const { data, count } = ensure(await request);
