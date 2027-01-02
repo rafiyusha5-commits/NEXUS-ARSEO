@@ -147,6 +147,17 @@ export function maskDataText(text: string | null | undefined, maxLength = 200): 
   return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 }
 
+/**
+ * Text of a report that Nexus builds itself («Отгрузка по заказу SO-2026-900123»): as maskDataText, but the number of an
+ * order or a shipment inside the text does not hide it. The digits are checked with the year apart, then the number is
+ * put back as it was written.
+ */
+export function maskReportText(text: string | null | undefined, maxLength = 200): string | null {
+  if (text == null) return null;
+  const apart = String(text).replace(LONE_NEXUS_NUMBER, (number) => number.replace(/-(?=\d+$)/, " № "));
+  return maskDataText(apart, maxLength)?.replace(/(?<![\p{L}\p{N}])((?:SO|RT|GL|MK|ST|NAR|LC)-20\d{2}) № (?=\d{4,6}(?!\d))/giu, "$1-") ?? null;
+}
+
 export type QuestionCheck = { ok: true; text: string; masked: number } | { ok: false; code: "QUESTION_EMPTY" | "QUESTION_TOO_LONG" | "QUESTION_UNSAFE" };
 
 export const MAX_QUESTION_LENGTH = 1000;

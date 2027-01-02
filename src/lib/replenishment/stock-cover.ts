@@ -98,7 +98,7 @@ export function parseCoverParams(params: { q?: string; supplier?: string; wareho
 
 /** Rows of the list: filtered by the article (or name, barcode), supplier and warehouse; with an article given, every
  *  state is shown — the employee is looking for that product. The most urgent first. */
-export function coverLines(report: CoverReport, filters: CoverFilters): CoverLine[] {
+export function coverLines(report: CoverReport, filters: CoverFilters, horizonDays = filters.horizon * 7): CoverLine[] {
   const lines = report.rows
     .filter(row => (!filters.supplier || row.supplier_id === filters.supplier) && (!filters.warehouse || row.warehouse_id === filters.warehouse))
     .filter(row => !filters.q || matchesProductSearch({
@@ -106,7 +106,7 @@ export function coverLines(report: CoverReport, filters: CoverFilters): CoverLin
       identifiers: [...row.articles.map(value => ({ identifier_type: "supplier_sku", value })), ...row.barcodes.map(value => ({ identifier_type: "gtin", value }))],
       packaging: [],
     }, filters.q, "all"))
-    .map(row => ({ ...row, projection: project(row, report, filters.horizon * 7) }));
+    .map(row => ({ ...row, projection: project(row, report, horizonDays) }));
   return lines
     .filter(line => filters.q || filters.show === "all" || attentionStates.includes(line.projection.state))
     .sort((a, b) => order.indexOf(a.projection.state) - order.indexOf(b.projection.state)
@@ -144,6 +144,14 @@ export function coverText(p: Projection) {
   const gap = p.nextArrival ? `; следующий приход ${day(p.nextArrival)}` : "";
   if (p.coverDays === 0) return p.onHand <= 0 ? `нет сейчас${p.nextArrival ? `; приход ${day(p.nextArrival)}` : ""}` : `меньше чем на день${gap}`;
   return `на ${daysText(p.coverDays)}, закончится ${day(p.runsOutOn)}${gap}`;
+}
+export const batchStatuses: Record<string, string> = { available: "Доступна", quarantine: "Карантин", blocked: "Заблокирована", depleted: "Израсходована" };
+export const saleStatuses: Record<string, string> = { draft: "Остаток заказа, ждёт товара", reserved: "Зарезервирован", confirmed: "Подтверждён" };
+/** What to know about a line on the way: why it does not count, or that the truck is already here. */
+export function inboundMark(x: ProductCover["inbound"][number], asOf: string) {
+  return x.quantity == null ? "заказано, поставщик не подтвердил — не считается"
+    : x.arrived ? "машина прибыла, ещё не принята" : !x.arrival ? "нет даты прибытия — не считается"
+    : x.arrival < asOf ? "дата прошла — не считается, уточните" : "";
 }
 export function windowText(w: CoverWindow) {
   if (w.days <= 0) return "Продаж за период нет: история в Nexus начинается сегодня";

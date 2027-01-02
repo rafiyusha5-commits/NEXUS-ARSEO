@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { maskDataText, maskFactText, maskOutgoing, maskSensitive, prepareQuestion, traceExcerpt } from "../../src/lib/agent/masking.ts";
+import { maskDataText, maskFactText, maskOutgoing, maskReportText, maskSensitive, prepareQuestion, traceExcerpt } from "../../src/lib/agent/masking.ts";
 
 describe("assistant masking", () => {
   it("masks identity documents, IIN, passports and phones in the question", () => {
@@ -130,6 +130,7 @@ describe("numbers issued by Nexus", () => {
       assert.doesNotMatch(maskOutgoing(question), leak);
       assert.doesNotMatch(maskFactText(question), leak);
       assert.doesNotMatch(maskDataText(question) ?? "", leak);
+      assert.doesNotMatch(maskReportText(question) ?? "", leak);
     }
   });
 
@@ -137,7 +138,7 @@ describe("numbers issued by Nexus", () => {
     const personal = ["045678912", "900101300123", "+7 701 555 44 33", "87015554433", "N12345678", "045-678-912", "0456 78912", "0456.78912", "900101 300123"];
     for (const value of personal) for (const sep of [" ", "-", ".", "/", "_", " - ", ", ", " (", " № ", "\n", "\u00a0", "\u2013"]) for (const text of [`SO-2026-900123${sep}${value}`, `${value}${sep}SO-2026-900123`]) {
       const question = prepareQuestion(text), digits = value.replace(/\D/g, "");
-      for (const shown of [question.ok ? question.text : "", maskOutgoing(text), maskFactText(text), maskDataText(text) ?? ""]) {
+      for (const shown of [question.ok ? question.text : "", maskOutgoing(text), maskFactText(text), maskDataText(text) ?? "", maskReportText(text) ?? ""]) {
         assert.ok(!shown.replace(/\D/g, "").includes(digits), `${JSON.stringify(text)} -> ${JSON.stringify(shown)}`);
       }
     }
@@ -175,6 +176,15 @@ describe("numbers issued by Nexus", () => {
   it("shows a field that holds nothing but the number; free text keeps the strict rule", () => {
     for (const number of NUMBERS) assert.equal(maskDataText(number), number);
     for (const text of ["Заказ SO-2026-900123", "SO-2026-900123 5", "SO-2026-9001234"]) assert.equal(maskDataText(text), "[текст скрыт: возможны персональные данные]", text);
+  });
+
+  it("shows the number inside a text that Nexus builds for a report, and nothing longer", () => {
+    for (const number of NUMBERS) for (const text of [number, `Отгрузка по заказу ${number}`, `${number}, ${number}`, `Сеть Б (${number})`]) assert.equal(maskReportText(text), text);
+    for (const text of ["Заказ SO-2026-9001234", "Заказ SO-2026-045678-912", "Заказ SO-2026-045678 912", "Заказ SO-2026-900101 300123"]) {
+      assert.doesNotMatch((maskReportText(text) ?? "").replace(/\D/g, ""), /045678|900101|9001234/, text);
+    }
+    assert.match(maskReportText("удостоверение SO-2026-045678") ?? "", /скрыт/);
+    assert.equal(maskReportText(null), null);
   });
 
   it("knows every kind of number the database issues", () => {
